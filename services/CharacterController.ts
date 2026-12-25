@@ -1,0 +1,1423 @@
+import * as THREE from 'three';
+import { CharacterState, ATTACK_DATA, FrameData, CharacterForm, SpecialAttack, SpecialAttackKind } from '../types';
+import { buildCharacterRig, buildCharacterHair, OutfitConfig } from './CharacterModelBuilder';
+import { getFaceTexture, getHairTexture } from './CharacterTextures';
+import { CharacterAuraSystem } from './AuraSystem';
+
+// Complex Rig Interface
+interface Rig {
+  root: THREE.Group;
+  hips: THREE.Group;
+  spine: THREE.Group;
+  chest: THREE.Group; 
+  head: THREE.Group;
+  hairGroup: THREE.Group;
+  lArm: THREE.Group;
+  lForearm: THREE.Group;
+  rArm: THREE.Group;
+  rForearm: THREE.Group;
+  lLeg: THREE.Group;
+  lShin: THREE.Group;
+  rLeg: THREE.Group;
+  rShin: THREE.Group;
+  aura: THREE.Group;
+  
+  // Dash Aura System
+  dashGroup: THREE.Group;
+  
+  guardShield: THREE.Mesh;
+  hairMat: THREE.MeshToonMaterial;
+  auraMat: THREE.MeshBasicMaterial;
+  skinMat: THREE.MeshToonMaterial;
+  faceMat: THREE.MeshToonMaterial;
+  outfitConfig: OutfitConfig;
+  // Dynamic parts for material updates
+  eyebrows: THREE.Mesh[]; 
+}
+
+export type CharacterStyle = 'GOKU' | 'VEGETA' | 'GOHAN' | 'PICCOLO' | 'TRUNKS' | 'BROLY' | 'FRIEZA' | 'CELL' | 'BUU' | 'JIREN' | 'HIT' | 'BEERUS' | 'KRILLIN' | 'ANDROID_17' | 'ANDROID_18' | 'GOTENKS' | 'GOGETA' | 'VEGITO' | 'GOKU_BLACK' | 'ZAMASU' | 'FUSED_ZAMASU' | 'WHIS' | 'MORO' | 'GRANOLAH' | 'KALE' | 'CAULIFLA' | 'KEFLA' | 'DR_GERO' | 'GOTEN' | 'KID_TRUNKS' | 'ANDROID_16' | 'DYSPO' | 'TOPPO' | 'NAPPA' | 'RADITZ' | 'GINYU' | 'JEICE' | 'BURTER' | 'RECOOME' | 'ZARBON' | 'DODORIA' | 'BARDOCK' | 'FAT_BUU' | 'COOLER' | 'METAL_COOLER' | 'CABBA';
+
+export class CharacterController {
+  public mesh: THREE.Group;
+  public rig: Rig;
+  public state: CharacterState = CharacterState.IDLE;
+  public position: THREE.Vector3 = new THREE.Vector3();
+  public velocity: THREE.Vector3 = new THREE.Vector3();
+  public rotation: THREE.Euler = new THREE.Euler();
+  public target: CharacterController | null = null;
+  public style: CharacterStyle;
+  
+  // Stats
+  public health: number = 1000;
+  public maxHealth: number = 1000;
+  public ki: number = 50;
+  public maxKi: number = 100;
+  public isDead: boolean = false;
+  
+  // Transformation Logic
+  public forms: CharacterForm[] = [];
+  public currentFormIndex: number = 0;
+  public isTransformed: boolean = false;
+
+  // Frame Logic
+  public frameTimer: number = 0;
+  public comboCounter: number = 0;
+  public isGrounded: boolean = false;
+  public hitStunDuration: number = 20;
+  public currentAttackId: number = 0;
+  public lastAttackHitCount: number = 0;
+  public afterimageTimer: number = 0;
+  public isZBurstDashing: boolean = false;
+  public invulnTimer: number = 0;
+  public vanishHideTimer: number = 0;
+  public auraSystem!: CharacterAuraSystem;
+
+  // DBZ: Kakarot Surge Mode, Special Attacks & Telegraph Juice
+  public surge: number = 0;
+  public maxSurge: number = 100;
+  public isSurgeActive: boolean = false;
+  public surgeTimer: number = 0;
+  public activeSpecial: SpecialAttack | null = null;
+  public unblockableTelegraph: number = 0;
+  public squashY: number = 1.0;
+  
+  // Beam & Special VFX
+  public beamMesh: THREE.Group | null = null; 
+
+  private baseColor: number;
+  private baseHairColor: number = 0x111111;
+
+  constructor(color: number, startPos: THREE.Vector3, style: CharacterStyle) {
+    this.baseColor = color;
+    this.style = style;
+    this.position.copy(startPos);
+    
+    this.setupCharacterData(style);
+    
+    this.rig = this.createRig(color, style);
+    this.mesh = this.rig.root;
+    
+    // Scale Logic
+    let s = 1.0;
+    if (['KRILLIN', 'GOTEN', 'KID_TRUNKS', 'CABBA'].includes(style)) s = 0.75;
+    else if (['GOTENKS', 'ANDROID_18', 'CAULIFLA', 'KALE', 'KEFLA', 'JEICE'].includes(style)) s = 0.85;
+    else if (['BROLY', 'ANDROID_16', 'JIREN', 'MORO', 'TOPPO', 'NAPPA', 'RECOOME', 'BURTER', 'COOLER', 'DODORIA', 'FAT_BUU'].includes(style)) s = 1.25;
+    else if (['FRIEZA', 'DYSPO'].includes(style)) s = 0.85; 
+    else if (['CELL', 'BUU', 'BEERUS', 'WHIS', 'ZARBON'].includes(style)) s = 1.1;
+    
+    this.mesh.scale.setScalar(s);
+
+    // Initialize visuals
+    this.applyForm(0);
+    this.updateTransform();
+  }
+
+  public updateTransform() {
+    this.mesh.position.copy(this.position);
+    this.mesh.rotation.copy(this.rotation);
+  }
+
+  public setState(state: CharacterState) {
+    if (this.state === state) return;
+    this.state = state;
+    this.frameTimer = 0;
+    if (state === CharacterState.IDLE) {
+        this.comboCounter = 0;
+        this.isZBurstDashing = false;
+    } else if (state !== CharacterState.DASH) {
+        this.isZBurstDashing = false;
+    }
+    const isAttack = (state >= CharacterState.ATTACK_LIGHT_1 && state <= CharacterState.ATTACK_HEAVY) || state === CharacterState.SPECIAL_RUSH || state === CharacterState.DRAGON_FIST;
+    if (isAttack && this.auraSystem) {
+        this.currentAttackId++;
+        this.lastAttackHitCount = 0;
+        const form = this.getCurrentForm();
+        const isBig = state === CharacterState.ATTACK_FINISHER || state === CharacterState.ATTACK_HEAVY || state === CharacterState.DRAGON_FIST;
+        const angleMap: Partial<Record<CharacterState, number>> = {
+            [CharacterState.ATTACK_LIGHT_1]: 0.25,
+            [CharacterState.ATTACK_LIGHT_2]: Math.PI - 0.25,
+            [CharacterState.ATTACK_LIGHT_3]: Math.PI * 0.5,
+            [CharacterState.ATTACK_LIGHT_4]: -0.45,
+            [CharacterState.ATTACK_LIGHT_5]: (Math.random() - 0.5) * Math.PI,
+            [CharacterState.ATTACK_LIGHT_6]: Math.PI * 0.85,
+            [CharacterState.ATTACK_LIGHT_7]: -Math.PI * 0.5,
+            [CharacterState.ATTACK_FINISHER]: 0.15,
+            [CharacterState.ATTACK_HEAVY]: -0.2,
+            [CharacterState.SPECIAL_RUSH]: 0.1,
+            [CharacterState.DRAGON_FIST]: 0.0,
+        };
+        this.auraSystem.triggerSmear(angleMap[state] ?? 0, form.auraColor, isBig ? 1.65 : 1.2);
+        this.squashY = isBig ? 0.84 : 0.92;
+    }
+    if (state === CharacterState.HIT_STUN || state === CharacterState.KNOCKBACK) {
+        this.squashY = 0.80;
+    }
+    if (state === CharacterState.TRANSFORM) {
+        this.squashY = 1.18;
+    }
+  }
+
+  public update(dt: number, groundHeight: number) {
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.unblockableTelegraph > 0) this.unblockableTelegraph = Math.max(0, this.unblockableTelegraph - dt);
+    if (this.isSurgeActive) {
+        this.surgeTimer = Math.max(0, this.surgeTimer - dt);
+        this.surge = Math.max(0, (this.surgeTimer / 8.0) * this.maxSurge);
+        if (this.surgeTimer <= 0) {
+            this.isSurgeActive = false;
+            this.surge = 0;
+        }
+    }
+    // Smooth squash & stretch recovery spring
+    this.squashY = THREE.MathUtils.lerp(this.squashY, 1.0, 0.22);
+
+    if (this.vanishHideTimer > 0) {
+        this.vanishHideTimer = Math.max(0, this.vanishHideTimer - dt);
+        this.mesh.visible = false;
+    } else {
+        this.mesh.visible = true;
+    }
+
+    this.handleStateLogic();
+    
+    if (this.state !== CharacterState.TRANSFORM && this.state !== CharacterState.VICTORY) {
+        this.frameTimer += dt * 60; 
+    } else if (this.state === CharacterState.TRANSFORM) {
+        this.frameTimer += 1;
+        if (this.frameTimer > 60) this.setState(CharacterState.IDLE);
+    }
+
+    if (this.state !== CharacterState.LANDING_POSE && this.state !== CharacterState.VICTORY) {
+        if (this.state === CharacterState.DEFEATED) {
+             this.velocity.y -= 20 * dt;
+        }
+        
+        if (this.state === CharacterState.DASH) this.velocity.multiplyScalar(0.98);
+        else this.velocity.multiplyScalar(0.90);
+
+        this.position.add(this.velocity.clone().multiplyScalar(dt));
+    } else if (this.state === CharacterState.LANDING_POSE) {
+        if (this.position.y > groundHeight) {
+            this.position.y -= 25 * dt;
+        } else {
+            this.position.y = groundHeight;
+            this.frameTimer++;
+            if (this.frameTimer > 20) this.setState(CharacterState.KI_CHARGE);
+        }
+    }
+
+    if (this.position.y <= groundHeight) {
+        this.position.y = groundHeight;
+        this.velocity.y = Math.max(0, this.velocity.y);
+        this.isGrounded = true;
+    } else {
+        this.isGrounded = false;
+    }
+
+    if (this.state === CharacterState.DASH && this.velocity.lengthSq() > 1.0) {
+        const targetPos = this.position.clone().add(this.velocity);
+        this.mesh.lookAt(targetPos);
+    }
+    else if (this.target && 
+        this.state !== CharacterState.KNOCKBACK && 
+        this.state !== CharacterState.HIT_STUN && 
+        this.state !== CharacterState.DEFEATED && 
+        this.state !== CharacterState.VICTORY && 
+        this.state !== CharacterState.LANDING_POSE) {
+        
+        const tPos = this.target.position.clone();
+        tPos.y = this.position.y;
+        this.mesh.lookAt(tPos);
+    }
+    else if (!this.target && this.velocity.lengthSq() > 0.5) {
+        const targetPos = this.position.clone().add(this.velocity);
+        targetPos.y = this.position.y;
+        this.mesh.lookAt(targetPos);
+    }
+
+    this.mesh.position.copy(this.position);
+    this.updateAnimation();
+    this.updateAuraVisuals(dt);
+    
+    if (this.health <= 0 && !this.isDead) {
+        this.isDead = true;
+        this.setState(CharacterState.DEFEATED);
+    }
+  }
+
+  private handleStateLogic() {
+    const checkRecovery = (data: FrameData) => {
+       if (this.frameTimer >= data.startup + data.active + data.recovery) {
+         this.setState(CharacterState.IDLE);
+       }
+    };
+
+    switch(this.state) {
+      case CharacterState.GUARD: break;
+      case CharacterState.ATTACK_LIGHT_1: checkRecovery(ATTACK_DATA.LIGHT_1); break;
+      case CharacterState.ATTACK_LIGHT_2: checkRecovery(ATTACK_DATA.LIGHT_2); break;
+      case CharacterState.ATTACK_LIGHT_3: checkRecovery(ATTACK_DATA.LIGHT_3); break;
+      case CharacterState.ATTACK_LIGHT_4: checkRecovery(ATTACK_DATA.LIGHT_4); break;
+      case CharacterState.ATTACK_LIGHT_5: checkRecovery(ATTACK_DATA.LIGHT_5); break;
+      case CharacterState.ATTACK_LIGHT_6: checkRecovery(ATTACK_DATA.LIGHT_6); break;
+      case CharacterState.ATTACK_LIGHT_7: checkRecovery(ATTACK_DATA.LIGHT_7); break;
+      case CharacterState.ATTACK_FINISHER: checkRecovery(ATTACK_DATA.FINISHER); break;
+      case CharacterState.ATTACK_HEAVY: checkRecovery(ATTACK_DATA.HEAVY); break;
+      case CharacterState.KI_BLAST: checkRecovery(ATTACK_DATA.KI_BLAST); break;
+      case CharacterState.HIT_STUN: if (this.frameTimer > this.hitStunDuration) this.setState(CharacterState.IDLE); break;
+      case CharacterState.KNOCKBACK:
+        if (this.frameTimer > 40 && this.velocity.length() < 1) this.setState(CharacterState.IDLE);
+        break;
+      case CharacterState.KI_CHARGE: this.ki = Math.min(this.ki + 0.5, this.maxKi); break;
+    }
+  }
+
+  private updateAuraVisuals(dt: number) {
+     const guardShield = this.rig.guardShield;
+
+     const isCharging = this.state === CharacterState.KI_CHARGE || this.state === CharacterState.TRANSFORM || this.state === CharacterState.LANDING_POSE;
+     const isDashing = this.state === CharacterState.DASH;
+     const isGuarding = this.state === CharacterState.GUARD;
+
+     const form = this.getCurrentForm();
+
+     const gMat = guardShield.material as THREE.MeshBasicMaterial;
+     const targetGOpacity = isGuarding ? 0.42 : 0;
+     gMat.opacity = THREE.MathUtils.lerp(gMat.opacity, targetGOpacity, 0.35);
+     if (isGuarding) {
+         guardShield.scale.setScalar(1.0 + Math.sin(Date.now() * 0.025) * 0.05);
+         gMat.color.setHex(0x00ffff);
+     }
+
+     const localDashDir = this.velocity.lengthSq() > 1.0
+         ? this.velocity.clone().applyQuaternion(this.mesh.quaternion.clone().invert())
+         : null;
+
+     this.auraSystem.update(dt, this.unblockableTelegraph > 0 ? 0xff2222 : form.auraColor, {
+         isCharging: isCharging || this.state === CharacterState.SPECIAL_SPHERE_PREP,
+         isTransforming: this.state === CharacterState.TRANSFORM,
+         isDashing: isDashing || this.state === CharacterState.SPECIAL_RUSH || this.state === CharacterState.DRAGON_FIST,
+         isTransformed: this.isTransformed || this.isSurgeActive,
+         isSparking: this.ki >= 80 || this.isZBurstDashing || this.isSurgeActive || this.unblockableTelegraph > 0,
+         formName: form.name,
+         localDashDir,
+     });
+  }
+
+  // --- DATA SETUP ---
+  private setupCharacterData(style: CharacterStyle) {
+      // Default Base Hair Colors
+      this.baseHairColor = 0x111111;
+      if (['PICCOLO','ZAMASU','FUSED_ZAMASU','WHIS','DR_GERO','HIT','NAPPA','TOPPO','JIREN'].includes(style)) this.baseHairColor = 0xffffff;
+      else if (['TRUNKS','KID_TRUNKS'].includes(style)) this.baseHairColor = 0xCBC3E3; 
+      else if (['ANDROID_18'].includes(style)) this.baseHairColor = 0xf0e68c; 
+      else if (['ANDROID_16'].includes(style)) this.baseHairColor = 0xd2691e; 
+      else if (['GOTENKS'].includes(style)) this.baseHairColor = 0x4b0082; 
+      else if (['GRANOLAH'].includes(style)) this.baseHairColor = 0x2e8b57; 
+      else if (['DYSPO'].includes(style)) this.baseHairColor = 0x800080; 
+
+      const sp = (name: string, kind: SpecialAttackKind, kiCost: number, colorMain: number, colorCore: number, scale: number, damage: number, chargeTime: number): SpecialAttack => ({
+          name, kind, kiCost, colorMain, colorCore, scale, damage, chargeTime,
+      });
+
+      const kame = sp('Kamehameha', 'BEAM', 22, 0x00e5ff, 0xffffff, 1.15, 68, 780);
+      const makeForm = (
+          name: string, kiCost: number, damageMult: number, speedMult: number,
+          hairColor: number, auraColor: number, hairStyleIndex: number,
+          specials: SpecialAttack[], modelScale?: number, eyeColor?: number
+      ): CharacterForm => ({
+          name, kiCost, damageMult, speedMult, hairColor, auraColor, hairStyleIndex,
+          modelScale, eyeColor, special: specials[0], specials,
+      });
+
+      switch(style) {
+          case 'GOKU':
+              this.forms = [
+                  makeForm('Base', 0, 1.0, 1.0, 0x111111, 0xffffff, 0, [
+                      sp('Kamehameha', 'BEAM', 22, 0x00e5ff, 0xffffff, 1.15, 68, 760),
+                      sp('Meteor Smash', 'RUSH', 26, 0xffd166, 0xffffff, 1.1, 82, 260),
+                      sp('Spirit Bomb', 'SPHERE', 38, 0x38bdf8, 0xffffff, 2.2, 118, 1250),
+                      sp('Kaioken Assault', 'RUSH', 30, 0xff2d2d, 0xffaaaa, 1.25, 96, 300),
+                  ]),
+                  makeForm('Kaioken', 20, 1.18, 1.18, 0x111111, 0xff2222, 0, [
+                      sp('x3 Kamehameha', 'BEAM', 22, 0xff4444, 0xffffff, 1.3, 76, 700),
+                      sp('Kaioken Rush', 'RUSH', 26, 0xff2222, 0xffddaa, 1.25, 90, 220),
+                      sp('Spirit Bomb', 'SPHERE', 38, 0x38bdf8, 0xffffff, 2.35, 122, 1150),
+                      sp('x4 Kamehameha', 'BEAM', 34, 0x00e5ff, 0xff6666, 1.65, 108, 650),
+                  ]),
+                  makeForm('SSJ', 40, 1.32, 1.26, 0xffd700, 0xffe033, 1, [
+                      sp('Angry Kamehameha', 'BEAM', 22, 0xffe033, 0xffffff, 1.4, 80, 680),
+                      sp('Meteor Combination', 'RUSH', 28, 0xffd700, 0xffffff, 1.3, 94, 220),
+                      sp('Super Spirit Bomb', 'SPHERE', 40, 0x38bdf8, 0xe0f2fe, 2.6, 130, 1150),
+                      sp('Instant Kamehameha', 'BEAM', 36, 0x00e5ff, 0xffffff, 1.65, 112, 420),
+                  ]),
+                  makeForm('SSJ2', 60, 1.44, 1.34, 0xffd700, 0xfff055, 3, [
+                      sp('Super Kamehameha', 'BEAM', 24, 0x00e5ff, 0xffffff, 1.55, 86, 650),
+                      sp('Full-Power Meteor', 'RUSH', 28, 0xffe033, 0xffffff, 1.35, 98, 200),
+                      sp('Super Spirit Bomb', 'SPHERE', 40, 0x38bdf8, 0xffffff, 2.7, 132, 1100),
+                      sp('Warp Kamehameha', 'BEAM', 36, 0xffe033, 0x00e5ff, 1.75, 118, 400),
+                  ]),
+                  makeForm('SSJ3', 80, 1.62, 1.18, 0xffd700, 0xffbe0b, 2, [
+                      sp('True Kamehameha', 'BEAM', 24, 0x00e5ff, 0xffffff, 1.65, 90, 640),
+                      sp('Super Meteor Smash', 'RUSH', 28, 0xffbe0b, 0xffffff, 1.4, 102, 200),
+                      sp('Super Spirit Bomb', 'SPHERE', 40, 0x38bdf8, 0xffffff, 2.85, 135, 1050),
+                      sp('Dragon Fist', 'DRAGON_FIST', 42, 0xffc300, 0xfff3b0, 2.2, 148, 380),
+                  ]),
+                  makeForm('SSG', 90, 1.55, 1.46, 0xdc143c, 0xff3b5c, 0, [
+                      sp('God Kamehameha', 'BEAM', 24, 0xff3b5c, 0xffffff, 1.6, 90, 600),
+                      sp('God Smash', 'RUSH', 26, 0xff4d6d, 0xffffff, 1.35, 98, 200),
+                      sp('Gravity Bomb', 'SPHERE', 38, 0xff3b5c, 0xffccd5, 2.6, 128, 980),
+                      sp('God Bind Dragon', 'DRAGON_FIST', 42, 0xff3b5c, 0xffd166, 2.1, 144, 340),
+                  ]),
+                  makeForm('SSB', 100, 1.78, 1.42, 0x00d9ff, 0x00e5ff, 1, [
+                      sp('10x God Kamehameha', 'BEAM', 25, 0x00d9ff, 0xffffff, 1.8, 96, 620),
+                      sp('God Meteor Rush', 'RUSH', 28, 0x00e5ff, 0xffffff, 1.45, 108, 200),
+                      sp('Universal Spirit Bomb', 'SPHERE', 42, 0x00b4d8, 0xe0fbfc, 3.0, 140, 1020),
+                      sp('Blue Dragon Fist', 'DRAGON_FIST', 44, 0x00e5ff, 0xffffff, 2.35, 152, 340),
+                  ]),
+                  makeForm('SSB KKx20', 110, 1.95, 1.55, 0x00d9ff, 0xff2a4b, 1, [
+                      sp('KKx20 Kamehameha', 'BEAM', 26, 0xff2a4b, 0x00e5ff, 1.9, 102, 580),
+                      sp('Overdrive Rush', 'RUSH', 28, 0xff2a4b, 0x00e5ff, 1.5, 114, 180),
+                      sp('Final Spirit Bomb', 'SPHERE', 42, 0xff2a4b, 0xffffff, 3.0, 142, 950),
+                      sp('Crimson Dragon Fist', 'DRAGON_FIST', 45, 0xff2a4b, 0x00e5ff, 2.45, 156, 320),
+                  ]),
+                  makeForm('UI Omen', 115, 1.92, 1.65, 0x111111, 0xc8d8ff, 0, [
+                      sp('Unpolished Kamehameha', 'BEAM', 24, 0xc8d8ff, 0xffffff, 1.8, 98, 520),
+                      sp('Soaring Fist', 'RUSH', 26, 0xe2e8f0, 0x93c5fd, 1.5, 112, 180),
+                      sp('Heat Spirit Bomb', 'SPHERE', 40, 0x60a5fa, 0xffffff, 2.8, 138, 920),
+                      sp('Silver Dragon', 'DRAGON_FIST', 44, 0xc8d8ff, 0xffffff, 2.4, 152, 300),
+                  ]),
+                  makeForm('MUI', 120, 2.15, 1.62, 0xe2e8f0, 0xdbeafe, 0, [
+                      sp('Supreme Kamehameha', 'BEAM', 26, 0xdbeafe, 0xffffff, 2.0, 106, 520),
+                      sp('Divine Assault', 'RUSH', 28, 0xffffff, 0x93c5fd, 1.6, 120, 170),
+                      sp('Galaxy Spirit Bomb', 'SPHERE', 42, 0x93c5fd, 0xffffff, 3.1, 146, 900),
+                      sp('Ultra Dragon Fist', 'DRAGON_FIST', 45, 0xe0f2fe, 0xffffff, 2.55, 162, 290),
+                  ]),
+              ];
+              break;
+          case 'VEGETA':
+              this.forms = [
+                  makeForm('Base', 0, 1.0, 1.0, 0x111111, 0xffffff, 0, [
+                      sp('Galick Gun', 'BEAM', 22, 0x9d4edd, 0xffffff, 1.15, 68, 760),
+                      sp('Savage Strike', 'RUSH', 26, 0xc77dff, 0xffffff, 1.1, 82, 240),
+                      sp('Big Bang Attack', 'SPHERE', 34, 0x38bdf8, 0xffffff, 1.9, 106, 860),
+                      sp('Final Crash', 'BEAM', 36, 0xfacc15, 0xffffff, 1.5, 108, 820),
+                  ]),
+                  makeForm('SSJ', 40, 1.28, 1.24, 0xffd700, 0xffe033, 1, [
+                      sp('Galick Gun', 'BEAM', 22, 0x9d4edd, 0xffe033, 1.35, 76, 680),
+                      sp('Cosmic Rush', 'RUSH', 26, 0xffe033, 0xffffff, 1.25, 90, 220),
+                      sp('Big Bang Attack', 'SPHERE', 36, 0x60a5fa, 0xffffff, 2.2, 118, 820),
+                      sp('Final Flash', 'BEAM', 40, 0xffe033, 0xffffff, 1.95, 132, 950),
+                  ]),
+                  makeForm('Super Vegeta', 50, 1.42, 1.15, 0xffd700, 0xffd700, 1, [
+                      sp('Final Flash', 'BEAM', 26, 0xffe033, 0xffffff, 2.0, 92, 860),
+                      sp('Saiyan Pride Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.35, 98, 220),
+                      sp('Maximum Big Bang', 'SPHERE', 38, 0x38bdf8, 0xffe033, 2.4, 124, 860),
+                      sp('Super Galick Cannon', 'DRAGON_FIST', 42, 0xffd700, 0x9d4edd, 2.1, 142, 360),
+                  ]),
+                  makeForm('SSJ2', 60, 1.50, 1.30, 0xffd700, 0xfff055, 1, [
+                      sp('Atomic Blast', 'BEAM', 24, 0xffe033, 0xffffff, 1.65, 86, 640),
+                      sp('Meteor Blitz', 'RUSH', 26, 0xffe033, 0xffffff, 1.35, 96, 200),
+                      sp('Final Explosion', 'SPHERE', 40, 0xf59e0b, 0xffffff, 2.6, 132, 950),
+                      sp('Pride Final Flash', 'BEAM', 38, 0xffe033, 0xffffff, 1.95, 124, 780),
+                  ]),
+                  makeForm('SSB', 100, 1.78, 1.42, 0x00d9ff, 0x00e5ff, 1, [
+                      sp('Gamma Burst', 'BEAM', 25, 0x00e5ff, 0xffffff, 1.85, 96, 640),
+                      sp('Royal Blue Rush', 'RUSH', 28, 0x00b4d8, 0xffffff, 1.45, 108, 200),
+                      sp('God Big Bang', 'SPHERE', 40, 0x38bdf8, 0xffffff, 2.6, 136, 860),
+                      sp('Final God Flash', 'DRAGON_FIST', 44, 0x00e5ff, 0xffe033, 2.3, 150, 340),
+                  ]),
+                  makeForm('Ultra Ego', 120, 2.08, 1.36, 0x9333ea, 0xa855f7, 1, [
+                      sp('Destruction Beam', 'BEAM', 26, 0xa855f7, 0xff66ff, 1.9, 104, 600),
+                      sp('Ego Savage Rush', 'RUSH', 28, 0xa855f7, 0xffffff, 1.5, 118, 190),
+                      sp('Hakai Sphere', 'SPHERE', 42, 0x7e22ce, 0xe879f9, 2.9, 146, 920),
+                      sp('Destroyer Surge', 'DRAGON_FIST', 45, 0xa855f7, 0xff00ff, 2.4, 158, 320),
+                  ]),
+              ];
+              break;
+          case 'GOHAN':
+              this.forms = [
+                  makeForm('Base', 0, 1.0, 1.0, 0x111111, 0xffffff, 0, [
+                      sp('Masenko', 'BEAM', 22, 0xfacc15, 0xffffff, 1.15, 68, 700),
+                      sp('Silent Rush', 'RUSH', 26, 0xfde047, 0xffffff, 1.1, 82, 240),
+                      sp('Super Burst Orb', 'SPHERE', 34, 0x60a5fa, 0xffffff, 1.9, 104, 920),
+                      sp('Kamehameha', 'BEAM', 32, 0x00e5ff, 0xffffff, 1.35, 96, 740),
+                  ]),
+                  makeForm('SSJ', 40, 1.28, 1.26, 0xffd700, 0xffe033, 1, [
+                      sp('Super Masenko', 'BEAM', 22, 0xffe033, 0xffffff, 1.4, 78, 660),
+                      sp('Soaring Kick Rush', 'RUSH', 26, 0xffd700, 0xffffff, 1.25, 90, 220),
+                      sp('Explosive Wave', 'SPHERE', 36, 0xfacc15, 0xffffff, 2.2, 118, 920),
+                      sp('Kamehameha', 'BEAM', 34, 0x00e5ff, 0xffffff, 1.55, 108, 680),
+                  ]),
+                  makeForm('SSJ2', 60, 1.50, 1.36, 0xffd700, 0xfff055, 2, [
+                      sp('Super Kamehameha', 'BEAM', 24, 0x00e5ff, 0xffffff, 1.65, 86, 620),
+                      sp('Electric Rush', 'RUSH', 28, 0xffe033, 0xffffff, 1.35, 98, 190),
+                      sp('Hyper Masenko', 'SPHERE', 38, 0xfacc15, 0xffffff, 2.4, 126, 900),
+                      sp('Father-Son Kamehameha', 'BEAM', 42, 0x00e5ff, 0xffe033, 2.1, 144, 780),
+                  ]),
+                  makeForm('Ultimate', 80, 1.68, 1.42, 0x111111, 0xf1f5f9, 0, [
+                      sp('Ultimate Kamehameha', 'BEAM', 24, 0x00e5ff, 0xffffff, 1.7, 90, 580),
+                      sp('Burst Rush', 'RUSH', 26, 0xffffff, 0xffe033, 1.4, 104, 180),
+                      sp('Gekiretsu Orb', 'SPHERE', 38, 0xfacc15, 0xffffff, 2.4, 128, 860),
+                      sp('Potential Dragon', 'DRAGON_FIST', 42, 0xe2e8f0, 0x00e5ff, 2.15, 142, 340),
+                  ]),
+                  makeForm('Beast', 120, 2.05, 1.48, 0xd8dce8, 0xff2a4b, 3, [
+                      sp('Beast Special Beam', 'BEAM', 28, 0xa855f7, 0xff3b5c, 1.9, 104, 620),
+                      sp('Beast Rampage', 'RUSH', 28, 0xff2a4b, 0xffffff, 1.55, 118, 180),
+                      sp('Crimson Sphere', 'SPHERE', 42, 0xd946ef, 0xffffff, 2.8, 144, 920),
+                      sp('Special Beast Fang', 'DRAGON_FIST', 45, 0xc026d3, 0xff4d6d, 2.45, 160, 310),
+                  ]),
+              ];
+              break;
+          case 'TRUNKS':
+              this.forms = [
+                  makeForm('Base', 0, 1.0, 1.0, 0xcbc3e3, 0xffffff, 0, [
+                      sp('Burning Attack', 'BEAM', 22, 0xfacc15, 0xffffff, 1.2, 68, 680),
+                      sp('Shining Slash', 'RUSH', 26, 0x38bdf8, 0xffffff, 1.15, 82, 220),
+                      sp('Finish Buster', 'SPHERE', 36, 0xffe033, 0xffffff, 2.1, 110, 880),
+                      sp('Buster Cannon', 'BEAM', 32, 0x00e5ff, 0xffffff, 1.4, 96, 700),
+                  ]),
+                  makeForm('SSJ', 40, 1.30, 1.26, 0xffd700, 0xffe033, 1, [
+                      sp('Finish Buster', 'BEAM', 22, 0xffe033, 0xffffff, 1.45, 78, 650),
+                      sp('Shining Sword Rush', 'RUSH', 26, 0xffd700, 0xffffff, 1.3, 92, 200),
+                      sp('Heat Dome', 'SPHERE', 38, 0xf97316, 0xffe033, 2.5, 124, 920),
+                      sp('Burning Storm', 'BEAM', 36, 0xffd700, 0xffffff, 1.75, 114, 700),
+                  ]),
+                  makeForm('Super Trunks', 60, 1.48, 1.08, 0xffd700, 0xffe033, 1, [
+                      sp('Heat Dome', 'BEAM', 26, 0xf97316, 0xffe033, 1.8, 92, 760),
+                      sp('Power Breaker', 'RUSH', 28, 0xffd700, 0xffffff, 1.4, 102, 240),
+                      sp('Solar Buster', 'SPHERE', 40, 0xffa500, 0xffffff, 2.6, 132, 950),
+                      sp('Crusher Fang', 'DRAGON_FIST', 42, 0xffe033, 0xf97316, 2.2, 144, 360),
+                  ]),
+                  makeForm('SS Rage', 90, 1.75, 1.38, 0xffd700, 0x00bfff, 1, [
+                      sp('Galick Gun', 'BEAM', 24, 0x00bfff, 0xffe033, 1.7, 94, 600),
+                      sp('Sword of Hope Rush', 'RUSH', 28, 0x38bdf8, 0xffffff, 1.5, 110, 190),
+                      sp('Spirit Orb Slash', 'SPHERE', 40, 0x00e5ff, 0xffffff, 2.7, 138, 900),
+                      sp('Hope Dragon Slash', 'DRAGON_FIST', 44, 0x00bfff, 0xffe033, 2.35, 152, 320),
+                  ]),
+              ];
+              break;
+          case 'PICCOLO':
+              this.forms = [
+                  makeForm('Base', 0, 1.15, 1.08, 0xffffff, 0xffffff, 0, [
+                      sp('Special Beam Cannon', 'BEAM', 22, 0xa855f7, 0xffffff, 1.0, 74, 720),
+                      sp('Mystic Combination', 'RUSH', 26, 0x84cc16, 0xffffff, 1.15, 84, 240),
+                      sp('Hellzone Grenade', 'SPHERE', 36, 0xf59e0b, 0xffffff, 2.2, 114, 920),
+                      sp('Light Grenade', 'SPHERE', 38, 0xfacc15, 0xffffff, 2.5, 122, 960),
+                  ]),
+                  makeForm('Potential Unleashed', 50, 1.40, 1.20, 0xffe033, 0xfacc15, 0, [
+                      sp('Special Beam Cannon', 'BEAM', 24, 0xa855f7, 0xfacc15, 1.25, 86, 660),
+                      sp('Namekian Blitz', 'RUSH', 26, 0xfacc15, 0xffffff, 1.3, 94, 220),
+                      sp('Hellzone Grenade', 'SPHERE', 38, 0xf97316, 0xffffff, 2.4, 124, 880),
+                      sp('Fierce Demon Cannon', 'DRAGON_FIST', 42, 0xfacc15, 0xa855f7, 2.0, 138, 360),
+                  ]),
+                  makeForm('Orange Piccolo', 100, 1.82, 1.14, 0xff8c00, 0xff5a00, 0, [
+                      sp('Apocalyptic Burst', 'BEAM', 26, 0xff5a00, 0xfacc15, 1.9, 98, 680),
+                      sp('Giant Titan Rush', 'RUSH', 28, 0xff8c00, 0xffffff, 1.5, 114, 200),
+                      sp('Orange Core Sphere', 'SPHERE', 40, 0xff5a00, 0xffffff, 2.8, 138, 920),
+                      sp('Dragon Shenron Fist', 'DRAGON_FIST', 44, 0xff7b00, 0xffe033, 2.4, 152, 340),
+                  ], 1.26),
+              ];
+              break;
+          case 'FRIEZA':
+              this.forms = [
+                  makeForm('Final Form', 0, 1.16, 1.25, 0xffffff, 0x9333ea, 0, [
+                      sp('Death Beam', 'BEAM', 20, 0xc026d3, 0xffffff, 0.85, 68, 520),
+                      sp('Nova Strike', 'RUSH', 26, 0xa855f7, 0xffffff, 1.2, 84, 220),
+                      sp('Death Ball', 'SPHERE', 38, 0x9333ea, 0x180028, 2.4, 122, 1020),
+                      sp('Emperor Barrage', 'BEAM', 34, 0xd946ef, 0xffffff, 1.4, 104, 660),
+                  ]),
+                  makeForm('Full Power', 40, 1.40, 1.12, 0xffffff, 0xa855f7, 0, [
+                      sp('Dual Death Beam', 'BEAM', 22, 0xc026d3, 0xffffff, 1.2, 80, 560),
+                      sp('Tyrant Rush', 'RUSH', 26, 0xa855f7, 0xffffff, 1.3, 94, 220),
+                      sp('Supernova', 'SPHERE', 40, 0xf97316, 0xffd700, 2.9, 136, 1080),
+                      sp('Nova Strike Dragon', 'DRAGON_FIST', 42, 0xc026d3, 0xffffff, 2.1, 142, 360),
+                  ], 1.18),
+                  makeForm('Golden', 80, 1.75, 1.46, 0xffd700, 0xffd700, 1, [
+                      sp('Emperor Beam', 'BEAM', 24, 0xffd700, 0xffffff, 1.55, 94, 520),
+                      sp('Golden Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.45, 108, 190),
+                      sp('Golden Death Ball', 'SPHERE', 40, 0xfacc15, 0x7e22ce, 2.8, 138, 920),
+                      sp('Imperial Strike', 'DRAGON_FIST', 44, 0xffd700, 0xc026d3, 2.3, 152, 320),
+                  ]),
+                  makeForm('Black', 120, 2.15, 1.58, 0x22222a, 0xa855f7, 1, [
+                      sp('Black Death Beam', 'BEAM', 26, 0x9333ea, 0x111118, 1.85, 104, 480),
+                      sp('Eclipse Rush', 'RUSH', 28, 0x7e22ce, 0xffffff, 1.6, 120, 170),
+                      sp('Black Supernova', 'SPHERE', 42, 0x3b0764, 0xd946ef, 3.2, 150, 900),
+                      sp('Void Emperor', 'DRAGON_FIST', 45, 0x9333ea, 0x000000, 2.5, 162, 300),
+                  ]),
+              ];
+              break;
+          case 'CELL':
+              this.forms = [
+                  makeForm('Perfect', 0, 1.24, 1.18, 0x90ee90, 0xfacc15, 0, [
+                      sp('Kamehameha', 'BEAM', 22, 0x00e5ff, 0xffffff, 1.35, 74, 700),
+                      sp('Perfect Rush', 'RUSH', 26, 0xfacc15, 0xffffff, 1.2, 86, 220),
+                      sp('Perfect Death Orb', 'SPHERE', 38, 0x22c55e, 0xfacc15, 2.4, 120, 960),
+                      sp('Special Beam', 'BEAM', 34, 0xa855f7, 0xffffff, 1.35, 104, 680),
+                  ]),
+                  makeForm('Super Perfect', 80, 1.66, 1.34, 0x90ee90, 0xffe033, 0, [
+                      sp('Solar Kamehameha', 'BEAM', 26, 0x00e5ff, 0xffe033, 2.0, 98, 680),
+                      sp('Bio-Android Rush', 'RUSH', 28, 0xffe033, 0x00e5ff, 1.45, 108, 190),
+                      sp('Cell Planet Burst', 'SPHERE', 42, 0x16a34a, 0xffe033, 2.9, 140, 980),
+                      sp('Solar Dragon Surge', 'DRAGON_FIST', 44, 0xffe033, 0x00e5ff, 2.3, 152, 340),
+                  ]),
+              ];
+              break;
+          case 'BUU':
+              this.forms = [
+                  makeForm('Super Buu', 0, 1.24, 1.16, 0xff69b4, 0xff69b4, 0, [
+                      sp('Super Ghost Beam', 'BEAM', 22, 0xff69b4, 0xffffff, 1.4, 76, 680),
+                      sp('Illusion Rush', 'RUSH', 26, 0xff1493, 0xffffff, 1.2, 88, 220),
+                      sp('Human Extinction', 'SPHERE', 38, 0xff69b4, 0xffffff, 2.5, 124, 960),
+                      sp('Vice Shout', 'BEAM', 34, 0xec4899, 0xffffff, 1.65, 106, 720),
+                  ]),
+                  makeForm('Kid Buu', 80, 1.62, 1.44, 0xff69b4, 0xff1493, 0, [
+                      sp('Kamehameha', 'BEAM', 22, 0xff69b4, 0xffffff, 1.55, 86, 560),
+                      sp('Savage Buu Rush', 'RUSH', 26, 0xff1493, 0xffffff, 1.4, 104, 180),
+                      sp('Planet Burst', 'SPHERE', 42, 0xff1493, 0x1a0014, 3.1, 144, 980),
+                      sp('Mystic Vanish Strike', 'DRAGON_FIST', 44, 0xff69b4, 0xffffff, 2.25, 148, 320),
+                  ], 0.85),
+              ];
+              break;
+          case 'BROLY':
+              this.forms = [
+                  makeForm('Base', 0, 1.20, 1.10, 0x111111, 0x22c55e, 0, [
+                      sp('Eraser Cannon', 'BEAM', 24, 0x22c55e, 0xffffff, 1.45, 76, 720),
+                      sp('Gigantic Slam', 'RUSH', 26, 0x4ade80, 0xffffff, 1.3, 90, 240),
+                      sp('Omega Blaster', 'SPHERE', 38, 0x16a34a, 0xd9f99d, 2.5, 124, 940),
+                      sp('Rampage Charge', 'DRAGON_FIST', 40, 0x22c55e, 0xffffff, 2.0, 134, 380),
+                  ]),
+                  makeForm('Wrathful', 40, 1.42, 1.20, 0x111111, 0x84cc16, 1, [
+                      sp('Mouth Energy Wave', 'BEAM', 24, 0x84cc16, 0xffffff, 1.65, 86, 650),
+                      sp('Savage Lariat', 'RUSH', 28, 0x84cc16, 0xffffff, 1.4, 100, 220),
+                      sp('Planet Crusher', 'SPHERE', 40, 0x22c55e, 0xffe033, 2.7, 132, 920),
+                      sp('Wrathful Crash', 'DRAGON_FIST', 42, 0x84cc16, 0xffffff, 2.2, 144, 360),
+                  ]),
+                  makeForm('SSJ', 70, 1.66, 1.28, 0xffd700, 0x22c55e, 1, [
+                      sp('Gigantic Roar', 'BEAM', 26, 0x22c55e, 0xffe033, 1.9, 96, 660),
+                      sp('Blaster Meteor', 'RUSH', 28, 0x4ade80, 0xffe033, 1.5, 110, 200),
+                      sp('Planet Crusher', 'SPHERE', 42, 0x22c55e, 0xffe033, 3.0, 142, 960),
+                      sp('Legendary Charge', 'DRAGON_FIST', 44, 0x4ade80, 0xffffff, 2.4, 152, 340),
+                  ]),
+                  makeForm('Full Power', 100, 2.02, 1.22, 0xa3e635, 0x22c55e, 1, [
+                      sp('Full Gigantic Roar', 'BEAM', 28, 0x22c55e, 0xffffff, 2.2, 104, 660),
+                      sp('Cataclysm Rush', 'RUSH', 28, 0x84cc16, 0xffffff, 1.6, 120, 200),
+                      sp('Super Omega Blaster', 'SPHERE', 44, 0x4ade80, 0xd9f99d, 3.3, 152, 980),
+                      sp('Berserk Dragon', 'DRAGON_FIST', 45, 0x84cc16, 0xffffff, 2.6, 162, 320),
+                  ], 1.25),
+              ];
+              break;
+          case 'GOGETA':
+              this.forms = [
+                  makeForm('Base', 0, 1.38, 1.32, 0x111111, 0xffffff, 0, [
+                      sp('Big Bang Kamehameha', 'BEAM', 24, 0x00e5ff, 0xffffff, 1.45, 80, 680),
+                      sp('Punisher Drive', 'RUSH', 26, 0xe2e8f0, 0x00e5ff, 1.3, 92, 200),
+                      sp('Stardust Breaker', 'SPHERE', 38, 0xf0abfc, 0xffffff, 2.3, 126, 900),
+                      sp('Soul Punisher', 'DRAGON_FIST', 42, 0x00e5ff, 0xf0abfc, 2.1, 140, 340),
+                  ]),
+                  makeForm('Super Gogeta', 50, 1.65, 1.42, 0xffd700, 0xffe033, 1, [
+                      sp('Super Kamehameha', 'BEAM', 24, 0xffe033, 0xffffff, 1.7, 92, 620),
+                      sp('Punisher Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.45, 104, 190),
+                      sp('Stardust Breaker', 'SPHERE', 40, 0xf0abfc, 0xffe033, 2.6, 138, 860),
+                      sp('Golden Soul Strike', 'DRAGON_FIST', 44, 0xffd700, 0xf0abfc, 2.3, 150, 320),
+                  ]),
+                  makeForm('SSB', 100, 2.05, 1.56, 0x00d9ff, 0x00e5ff, 1, [
+                      sp('Full-Force Kamehameha', 'BEAM', 26, 0x00e5ff, 0xffffff, 2.0, 104, 580),
+                      sp('Stardust Fall', 'RUSH', 28, 0x00e5ff, 0xf0abfc, 1.55, 118, 170),
+                      sp('Meteor Explosion', 'SPHERE', 42, 0x38bdf8, 0xf0abfc, 3.0, 148, 900),
+                      sp('God Punisher Dragon', 'DRAGON_FIST', 45, 0x00e5ff, 0xffffff, 2.5, 162, 300),
+                  ]),
+              ];
+              break;
+          case 'VEGITO':
+              this.forms = [
+                  makeForm('Base', 0, 1.36, 1.30, 0x111111, 0xffffff, 0, [
+                      sp('Spirit Kamehameha', 'BEAM', 24, 0x00e5ff, 0xffffff, 1.4, 78, 660),
+                      sp('Spirit Sword Rush', 'RUSH', 26, 0xfacc15, 0xffffff, 1.3, 92, 200),
+                      sp('Big Bang Attack', 'SPHERE', 38, 0x38bdf8, 0xffffff, 2.3, 122, 860),
+                      sp('Spirit Excalibur', 'DRAGON_FIST', 42, 0xfacc15, 0xffffff, 2.1, 138, 340),
+                  ]),
+                  makeForm('Super Vegito', 50, 1.65, 1.42, 0xffd700, 0xffe033, 1, [
+                      sp('Big Bang Kamehameha', 'BEAM', 24, 0xffe033, 0x00e5ff, 1.7, 92, 620),
+                      sp('Banshee Blast Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.4, 104, 190),
+                      sp('Super Big Bang', 'SPHERE', 40, 0xffe033, 0xffffff, 2.6, 136, 860),
+                      sp('Golden Spirit Sword', 'DRAGON_FIST', 44, 0xffd700, 0xffffff, 2.3, 150, 320),
+                  ]),
+                  makeForm('SSB', 100, 2.05, 1.56, 0x00d9ff, 0x00e5ff, 1, [
+                      sp('Final Kamehameha', 'BEAM', 26, 0x00e5ff, 0xffe033, 2.1, 106, 620),
+                      sp('Savage Sword Rush', 'RUSH', 28, 0x00e5ff, 0xffffff, 1.55, 118, 170),
+                      sp('God Final Orb', 'SPHERE', 42, 0x00d9ff, 0xffe033, 3.0, 146, 880),
+                      sp('Omega Final Strike', 'DRAGON_FIST', 45, 0x00e5ff, 0xffe033, 2.5, 162, 300),
+                  ]),
+              ];
+              break;
+          case 'GOKU_BLACK':
+              this.forms = [
+                  makeForm('Base', 0, 1.18, 1.20, 0x222228, 0x6b21a8, 0, [
+                      sp('Black Kamehameha', 'BEAM', 22, 0x9333ea, 0x111118, 1.35, 74, 700),
+                      sp('God Split Rush', 'RUSH', 26, 0xa855f7, 0xffffff, 1.2, 86, 220),
+                      sp('Dark Energy Ball', 'SPHERE', 36, 0x581c87, 0xe879f9, 2.3, 118, 920),
+                      sp('Azure Scythe', 'DRAGON_FIST', 40, 0x9333ea, 0xffffff, 2.0, 134, 360),
+                  ]),
+                  makeForm('SSJ Rosé', 80, 1.72, 1.44, 0xf9a8d4, 0xec4899, 1, [
+                      sp('Rosé Kamehameha', 'BEAM', 24, 0xec4899, 0x581c87, 1.75, 94, 620),
+                      sp('Divine Lasso', 'RUSH', 28, 0xf472b6, 0xffffff, 1.45, 108, 190),
+                      sp('Crimson Supernova', 'SPHERE', 40, 0xbe185d, 0xf9a8d4, 2.7, 138, 900),
+                      sp('Rosé Scythe Dragon', 'DRAGON_FIST', 44, 0xec4899, 0xffffff, 2.35, 152, 320),
+                  ]),
+              ];
+              break;
+          case 'JIREN':
+              this.forms = [
+                  makeForm('Base', 0, 1.38, 1.25, 0xffffff, 0xff2a2a, 0, [
+                      sp('Power Impact', 'BEAM', 24, 0xff4500, 0xffffff, 1.5, 82, 680),
+                      sp('Glare Combination', 'RUSH', 28, 0xff2a2a, 0xffffff, 1.35, 96, 200),
+                      sp('Heat Magnetron', 'SPHERE', 40, 0xff4500, 0x1a0000, 2.7, 132, 920),
+                      sp('Overheat Strike', 'DRAGON_FIST', 42, 0xff3b00, 0xffffff, 2.2, 146, 340),
+                  ]),
+                  makeForm('Full Power', 100, 1.98, 1.40, 0xffffff, 0xff4500, 0, [
+                      sp('Omega Magnetron', 'BEAM', 26, 0xff4500, 0x111111, 2.0, 102, 620),
+                      sp('Full-Power Barrage', 'RUSH', 28, 0xff2a2a, 0xffffff, 1.55, 118, 180),
+                      sp('Blazing Sun Sphere', 'SPHERE', 42, 0xff4500, 0xffe033, 3.2, 148, 940),
+                      sp('Absolute Pride Fist', 'DRAGON_FIST', 45, 0xff3b00, 0xffe033, 2.5, 160, 320),
+                  ], 1.24),
+              ];
+              break;
+          case 'CABBA':
+              this.forms = [
+                  makeForm('Base', 0, 1.05, 1.16, 0x111111, 0xffffff, 0, [
+                      sp('Galick Cannon', 'BEAM', 22, 0x9333ea, 0xffffff, 1.2, 68, 720),
+                      sp('U6 Combo', 'RUSH', 26, 0xc084fc, 0xffffff, 1.15, 80, 220),
+                      sp('Galick Orb', 'SPHERE', 34, 0x9333ea, 0xffffff, 2.0, 106, 900),
+                      sp('Impulse Burst', 'DRAGON_FIST', 38, 0xa855f7, 0xffffff, 1.9, 124, 360),
+                  ]),
+                  makeForm('SSJ', 40, 1.32, 1.30, 0xffd700, 0xffe033, 1, [
+                      sp('Impulse Slash', 'BEAM', 22, 0xffe033, 0xffffff, 1.4, 78, 660),
+                      sp('Golden Rush', 'RUSH', 26, 0xffd700, 0xffffff, 1.25, 90, 210),
+                      sp('Final Stream Orb', 'SPHERE', 36, 0xfacc15, 0x9333ea, 2.2, 118, 900),
+                      sp('Saiyan Resolve', 'DRAGON_FIST', 40, 0xffd700, 0xffffff, 2.0, 134, 340),
+                  ]),
+                  makeForm('SSJ2', 70, 1.52, 1.38, 0xffd700, 0xfff055, 1, [
+                      sp('Final Stream', 'BEAM', 24, 0xffe033, 0x9333ea, 1.7, 88, 620),
+                      sp('U6 Super Rush', 'RUSH', 28, 0xffe033, 0xffffff, 1.35, 100, 190),
+                      sp('Super Galick Orb', 'SPHERE', 38, 0xa855f7, 0xffe033, 2.5, 128, 880),
+                      sp('Dragon Stream', 'DRAGON_FIST', 42, 0xffe033, 0xffffff, 2.15, 144, 340),
+                  ]),
+              ];
+              break;
+          case 'BARDOCK':
+              this.forms = [
+                  makeForm('Base', 0, 1.18, 1.12, 0x111111, 0xffffff, 0, [
+                      sp('Final Spirit Cannon', 'BEAM', 22, 0x00bfff, 0xffffff, 1.3, 72, 700),
+                      sp('Riot Rush', 'RUSH', 26, 0x38bdf8, 0xffffff, 1.2, 86, 220),
+                      sp('Riot Javelin', 'SPHERE', 36, 0x0ea5e9, 0xffffff, 2.3, 116, 880),
+                      sp('Tyrant Lancer', 'DRAGON_FIST', 40, 0x38bdf8, 0xffffff, 2.0, 130, 360),
+                  ]),
+                  makeForm('SSJ', 50, 1.48, 1.28, 0xffd700, 0xffe033, 1, [
+                      sp('Rebellion Trigger', 'BEAM', 24, 0xffe033, 0x00bfff, 1.65, 86, 620),
+                      sp('Rebellion Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.35, 98, 200),
+                      sp('Super Spirit Javelin', 'SPHERE', 38, 0x00bfff, 0xffe033, 2.6, 128, 860),
+                      sp('Brave Dragon Fist', 'DRAGON_FIST', 42, 0xffd700, 0x00bfff, 2.2, 144, 340),
+                  ]),
+              ];
+              break;
+          default: {
+              // Build a bespoke 4-slot moveset for every remaining roster fighter!
+              const auraDefault =
+                ['PICCOLO','ZAMASU','FUSED_ZAMASU','KALE'].includes(style) ? 0x4ade80 :
+                ['FRIEZA','HIT','BEERUS','DYSPO','TOPPO'].includes(style) ? 0xa855f7 :
+                ['FAT_BUU','CAULIFLA','KEFLA'].includes(style) ? 0xff69b4 :
+                ['WHIS','ANDROID_18'].includes(style) ? 0x38bdf8 :
+                0xffd700;
+              const baseSpecs = [
+                  sp(style === 'RADITZ' ? 'Double Sunday' : style === 'NAPPA' ? 'DX Bomber' : style === 'TOPPO' ? 'Justice Flash' : style === 'DYSPO' ? 'Justice Crusher' : style === 'GRANOLAH' ? 'Snipe Shot' : kame.name, 'BEAM', 22, auraDefault, 0xffffff, 1.25, 72, 700),
+                  sp(`${style.replace('_', ' ')} Rush`, 'RUSH', 26, auraDefault, 0xffffff, 1.2, 86, 220),
+                  sp(style === 'FAT_BUU' ? 'Angry Explosion' : style === 'MORO' ? 'Life Absorb' : 'Super Energy Orb', 'SPHERE', 36, auraDefault, 0xffffff, 2.3, 118, 920),
+                  sp(style === 'TOPPO' ? 'Hakai Surge' : style === 'DYSPO' ? 'Circle Flash' : 'Ultimate Impact', 'DRAGON_FIST', 42, auraDefault, 0xffffff, 2.1, 138, 360),
+              ];
+              const formsList = [
+                  makeForm('Base', 0, 1.08, 1.08, this.baseHairColor, auraDefault, 0, baseSpecs),
+              ];
+              if (['GOTEN', 'KID_TRUNKS', 'CAULIFLA', 'KALE', 'KEFLA', 'GOTENKS'].includes(style)) {
+                  formsList.push(makeForm('SSJ', 45, 1.38, 1.28, 0xffd700, 0xffe033, 1, [
+                      sp('Super Energy Wave', 'BEAM', 24, 0xffe033, 0xffffff, 1.5, 84, 620),
+                      sp('Full-Power Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.35, 98, 200),
+                      sp('Gigantic Blast', 'SPHERE', 38, style === 'KALE' || style === 'KEFLA' ? 0x22c55e : 0xfacc15, 0xffffff, 2.6, 128, 880),
+                      sp('Super Strike', 'DRAGON_FIST', 42, 0xffd700, 0xffffff, 2.2, 142, 340),
+                  ]));
+              }
+              if (['TOPPO', 'DYSPO', 'MORO', 'GRANOLAH'].includes(style)) {
+                  formsList.push(makeForm(style === 'TOPPO' ? 'God of Destruction' : style === 'DYSPO' ? 'Light Speed' : 'Full Power', 85, 1.68, 1.36, this.baseHairColor, auraDefault, 0, [
+                      sp(style === 'TOPPO' ? 'Hakai Beam' : 'Full-Power Wave', 'BEAM', 26, auraDefault, 0xffffff, 1.85, 96, 620),
+                      sp('Hyper Blitz', 'RUSH', 28, auraDefault, 0xffffff, 1.5, 112, 180),
+                      sp(style === 'TOPPO' ? 'Hakai Sphere' : 'Cataclysm Orb', 'SPHERE', 40, auraDefault, 0x111111, 2.8, 138, 920),
+                      sp('Apex Dragon', 'DRAGON_FIST', 44, auraDefault, 0xffffff, 2.35, 152, 320),
+                  ], style === 'TOPPO' ? 1.24 : 1.0));
+              }
+              this.forms = formsList;
+              break;
+          }
+      }
+  }
+
+  public reset() {
+      this.health = this.maxHealth;
+      this.ki = 50;
+      this.isDead = false;
+      this.currentFormIndex = 0;
+      this.isTransformed = false;
+      this.state = CharacterState.IDLE;
+      this.velocity.set(0,0,0);
+      this.comboCounter = 0;
+      this.frameTimer = 0;
+      this.invulnTimer = 0;
+      this.vanishHideTimer = 0;
+      this.surge = 0;
+      this.isSurgeActive = false;
+      this.surgeTimer = 0;
+      this.activeSpecial = null;
+      this.unblockableTelegraph = 0;
+      this.squashY = 1.0;
+      this.mesh.visible = true;
+      this.applyForm(0);
+      if (this.beamMesh) { this.mesh.remove(this.beamMesh); this.beamMesh = null; }
+      this.mesh.rotation.set(0, 0, 0);
+  }
+
+  public transform() {
+      if (this.currentFormIndex < this.forms.length - 1) {
+          this.setState(CharacterState.TRANSFORM);
+          this.currentFormIndex++;
+          this.isTransformed = true;
+          this.applyForm(this.currentFormIndex);
+      }
+  }
+
+  public getCurrentForm(): CharacterForm {
+      return this.forms[this.currentFormIndex] || this.forms[0];
+  }
+
+  private applyForm(index: number) {
+      const form = this.forms[index];
+      if(!form) return;
+
+      // Keep crisp glossy anime hair shading texture tinted to transformation color
+      this.rig.hairMat.color.setHex(0xffffff);
+      this.rig.hairMat.map = getHairTexture(form.hairColor);
+      this.rig.hairMat.needsUpdate = true;
+      this.rig.hairMat.emissive.setHex(index > 0 ? form.hairColor : 0x000000);
+      this.rig.hairMat.emissiveIntensity = index > 0 ? 0.25 : 0;
+
+      // Determine authentic anime eye iris color per form!
+      const cfg = this.rig.outfitConfig;
+      let skinHex = cfg.skinColor;
+      let irisHex = form.eyeColor ?? cfg.defaultIrisHex ?? 0x141418;
+      if (!form.eyeColor && index > 0) {
+          if (form.name.includes('SSJ') || form.name.includes('Super Vegeta') || form.name.includes('Super Trunks') || form.name.includes('LSSJ')) {
+              irisHex = 0x18a89a; // Iconic teal-green SSJ eyes
+          } else if (form.name.includes('SSB')) {
+              irisHex = 0x00d9ff;
+          } else if (form.name.includes('SSG') || form.name.includes('Beast')) {
+              irisHex = 0xdc143c;
+          } else if (form.name.includes('Rosé')) {
+              irisHex = 0xc8c8d4;
+          } else if (form.name.includes('Ultra Ego')) {
+              irisHex = 0xa855f7;
+          } else if (form.name.includes('UI') || form.name.includes('MUI')) {
+              irisHex = 0xc8d4e0;
+          }
+      }
+
+      if (this.style === 'FRIEZA') {
+          if (form.name.includes('Golden')) { skinHex = 0xe8b923; this.rig.skinMat.color.setHex(0xffd700); }
+          else if (form.name.includes('Black')) { skinHex = 0x33333a; this.rig.skinMat.color.setHex(0x55555e); }
+          else { skinHex = cfg.skinColor; this.rig.skinMat.color.setHex(0xffffff); }
+      } else if (this.style === 'PICCOLO') {
+          if (form.name.includes('Orange')) { skinHex = 0xf28518; this.rig.skinMat.color.setHex(0xff9933); }
+          else { skinHex = cfg.skinColor; this.rig.skinMat.color.setHex(0xffffff); }
+      } else if (this.style === 'FUSED_ZAMASU' && form.name === 'Corrupted') {
+          skinHex = 0x5c2d91; this.rig.skinMat.color.setHex(0x8855cc);
+      } else if (this.style === 'TOPPO' && form.name === 'God of Destruction') {
+          skinHex = 0x5c3c82; this.rig.skinMat.color.setHex(0x8866bb);
+          this.rig.auraMat.color.setHex(0x800080);
+      } else {
+          this.rig.skinMat.color.setHex(0xffffff);
+      }
+
+      // Refresh hand-painted anime face texture with matching brow & iris color!
+      this.rig.faceMat.map = getFaceTexture({
+          skinHex,
+          browHex: form.hairColor,
+          irisHex,
+          eyeStyle: cfg.eyeStyle ?? 'DEFAULT',
+          cheekMark: cfg.cheekMark,
+      });
+      this.rig.faceMat.needsUpdate = true;
+      
+      this.rig.eyebrows.forEach(b => {
+          (b.material as THREE.MeshBasicMaterial).color.setHex(form.hairColor);
+          b.visible = false; // Painted high-res brows on faceMat stay crisp & aligned
+      });
+
+      this.rig.auraMat.color.setHex(form.auraColor);
+      this.rebuildHair(form.hairStyleIndex);
+      
+      const formScale = form.modelScale || 1.0;
+      // Re-apply base scale logic relative to original
+      let baseScale = 1.0;
+      if (['KRILLIN', 'GOTEN', 'KID_TRUNKS', 'CABBA'].includes(this.style)) baseScale = 0.75;
+      else if (['GOTENKS', 'ANDROID_18', 'CAULIFLA', 'KALE', 'KEFLA', 'JEICE', 'DYSPO'].includes(this.style)) baseScale = 0.85;
+      else if (['BROLY', 'ANDROID_16', 'JIREN', 'MORO', 'TOPPO', 'NAPPA', 'RECOOME', 'BURTER', 'COOLER', 'DODORIA', 'FAT_BUU'].includes(this.style)) baseScale = 1.35;
+      else if (['FRIEZA'].includes(this.style)) baseScale = 0.85;
+      else if (['CELL', 'BUU', 'BEERUS', 'WHIS', 'ZARBON'].includes(this.style)) baseScale = 1.1;
+      
+      this.mesh.scale.setScalar(baseScale * formScale);
+  }
+
+  public takeDamage(damage: number, knockback: THREE.Vector3, hitStun: number) {
+      if (this.state === CharacterState.DEFEATED || this.state === CharacterState.VICTORY) return;
+      
+      if (this.state === CharacterState.GUARD) {
+          this.health -= damage * 0.1;
+          this.velocity.add(knockback.clone().multiplyScalar(0.2));
+      } else {
+          this.health -= damage;
+          this.hitStunDuration = hitStun;
+          this.velocity.copy(knockback);
+          if (knockback.length() > 5.0) this.state = CharacterState.KNOCKBACK;
+          else this.state = CharacterState.HIT_STUN;
+          
+          if (this.beamMesh) { this.mesh.remove(this.beamMesh); this.beamMesh = null; }
+      }
+      this.health = Math.max(0, this.health);
+      this.frameTimer = 0;
+  }
+
+  // --- SCULPTED PS2/TENKAICHI RIG ---
+  private createRig(_mainColor: number, style: CharacterStyle): Rig {
+    const built = buildCharacterRig(style, this.baseHairColor);
+    const { root } = built;
+
+    const auraMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
+
+    const guardShield = new THREE.Mesh(
+      new THREE.SphereGeometry(1.3, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0x88ccff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    guardShield.position.y = 1.0;
+    root.add(guardShield);
+
+    // Multi-layered GLSL anime aura, lightning, ground shockwave & Sparking! ZERO Mach cone
+    this.auraSystem = new CharacterAuraSystem(root);
+
+    return {
+      root: built.root,
+      hips: built.hips,
+      spine: built.spine,
+      chest: built.chest,
+      head: built.head,
+      hairGroup: built.hairGroup,
+      lArm: built.lArm,
+      lForearm: built.lForearm,
+      rArm: built.rArm,
+      rForearm: built.rForearm,
+      lLeg: built.lLeg,
+      lShin: built.lShin,
+      rLeg: built.rLeg,
+      rShin: built.rShin,
+      aura: this.auraSystem.group,
+      guardShield,
+      dashGroup: this.auraSystem.dashGroup,
+      hairMat: built.hairMat,
+      auraMat,
+      skinMat: built.skinMat,
+      faceMat: built.faceMat,
+      outfitConfig: built.config,
+      eyebrows: built.eyebrows,
+    };
+  }
+
+  private rebuildHair(styleIndex: number) {
+      buildCharacterHair(this.rig.hairGroup, this.rig.hairMat, this.rig.skinMat, this.style, styleIndex);
+  }
+
+  public updateAnimation() {
+    const isAttacking = (this.state >= CharacterState.ATTACK_LIGHT_1 && this.state <= CharacterState.ATTACK_HEAVY) || this.state === CharacterState.SPECIAL_RUSH || this.state === CharacterState.DRAGON_FIST;
+    const isDynamic = this.state === CharacterState.DASH || this.state === CharacterState.HIT_STUN || this.state === CharacterState.KNOCKBACK;
+    const t = isAttacking ? 0.42 : isDynamic ? 0.36 : 0.22;
+    const r = this.rig;
+    const lerpRot = (obj: THREE.Object3D, x: number, y: number, z: number, k = t) => {
+        obj.rotation.x = THREE.MathUtils.lerp(obj.rotation.x, x, k);
+        obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, y, k);
+        obj.rotation.z = THREE.MathUtils.lerp(obj.rotation.z, z, k);
+    };
+
+    // Squash & stretch volume conservation on hips (Sparking! ZERO kinetic snap!)
+    const sy = this.squashY;
+    const sxz = 1.0 / Math.sqrt(Math.max(0.5, sy));
+    r.hips.scale.set(sxz, sy, sxz);
+
+    const breathe = Math.sin(Date.now() * 0.0052);
+    if (this.state === CharacterState.IDLE) {
+       r.hips.position.y = 0.89 + breathe * 0.022;
+       r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, 0, 0.28);
+       r.hips.position.z = THREE.MathUtils.lerp(r.hips.position.z, 0, 0.28);
+    } else if (this.state === CharacterState.MOVE) {
+       r.hips.position.y = 0.93 + Math.sin(Date.now() * 0.011) * 0.03;
+       r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, 0, 0.28);
+       r.hips.position.z = THREE.MathUtils.lerp(r.hips.position.z, 0, 0.28);
+    } else if (this.state !== CharacterState.TRANSFORM && this.state !== CharacterState.HIT_STUN) {
+       r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, 0, 0.3);
+       r.hips.position.z = THREE.MathUtils.lerp(r.hips.position.z, 0, 0.3);
+    }
+
+    const resetLower = () => {
+        lerpRot(r.lLeg, -0.24, 0, 0.14); lerpRot(r.lShin, 0.38, 0, 0);
+        lerpRot(r.rLeg, 0.26, 0, -0.14); lerpRot(r.rShin, 0.22, 0, 0);
+    };
+    const resetForearms = () => { lerpRot(r.lForearm, 0,0,0); lerpRot(r.rForearm, 0,0,0); };
+
+    // Head Look & counter-stabilization (eyes stay fiercely locked on opponent!)
+    if (this.target && this.state !== CharacterState.DASH && this.state !== CharacterState.KNOCKBACK && this.state !== CharacterState.DRAGON_FIST) {
+        const myPos = this.mesh.position.clone(); myPos.y += 1.5; 
+        const targetPos = this.target.mesh.position.clone(); targetPos.y += 1.0;
+        const diff = targetPos.sub(myPos);
+        const dist = new THREE.Vector2(diff.x, diff.z).length();
+        const angleY = -Math.atan2(diff.y, dist); 
+        const clamp = Math.PI / 4;
+        const finalAngle = Math.max(-clamp, Math.min(clamp, angleY));
+        r.head.rotation.x = THREE.MathUtils.lerp(r.head.rotation.x, finalAngle, 0.20);
+        r.head.rotation.y = THREE.MathUtils.lerp(r.head.rotation.y, -r.hips.rotation.y * 0.45 - r.spine.rotation.y * 0.35, 0.25);
+    } else if (this.state !== CharacterState.DASH) {
+        r.head.rotation.x = THREE.MathUtils.lerp(r.head.rotation.x, 0, 0.18);
+        r.head.rotation.y = THREE.MathUtils.lerp(r.head.rotation.y, 0, 0.18);
+    }
+
+    const forceUpright = (lean = 0.10) => {
+        r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, lean, 0.58);
+    };
+
+    // EaseOutBack overshoot helper for authentic anime snap-frames!
+    const easeOutBack = (u: number) => {
+        const c1 = 1.9;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+    };
+    // Phased martial-arts curve: coiled anticipation -> explosive overshoot snap -> impact hold -> smooth recoil
+    const strikePulse = (p: number, windEnd = 0.27, holdEnd = 0.58) => {
+      if (p < windEnd) {
+          const u = p / Math.max(0.01, windEnd);
+          return -Math.sin(u * Math.PI * 0.5) * 0.78;
+      }
+      if (p < holdEnd) {
+          const u = (p - windEnd) / Math.max(0.01, holdEnd - windEnd);
+          return -0.78 + easeOutBack(Math.min(1, u * 1.15)) * 1.82;
+      }
+      const u = (p - holdEnd) / Math.max(0.01, 1 - holdEnd);
+      return 1.04 - u * u * 0.64;
+    };
+    const atkProg = (data: FrameData) => Math.min(1, Math.max(0, this.frameTimer / Math.max(1, data.startup + data.active + data.recovery)));
+
+    switch(this.state) {
+      // Dynamic iconic DBZ martial-arts ready stance (never a stiff T-pose!)
+      case CharacterState.IDLE:
+          lerpRot(r.hips, 0.08, -0.32, 0, 0.18);
+          lerpRot(r.spine, 0.10 + breathe * 0.03, 0.22, 0, 0.18);
+          lerpRot(r.chest, 0.04 + breathe * 0.02, 0.12, 0, 0.18);
+          // Staggered orthodox fighting hands near chin & solar plexus
+          lerpRot(r.lArm, -1.18 + breathe * 0.04, -0.18, -0.32, 0.20);
+          lerpRot(r.lForearm, -1.42, 0, 0, 0.20);
+          lerpRot(r.rArm, -0.92 - breathe * 0.04, 0.28, 0.42, 0.20);
+          lerpRot(r.rForearm, -1.72, 0, 0, 0.20);
+          resetLower();
+          break;
+      case CharacterState.LANDING_POSE:
+          lerpRot(r.spine, 0.5, 0, 0); lerpRot(r.lArm, -1.0, 0, -1.0); lerpRot(r.rArm, -1.0, 0, 1.0); lerpRot(r.lLeg, -1.5, 0, 0); lerpRot(r.lShin, 1.5, 0, 0); lerpRot(r.rLeg, -1.0, 0, 0); lerpRot(r.rShin, 1.5, 0, 0); break;
+      case CharacterState.GUARD:
+          forceUpright(0.08);
+          r.hips.position.y = 0.87;
+          lerpRot(r.spine, 0.26, 0, 0, 0.32);
+          lerpRot(r.lArm, -1.62, 0.52, 0.52, 0.35);
+          lerpRot(r.rArm, -1.62, -0.52, -0.52, 0.35);
+          lerpRot(r.lForearm, -1.55, 0, 0, 0.35);
+          lerpRot(r.rForearm, -1.55, 0, 0, 0.35);
+          resetLower();
+          break;
+      case CharacterState.TRANSFORM:
+          forceUpright(-0.06);
+          r.hips.position.y = 0.86;
+          resetForearms();
+          lerpRot(r.spine, -0.25, 0, 0, 0.28);
+          lerpRot(r.head, -0.62, 0, 0, 0.32);
+          lerpRot(r.lArm, 0.42, 0, -1.15, 0.28);
+          lerpRot(r.rArm, 0.42, 0, 1.15, 0.28);
+          lerpRot(r.lForearm, -0.65, 0, 0, 0.28);
+          lerpRot(r.rForearm, -0.65, 0, 0, 0.28);
+          lerpRot(r.lLeg, -0.35, 0, -0.28, 0.28);
+          lerpRot(r.rLeg, -0.35, 0, 0.28, 0.28);
+          lerpRot(r.lShin, 0.45, 0, 0, 0.28);
+          lerpRot(r.rShin, 0.45, 0, 0, 0.28);
+          r.hips.position.x = (Math.random() - 0.5) * 0.14;
+          break;
+      case CharacterState.MOVE:
+          lerpRot(r.hips, 0.28, 0, 0, 0.25);
+          lerpRot(r.spine, 0.38, 0, 0, 0.25);
+          lerpRot(r.lArm, 0.48, 0, -0.40, 0.24);
+          lerpRot(r.rArm, 0.48, 0, 0.40, 0.24);
+          lerpRot(r.lForearm, -0.55, 0, 0, 0.24);
+          lerpRot(r.rForearm, -0.55, 0, 0, 0.24);
+          lerpRot(r.lLeg, -0.38, 0, 0, 0.24); lerpRot(r.lShin, 0.28, 0, 0, 0.24);
+          lerpRot(r.rLeg, 0.15, 0, 0, 0.24); lerpRot(r.rShin, 0.42, 0, 0, 0.24);
+          break;
+
+      case CharacterState.DASH:
+          resetForearms();
+          // Full aerodynamic Superman flight pose
+          r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.08, 0.42);
+          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0, 0.42);
+          lerpRot(r.spine, 0.1, 0, 0, 0.42);
+          lerpRot(r.head, -Math.PI / 2 + 0.35, 0, 0, 0.42);
+          lerpRot(r.lArm, 1.4, 0, -0.28, 0.42);
+          lerpRot(r.rArm, 1.4, 0, 0.28, 0.42);
+          lerpRot(r.lLeg, 0.08, 0, -0.06, 0.42);
+          lerpRot(r.rLeg, -0.08, 0, 0.06, 0.42);
+          break;
+
+      // 1. Xenoverse 2 Snappy Lead Left Jab (right hand guards jaw, hip pivots forward crisply)
+      case CharacterState.ATTACK_LIGHT_1: {
+          const p = atkProg(ATTACK_DATA.LIGHT_1);
+          const s = strikePulse(p, 0.22, 0.56);
+          const ext = Math.max(0, s);
+          forceUpright(0.16);
+          r.hips.position.z = ext * 0.28;
+          lerpRot(r.hips, 0.16, 0.38 * s, 0, 0.54);
+          lerpRot(r.spine, 0.18, 0.54 * s, 0, 0.54);
+          lerpRot(r.lArm, -1.58 - ext * 0.14, -0.14, -0.18, 0.58);
+          lerpRot(r.lForearm, THREE.MathUtils.lerp(-1.28, -0.04, ext), 0, 0, 0.62);
+          lerpRot(r.rArm, -1.25, 0.25, 0.42, 0.50);
+          lerpRot(r.rForearm, -1.65, 0, 0, 0.50);
+          lerpRot(r.lLeg, -0.34, 0, 0.05, 0.5); lerpRot(r.lShin, 0.28, 0, 0, 0.5);
+          lerpRot(r.rLeg, 0.40, 0, -0.05, 0.5); lerpRot(r.rShin, 0.16, 0, 0, 0.5);
+          break;
+      }
+
+      // 2. Snappy Stepping Power Right Cross
+      case CharacterState.ATTACK_LIGHT_2: {
+          const p = atkProg(ATTACK_DATA.LIGHT_2);
+          const s = strikePulse(p, 0.22, 0.56);
+          const ext = Math.max(0, s);
+          forceUpright(0.20);
+          r.hips.position.z = ext * 0.32;
+          lerpRot(r.hips, 0.18, -0.50 * s, 0, 0.54);
+          lerpRot(r.spine, 0.20, -0.76 * s, 0, 0.54);
+          lerpRot(r.rArm, -1.60 - ext * 0.14, 0.14, 0.22, 0.58);
+          lerpRot(r.rForearm, THREE.MathUtils.lerp(-1.38, -0.04, ext), 0, 0, 0.62);
+          lerpRot(r.lArm, -1.22, -0.25, -0.42, 0.50);
+          lerpRot(r.lForearm, -1.68, 0, 0, 0.50);
+          lerpRot(r.lLeg, 0.42, 0, 0.05, 0.5); lerpRot(r.lShin, 0.18, 0, 0, 0.5);
+          lerpRot(r.rLeg, -0.36, 0, -0.05, 0.5); lerpRot(r.rShin, 0.30, 0, 0, 0.5);
+          break;
+      }
+
+      // 3. Snap Gut Knee Strike (fast clinch pull!)
+      case CharacterState.ATTACK_LIGHT_3: {
+          const p = atkProg(ATTACK_DATA.LIGHT_3);
+          const s = strikePulse(p, 0.24, 0.58);
+          const ext = Math.max(0, s);
+          forceUpright(0.10);
+          r.hips.position.z = ext * 0.28;
+          lerpRot(r.hips, -0.16 * ext, -0.20 * ext, 0, 0.52);
+          lerpRot(r.spine, -0.20 * ext, -0.24 * ext, 0, 0.52);
+          const pullY = -1.78 + ext * 0.68;
+          lerpRot(r.lArm, pullY, -0.24, -0.28, 0.54);
+          lerpRot(r.rArm, pullY, 0.24, 0.28, 0.54);
+          lerpRot(r.lForearm, -1.05, 0, 0, 0.52);
+          lerpRot(r.rForearm, -1.05, 0, 0, 0.52);
+          lerpRot(r.rLeg, -0.55 - ext * 1.44, 0.12, 0, 0.58);
+          lerpRot(r.rShin, 1.95 + ext * 0.32, 0, 0, 0.58);
+          lerpRot(r.lLeg, 0.32, 0, 0, 0.5); lerpRot(r.lShin, 0.12, 0, 0, 0.5);
+          break;
+      }
+
+      // 4. Whipping Xenoverse 2 Roundhouse Kick
+      case CharacterState.ATTACK_LIGHT_4: {
+          const p = atkProg(ATTACK_DATA.LIGHT_4);
+          const isChamber = p < 0.24;
+          const isSnap = p >= 0.24 && p < 0.66;
+          const snapU = isSnap ? (p - 0.24) / 0.42 : p < 0.24 ? 0 : 1 - (p - 0.66) / 0.34 * 0.5;
+          forceUpright(0.08);
+          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, isChamber ? 0.55 : 1.42 * snapU, 0.50);
+          lerpRot(r.spine, -0.18, -0.58 * snapU, -0.36 * snapU, 0.50);
+          lerpRot(r.lArm, -1.15, -0.25, -0.62, 0.48);
+          lerpRot(r.rArm, -0.75, 0.15, 0.72, 0.48);
+          lerpRot(r.lForearm, -1.35, 0, 0, 0.48);
+          lerpRot(r.rForearm, -1.25, 0, 0, 0.48);
+          lerpRot(r.rLeg, isChamber ? -1.48 : -2.02 * snapU, 0.25, -0.48 * snapU, 0.58);
+          lerpRot(r.rShin, isChamber ? 1.85 : 0.06, 0, 0, 0.60);
+          lerpRot(r.lLeg, 0.22, 0, 0, 0.5); lerpRot(r.lShin, 0.12, 0, 0, 0.5);
+          break;
+      }
+
+      // 5. Crisp 3-Hit Wing Chun Chain-Punch Rush (Left -> Right -> Left timed cleanly to the 3 hits!)
+      case CharacterState.ATTACK_LIGHT_5: {
+          const p = atkProg(ATTACK_DATA.LIGHT_5);
+          // Divide active rush into 3 clear distinct beats (0..0.33, 0.33..0.66, 0.66..1.0)
+          const beat = Math.floor(Math.min(2, p * 3));
+          const bp = (p * 3) % 1;
+          const thrust = Math.sin(Math.min(1, bp / 0.85) * Math.PI);
+          const leftLead = beat % 2 === 0;
+          forceUpright(0.20);
+          r.hips.position.z = 0.16 + thrust * 0.16;
+          lerpRot(r.hips, 0.16, leftLead ? 0.30 * thrust : -0.30 * thrust, 0, 0.44);
+          lerpRot(r.spine, 0.20, leftLead ? 0.48 * thrust : -0.48 * thrust, 0, 0.44);
+          if (leftLead) {
+            lerpRot(r.lArm, -1.60, -0.1, -0.18, 0.48);
+            lerpRot(r.lForearm, THREE.MathUtils.lerp(-1.40, -0.05, thrust), 0, 0, 0.50);
+            lerpRot(r.rArm, -1.35, 0.22, 0.35, 0.42);
+            lerpRot(r.rForearm, -1.55, 0, 0, 0.42);
+          } else {
+            lerpRot(r.rArm, -1.60, 0.1, 0.18, 0.48);
+            lerpRot(r.rForearm, THREE.MathUtils.lerp(-1.40, -0.05, thrust), 0, 0, 0.50);
+            lerpRot(r.lArm, -1.35, -0.22, -0.35, 0.42);
+            lerpRot(r.lForearm, -1.55, 0, 0, 0.42);
+          }
+          lerpRot(r.lLeg, leftLead ? -0.32 : 0.36, 0, 0);
+          lerpRot(r.rLeg, leftLead ? 0.36 : -0.32, 0, 0);
+          break;
+      }
+
+      // 6. Xenoverse 2 Acrobatic Spinning Backflip Kick!
+      case CharacterState.ATTACK_LIGHT_6: {
+          const p = atkProg(ATTACK_DATA.LIGHT_6);
+          const flipEase = 1 - Math.pow(1 - Math.min(1, p * 1.12), 2.4);
+          forceUpright(0.04);
+          r.hips.rotation.x = -flipEase * Math.PI * 2;
+          r.hips.position.y = 0.96 + Math.sin(p * Math.PI) * 0.42;
+          lerpRot(r.spine, -0.28, -0.22, 0, 0.48);
+          lerpRot(r.rLeg, -1.85, 0.12, -0.18, 0.54);
+          lerpRot(r.rShin, 0.10, 0, 0, 0.54);
+          lerpRot(r.lLeg, -0.65, 0, 0.15, 0.48);
+          lerpRot(r.lShin, 1.35, 0, 0, 0.48);
+          lerpRot(r.lArm, -0.95, -0.35, -0.75, 0.46);
+          lerpRot(r.rArm, -0.95, 0.35, 0.75, 0.46);
+          resetForearms();
+          break;
+      }
+
+      // 7. Overhead Double Axe Handle Spike (dramatic overhead coil -> crushing vertical slam!)
+      case CharacterState.ATTACK_LIGHT_7: {
+          const p = atkProg(ATTACK_DATA.LIGHT_7);
+          const slam = p < 0.36 ? 0 : Math.min(1, (p - 0.36) / 0.28);
+          const slamEase = 1 - Math.pow(1 - slam, 3);
+          forceUpright(0.12 + slamEase * 0.28);
+          lerpRot(r.hips, 0.08 + slamEase * 0.28, 0, 0, 0.42);
+          lerpRot(r.spine, -0.32 + slamEase * 1.05, 0, 0, 0.44);
+          const armX = THREE.MathUtils.lerp(-2.78, -0.58, slamEase);
+          lerpRot(r.lArm, armX, 0.18, 0.28, 0.44);
+          lerpRot(r.rArm, armX, -0.18, -0.28, 0.44);
+          lerpRot(r.lForearm, -0.32, 0, 0, 0.42);
+          lerpRot(r.rForearm, -0.32, 0, 0, 0.42);
+          lerpRot(r.lLeg, -0.46, 0, 0); lerpRot(r.rLeg, 0.46, 0, 0);
+          break;
+      }
+
+      // 8. SUPER FINISHER: Flying Super Side Kick (chamber knee tight -> full horizontal blast!)
+      case CharacterState.ATTACK_FINISHER: {
+          const p = atkProg(ATTACK_DATA.FINISHER);
+          const chamber = p < 0.28;
+          const kick = p >= 0.28 && p < 0.72 ? 1 - Math.pow(1 - (p - 0.28) / 0.44, 3) : p < 0.28 ? 0 : 1 - (p - 0.72) / 0.28 * 0.35;
+          forceUpright(0.10);
+          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 1.32, 0.38);
+          r.hips.position.z = kick * 0.32;
+          lerpRot(r.spine, -0.22 * kick, -1.05 * kick, -0.52 * kick, 0.40);
+          lerpRot(r.rLeg, chamber ? -1.65 : -2.35 * kick, 0.18, -0.22, 0.46);
+          lerpRot(r.rShin, chamber ? 1.95 : 0.05, 0, 0, 0.48);
+          lerpRot(r.lLeg, 0.45, 0, 0); lerpRot(r.lShin, 0.85 * kick, 0, 0);
+          lerpRot(r.lArm, -0.95, -0.15, -1.05, 0.38);
+          lerpRot(r.rArm, -0.95, 0.15, 0.95, 0.38);
+          resetForearms();
+          break;
+      }
+
+      // Heavy Smash: Coiled Haymaker Gut Punch (deep windup twist -> explosive drive-through!)
+      case CharacterState.ATTACK_HEAVY: {
+          const p = atkProg(ATTACK_DATA.HEAVY);
+          const s = strikePulse(p, 0.36, 0.66);
+          const ext = Math.max(0, s);
+          forceUpright(0.18 + ext * 0.16);
+          r.hips.position.z = s * 0.34;
+          lerpRot(r.hips, 0.18, -0.68 * s, 0, 0.40);
+          lerpRot(r.spine, 0.22 + ext * 0.18, -0.92 * s, 0, 0.42);
+          // Deep right-arm coil -> sledgehammer punch through target
+          lerpRot(r.rArm, THREE.MathUtils.lerp(-0.45, -1.62, ext), THREE.MathUtils.lerp(-0.65, 0.25, ext), THREE.MathUtils.lerp(-0.55, 0.32, ext), 0.44);
+          lerpRot(r.rForearm, THREE.MathUtils.lerp(-1.25, -0.06, ext), 0, 0, 0.46);
+          lerpRot(r.lArm, -0.45 + ext * 0.85, -0.2, -0.75, 0.38);
+          lerpRot(r.lForearm, -1.15, 0, 0, 0.38);
+          lerpRot(r.lLeg, -0.52, 0, 0); lerpRot(r.rLeg, 0.48, 0, 0);
+          break;
+      }
+
+      case CharacterState.KI_BLAST:
+          forceUpright(0.14); resetForearms();
+          lerpRot(r.spine, 0.12, -0.52, 0, 0.4);
+          lerpRot(r.rArm, -1.62, 0.08, 0.1, 0.44);
+          lerpRot(r.lArm, -0.65, 0.4, 0.55, 0.38);
+          break;
+      case CharacterState.KI_CHARGE:
+          // Iconic DBZ: Kakarot hovering charge pose (matches reference image!):
+          // knees flared wide & tucked deep, baggy pants billowing out, fists braced wide at waist!
+          forceUpright(0.08);
+          r.hips.position.y = 0.80 + Math.sin(Date.now() * 0.032) * 0.025;
+          lerpRot(r.hips, 0.12, 0, 0, 0.34);
+          lerpRot(r.spine, 0.28, 0, 0, 0.34);
+          lerpRot(r.head, -0.22, 0, 0, 0.34);
+          lerpRot(r.lArm, 0.38, -0.28, -0.92, 0.34);
+          lerpRot(r.rArm, 0.38, 0.28, 0.92, 0.34);
+          lerpRot(r.lForearm, -1.42, 0, 0, 0.34);
+          lerpRot(r.rForearm, -1.42, 0, 0, 0.34);
+          lerpRot(r.lLeg, -0.82, -0.22, -0.48, 0.34); lerpRot(r.lShin, 1.24, 0, 0, 0.34);
+          lerpRot(r.rLeg, -0.82, 0.22, 0.48, 0.34); lerpRot(r.rShin, 1.24, 0, 0, 0.34);
+          break;
+      case CharacterState.BEAM_PREP:
+          forceUpright(0.12);
+          lerpRot(r.hips, 0.10, -0.65, 0, 0.32);
+          lerpRot(r.spine, 0.18, -0.55, 0, 0.32);
+          // Classic Kamehameha hip-cradle pullback!
+          lerpRot(r.lArm, -0.45, 0.65, 0.92, 0.32);
+          lerpRot(r.rArm, -0.45, -0.65, -0.92, 0.32);
+          lerpRot(r.lForearm, -0.85, 0, 0, 0.32);
+          lerpRot(r.rForearm, -0.85, 0, 0, 0.32);
+          lerpRot(r.lLeg, -0.48, 0, 0.14); lerpRot(r.lShin, 0.56, 0, 0);
+          lerpRot(r.rLeg, 0.42, 0, -0.14); lerpRot(r.rShin, 0.22, 0, 0);
+          break;
+      case CharacterState.BEAM_FIRE:
+      case CharacterState.BEAM_CLASH:
+          forceUpright(0.22);
+          r.hips.position.z = 0.22;
+          lerpRot(r.hips, 0.18, 0, 0, 0.42);
+          lerpRot(r.spine, 0.24, 0, 0, 0.42);
+          lerpRot(r.lArm, -1.58, 0.48, 0.48, 0.45);
+          lerpRot(r.rArm, -1.58, -0.48, -0.48, 0.45);
+          resetForearms();
+          lerpRot(r.lLeg, -0.52, 0, 0.15); lerpRot(r.lShin, 0.32, 0, 0);
+          lerpRot(r.rLeg, 0.56, 0, -0.15); lerpRot(r.rShin, 0.20, 0, 0);
+          break;
+      // Meteor Smash Cinematic Rapid Flurry Pose
+      case CharacterState.SPECIAL_RUSH: {
+          const beat = Math.floor(this.frameTimer / 5.5) % 4;
+          const phase = (this.frameTimer % 5.5) / 5.5;
+          const ext = Math.sin(phase * Math.PI);
+          forceUpright(0.22);
+          r.hips.position.z = 0.22 + ext * 0.18;
+          if (beat === 0 || beat === 2) {
+              const isL = beat === 0;
+              lerpRot(r.hips, 0.16, isL ? 0.5 * ext : -0.5 * ext, 0, 0.5);
+              lerpRot(r.spine, 0.24, isL ? 0.72 * ext : -0.72 * ext, 0, 0.5);
+              lerpRot(r.lArm, isL ? -1.62 : -1.2, -0.15, -0.25, 0.55);
+              lerpRot(r.rArm, isL ? -1.2 : -1.62, 0.15, 0.25, 0.55);
+              lerpRot(r.lForearm, isL ? -0.08 : -1.45, 0, 0, 0.55);
+              lerpRot(r.rForearm, isL ? -1.45 : -0.08, 0, 0, 0.55);
+              resetLower();
+          } else {
+              // Spinning jumping kick beat!
+              lerpRot(r.hips, -0.12, 1.15 * ext, 0, 0.45);
+              lerpRot(r.spine, -0.22, -0.65 * ext, -0.35 * ext, 0.45);
+              lerpRot(r.rLeg, -1.95 * ext, 0.22, -0.35 * ext, 0.52);
+              lerpRot(r.rShin, 0.12, 0, 0, 0.52);
+              lerpRot(r.lLeg, 0.35, 0, 0);
+          }
+          break;
+      }
+      // Spirit Bomb / Death Ball overhead energy gathering!
+      case CharacterState.SPECIAL_SPHERE_PREP:
+          forceUpright(-0.10);
+          r.hips.position.y = 0.96 + Math.sin(Date.now() * 0.012) * 0.03;
+          lerpRot(r.spine, -0.22, 0, 0, 0.24);
+          lerpRot(r.head, -0.48, 0, 0, 0.28);
+          lerpRot(r.lArm, -2.92, 0.12, -0.42, 0.24);
+          lerpRot(r.rArm, -2.92, -0.12, 0.42, 0.24);
+          lerpRot(r.lForearm, -0.22, 0, 0, 0.24);
+          lerpRot(r.rForearm, -0.22, 0, 0, 0.24);
+          lerpRot(r.lLeg, 0.18, 0, -0.18); lerpRot(r.lShin, 0.24, 0, 0);
+          lerpRot(r.rLeg, -0.18, 0, 0.18); lerpRot(r.rShin, 0.24, 0, 0);
+          break;
+      case CharacterState.SPECIAL_SPHERE_FIRE:
+          forceUpright(0.28);
+          r.hips.position.z = 0.26;
+          lerpRot(r.spine, 0.42, 0, 0, 0.42);
+          lerpRot(r.lArm, -1.48, 0.24, 0.22, 0.45);
+          lerpRot(r.rArm, -1.48, -0.24, -0.22, 0.45);
+          resetForearms();
+          lerpRot(r.lLeg, -0.45, 0, 0); lerpRot(r.rLeg, 0.48, 0, 0);
+          break;
+      // SSJ3 Dragon Fist: soaring horizontal golden corkscrew punch!
+      case CharacterState.DRAGON_FIST:
+          resetForearms();
+          r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.12, 0.48);
+          r.hips.rotation.z = this.frameTimer * 0.16;
+          lerpRot(r.spine, 0.12, 0, 0, 0.42);
+          lerpRot(r.head, -Math.PI / 2 + 0.22, 0, 0, 0.42);
+          // Leading golden dragon fist piercing straight forward!
+          lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.52);
+          lerpRot(r.lArm, 1.45, 0, -0.35, 0.46);
+          lerpRot(r.lLeg, 0.14, 0, -0.08, 0.42);
+          lerpRot(r.rLeg, -0.22, 0, 0.08, 0.42);
+          break;
+      case CharacterState.HIT_STUN:
+          forceUpright(-0.22);
+          r.hips.position.x = (Math.random() - 0.5) * 0.16;
+          r.hips.position.z = -0.22;
+          resetForearms();
+          lerpRot(r.spine, -0.68, Math.sin(this.frameTimer * 1.9) * 0.42, 0.30);
+          lerpRot(r.head, -0.64, 0, 0.22);
+          lerpRot(r.lArm, -0.85, 0, -0.92);
+          lerpRot(r.rArm, -0.85, 0, 0.92);
+          break;
+      case CharacterState.KNOCKBACK:
+          resetForearms();
+          lerpRot(r.hips, -0.52, 0, 0);
+          lerpRot(r.spine, -1.12, 0, 0);
+          lerpRot(r.lArm, -2.05, 0, -0.55);
+          lerpRot(r.rArm, -2.05, 0, 0.55);
+          lerpRot(r.lLeg, 0.48, 0, 0); lerpRot(r.rLeg, -0.48, 0, 0);
+          break;
+      case CharacterState.VICTORY:
+          // Proud grounded DBZ: Kakarot arms-crossed victory stance
+          r.hips.position.y = THREE.MathUtils.lerp(r.hips.position.y, 0.90, 0.18);
+          lerpRot(r.hips, 0.04, -0.22, 0, 0.18);
+          lerpRot(r.spine, -0.05, 0.18, 0, 0.18);
+          lerpRot(r.chest, -0.04, 0.08, 0, 0.18);
+          lerpRot(r.head, -0.04, 0.08, 0, 0.18);
+          lerpRot(r.lArm, -0.95, 0.42, -0.35, 0.22);
+          lerpRot(r.rArm, -0.95, -0.42, 0.35, 0.22);
+          lerpRot(r.lForearm, -1.48, 0.85, 0.28, 0.22);
+          lerpRot(r.rForearm, -1.42, -0.85, -0.28, 0.22);
+          lerpRot(r.lLeg, -0.10, 0, -0.18, 0.2); lerpRot(r.lShin, 0.12, 0, 0, 0.2);
+          lerpRot(r.rLeg, -0.06, 0, 0.18, 0.2); lerpRot(r.rShin, 0.12, 0, 0, 0.2);
+          break;
+      case CharacterState.DEFEATED:
+          // Natural slumped KO collapse: kneeling low, torso bowed, arms hanging limp downward
+          r.hips.position.y = THREE.MathUtils.lerp(r.hips.position.y, 0.48, 0.12);
+          lerpRot(r.hips, 0.22, 0.08, 0.12, 0.12);
+          lerpRot(r.spine, 0.56, 0.06, 0.10, 0.12);
+          lerpRot(r.chest, 0.32, 0, 0.06, 0.12);
+          lerpRot(r.head, 0.62, 0.18, 0.15, 0.12);
+          lerpRot(r.lArm, 0.32, 0, -0.24, 0.14);
+          lerpRot(r.rArm, 0.28, 0, 0.28, 0.14);
+          lerpRot(r.lForearm, -0.28, 0, 0, 0.14);
+          lerpRot(r.rForearm, -0.34, 0, 0, 0.14);
+          lerpRot(r.lLeg, -1.05, 0, -0.14, 0.14); lerpRot(r.lShin, 1.55, 0, 0, 0.14);
+          lerpRot(r.rLeg, -0.82, 0, 0.18, 0.14); lerpRot(r.rShin, 1.38, 0, 0, 0.14);
+          break;
+    }
+    if (this.state !== CharacterState.ATTACK_LIGHT_6) {
+        while (r.hips.rotation.x < -Math.PI) r.hips.rotation.x += Math.PI * 2;
+        while (r.hips.rotation.x > Math.PI) r.hips.rotation.x -= Math.PI * 2;
+    }
+    if (this.state !== CharacterState.DRAGON_FIST && this.state !== CharacterState.DEFEATED) {
+        while (r.hips.rotation.z < -Math.PI) r.hips.rotation.z += Math.PI * 2;
+        while (r.hips.rotation.z > Math.PI) r.hips.rotation.z -= Math.PI * 2;
+        r.hips.rotation.z = THREE.MathUtils.lerp(r.hips.rotation.z, 0, 0.25);
+    }
+  }
+}

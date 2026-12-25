@@ -1,0 +1,2007 @@
+import * as THREE from 'three';
+import { CharacterController, CharacterStyle } from './CharacterController';
+import { CharacterState, ATTACK_DATA, BeamClashState, FrameData, Projectile, MapType, SpecialAttack } from '../types';
+import { SoundManager } from './SoundManager';
+import { buildArenaEnvironment, createContactShadowMesh, BuiltEnvironment } from './EnvironmentBuilder';
+
+interface Mountain {
+    position: THREE.Vector3;
+    radius: number;
+}
+
+export class GameEngine {
+  public scene: THREE.Scene;
+  public camera: THREE.PerspectiveCamera;
+  public player: CharacterController | null = null;
+  public enemy: CharacterController | null = null;
+  
+  // Menu Preview Characters
+  public previewP1: CharacterController | null = null;
+  public previewP2: CharacterController | null = null;
+  public previewBases: THREE.Group = new THREE.Group();
+  
+  public soundManager: SoundManager;
+  
+  // Game State
+  public particles: THREE.Group;
+  public projectiles: Projectile[] = [];
+  public projectileGroup: THREE.Group;
+  public beamClash: BeamClashState | null = null;
+  public cameraShake: number = 0;
+  public gameOver: boolean = false;
+  public paused: boolean = false;
+  public currentMap: MapType = 'PLAINS';
+  
+  // Menu State
+  public isMenu: boolean = true;
+  public showSpecialMenu: boolean = false;
+  public calloutText: string = '';
+  public calloutColor: string = '#facc15';
+  public calloutTimer: number = 0;
+  
+  private keys: Record<string, boolean> = {};
+  private clock: THREE.Clock;
+  private ground: THREE.Mesh | null = null;
+  private mountains: Mountain[] = [];
+  private envGroup: THREE.Group;
+  private animatedEnvObjects: BuiltEnvironment['animatedObjects'] = [];
+  private oceanShader: THREE.ShaderMaterial | null = null;
+  private playerShadow: THREE.Mesh | null = null;
+  private enemyShadow: THREE.Mesh | null = null;
+  private victoryTimer: number = 0;
+  private gameEnded: boolean = false;
+  
+  private menuCamAngle: number = 0;
+  private slowMoFactor: number = 1.0;
+  private slowMoTimer: number = 0;
+  private soundTimer: number = 0;
+  private envTime: number = 0;
+  private hitstopTimer: number = 0;
+  private cameraFovTarget: number = 60;
+  private vanishCooldown: number = 0;
+  private aiVanishCooldown: number = 0;
+  private aiMode: 'PRESSURE' | 'CIRCLE' | 'POKE' | 'RECOVER' = 'CIRCLE';
+  private aiModeTimer: number = 1.2;
+  private aiStrafeDir: number = 1;
+  private aiComboCap: number = 4;
+  private beamHitCooldown: number = 0;
+  private activeSpecialTimeout: number[] = [];
+  private activeDragonFX: { group: THREE.Group; owner: CharacterController; target: CharacterController | null; life: number; maxLife: number; colorMain: number }[] = [];
+  private chargingSpheres: { group: THREE.Group; owner: CharacterController; special: SpecialAttack; elapsed: number; duration: number }[] = [];
+  private xKeyWasDown: boolean = false;
+  private rKeyWasDown: boolean = false;
+  private digitCooldown: number = 0;
+  private jBufferTimer: number = 0;
+  private kBufferTimer: number = 0;
+  private pursuitCooldown: number = 0;
+  private afterimages: { group: THREE.Group; mat: THREE.MeshBasicMaterial; life: number; maxLife: number }[] = [];
+  private afterimageGroup: THREE.Group;
+  private specialFxGroup: THREE.Group;
+
+  // Event Listener References for Cleanup
+  private handleKeyDown: (e: KeyboardEvent) => void;
+  private handleKeyUp: (e: KeyboardEvent) => void;
+
+  constructor() {
+    this.soundManager = new SoundManager();
+    this.scene = new THREE.Scene();
+    
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000); 
+    this.clock = new THREE.Clock();
+
+    // 3-Point Anime Arena Lighting (Warm Key + Cool Sky/Ground Fill + Rim Backlight)
+    const hemiLight = new THREE.HemisphereLight(0xdcebff, 0x5c6a55, 1.35);
+    this.scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff4e0, 2.2);
+    dirLight.position.set(16, 36, 22);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 120;
+    dirLight.shadow.camera.left = -28;
+    dirLight.shadow.camera.right = 28;
+    dirLight.shadow.camera.top = 28;
+    dirLight.shadow.camera.bottom = -28;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.normalBias = 0.02;
+    this.scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0xa8d4ff, 0.95);
+    rimLight.position.set(-18, 16, -20);
+    this.scene.add(rimLight);
+
+    this.envGroup = new THREE.Group();
+    this.scene.add(this.envGroup);
+
+    // Objects
+    this.particles = new THREE.Group();
+    this.scene.add(this.particles);
+    this.projectileGroup = new THREE.Group();
+    this.scene.add(this.projectileGroup);
+    this.afterimageGroup = new THREE.Group();
+    this.scene.add(this.afterimageGroup);
+    this.specialFxGroup = new THREE.Group();
+    this.scene.add(this.specialFxGroup);
+    
+    // Preview Bases
+    this.scene.add(this.previewBases);
+
+    // Bind Inputs (prevent browser switching tabs on Ctrl+1..4!)
+    this.handleKeyDown = (e: KeyboardEvent) => {
+        if ((e.ctrlKey || e.code === 'ControlLeft' || e.code === 'ControlRight') && ['Digit1','Digit2','Digit3','Digit4'].includes(e.code)) {
+            e.preventDefault();
+        }
+        this.keys[e.code] = true;
+    };
+    this.handleKeyUp = (e: KeyboardEvent) => { this.keys[e.code] = false; };
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+
+    // Start in Menu Mode
+    this.setMenuMode();
+  }
+
+  public dispose() {
+      window.removeEventListener('keydown', this.handleKeyDown);
+      window.removeEventListener('keyup', this.handleKeyUp);
+  }
+
+  // --- ENVIRONMENT & MAPS ---
+
+  public buildMap(type: MapType) {
+      this.currentMap = type;
+      this.mountains = [];
+      this.ground = null;
+      this.animatedEnvObjects = [];
+
+      const built = buildArenaEnvironment(
+          this.envGroup,
+          this.scene,
+          type,
+          (x, z) => this.calculateTerrainHeight(x, z)
+      );
+      this.ground = built.ground;
+      this.mountains = built.mountains;
+      this.animatedEnvObjects = built.animatedObjects;
+      this.oceanShader = built.oceanShader || null;
+
+      // Subtle rising embers for RUINS arena
+      if (type === 'RUINS') {
+          const fGeo = new THREE.SphereGeometry(0.9, 6, 6);
+          for (let i = 0; i < 24; i++) {
+              const fMat = new THREE.MeshBasicMaterial({ color: 0xff5500, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false });
+              const fire = new THREE.Mesh(fGeo, fMat);
+              fire.position.set((Math.random() - 0.5) * 140, Math.random() * 6, (Math.random() - 0.5) * 140);
+              fire.userData = { speed: 0.08 + Math.random() * 0.08, baseY: 0, life: 999 };
+              this.particles.add(fire);
+          }
+      }
+  }
+
+  public calculateTerrainHeight(x: number, z: number): number {
+      if (!this.currentMap) return 0;
+      if (['TIME_CHAMBER', 'CELL_ARENA', 'NULL_REALM', 'BEERUS_PLANET', 'RUINS', 'TOURNAMENT'].includes(this.currentMap)) return 0;
+
+      if (this.currentMap === 'VALLEY' || this.currentMap === 'NAMEK') {
+          let h = Math.sin(x * 0.03) * Math.cos(z * 0.03) * 3;
+          if (x > 30 && x < 50) {
+              const dist = Math.abs(x - 40);
+              h -= (15 - dist) * 0.5;
+          }
+          return h;
+      }
+
+      if (this.currentMap === 'CANYON') {
+          let h = (Math.sin(x * 0.05) + Math.cos(z * 0.05)) * 1.5;
+          if (Math.abs(x) > 80 || Math.abs(z) > 80) h += 28;
+          return h;
+      }
+
+      if (this.currentMap === 'WASTELAND') {
+          // Deterministic craggy ground so physics & contact shadows stay locked to mesh!
+          return Math.sin(x * 0.08) * Math.cos(z * 0.08) * 1.8 + Math.sin(x * 0.19 + z * 0.13) * 0.7;
+      }
+      
+      if (this.currentMap === 'KORIN' || this.currentMap === 'SUPREME_KAI') {
+          return Math.sin(x * 0.02) * Math.cos(z * 0.02) * 2;
+      }
+
+      if (this.currentMap === 'KAME_HOUSE') {
+          // Smooth golden tropical island mound tapering gracefully down below ocean level!
+          const r = Math.hypot(x, z + 6);
+          if (r < 24) return 0.25 - (r / 24) * 0.15;
+          if (r < 42) return 0.1 - ((r - 24) / 18) * 2.1;
+          return -2.4;
+      }
+
+      return Math.sin(x * 0.03) * Math.cos(z * 0.03) * 2;
+  }
+
+  private getColorForStyle(style: CharacterStyle): number {
+      switch(style) {
+          case 'GOKU': return 0xff4500; 
+          case 'VEGETA': return 0x2244aa; 
+          case 'GOHAN': return 0x4b0082; 
+          case 'PICCOLO': return 0x76ba1b; // Green
+          case 'FRIEZA': return 0xffffff; 
+          case 'TRUNKS': return 0x111111; 
+          case 'BROLY': return 0x228822; 
+          case 'CELL': return 0x008000; 
+          case 'BUU': return 0xff69b4; 
+          case 'JIREN': return 0xe6e6fa; // Light Violet
+          case 'HIT': return 0x4b0082; 
+          case 'BEERUS': return 0x9370db; 
+          case 'KRILLIN': return 0xff4500; 
+          case 'ANDROID_17': return 0x111111; 
+          case 'ANDROID_18': return 0x4169e1; 
+          case 'GOTENKS': return 0xffffff; 
+          case 'GOGETA': return 0xffffff; 
+          case 'VEGITO': return 0x0000ff; 
+          case 'GOKU_BLACK': return 0x333333; 
+          case 'ZAMASU': return 0x90ee90; 
+          case 'FUSED_ZAMASU': return 0x90ee90; 
+          case 'WHIS': return 0xadd8e6; 
+          case 'MORO': return 0x00008b; 
+          case 'GRANOLAH': return 0x2e8b57; 
+          case 'KALE': return 0x8b0000; 
+          case 'CAULIFLA': return 0xff69b4; 
+          case 'KEFLA': return 0xff0000; 
+          case 'DR_GERO': return 0xff4500; 
+          case 'GOTEN': return 0xff4500; 
+          case 'KID_TRUNKS': return 0x006400; 
+          case 'ANDROID_16': return 0x006400; 
+          case 'CABBA': return 0x4682b4;
+          case 'RADITZ': return 0x111111;
+          case 'BARDOCK': return 0x006400;
+          case 'FAT_BUU': return 0xff69b4;
+          case 'NAPPA': return 0x111111;
+          case 'TOPPO': return 0xff0000;
+          case 'DYSPO': return 0x800080;
+          default: return 0xffffff;
+      }
+  }
+
+  public setMenuMode() {
+      this.isMenu = true;
+      this.clearCharacters();
+      this.buildMap('PLAINS'); 
+      
+      this.player = new CharacterController(0xff4500, new THREE.Vector3(0, 5, 0), 'GOKU');
+      this.scene.add(this.player.mesh);
+      this.player.setState(CharacterState.KI_CHARGE);
+  }
+
+  public previewCharacter(style: CharacterStyle, isPlayer1: boolean) {
+      const baseGeo = new THREE.CylinderGeometry(1.5, 1.75, 0.6, 20);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x3b404c, roughness: 0.68, metalness: 0.15 });
+
+      const p1X = 1.25;
+      const p2X = -1.25;
+      const pedTopY = 11.3;
+      const pedZ = 8;
+
+      if (isPlayer1) {
+          if (this.previewP1) this.scene.remove(this.previewP1.mesh);
+          this.previewP1 = new CharacterController(this.getColorForStyle(style), new THREE.Vector3(p1X, pedTopY, pedZ), style);
+          this.scene.add(this.previewP1.mesh);
+          this.previewP1.setState(CharacterState.IDLE);
+          this.previewP1.mesh.rotation.y = -0.3;
+      } else {
+          if (this.previewP2) this.scene.remove(this.previewP2.mesh);
+          this.previewP2 = new CharacterController(this.getColorForStyle(style), new THREE.Vector3(p2X, pedTopY, pedZ), style);
+          this.scene.add(this.previewP2.mesh);
+          this.previewP2.setState(CharacterState.IDLE);
+          this.previewP2.mesh.rotation.y = 0.3;
+      }
+
+      this.previewBases.clear();
+      if (this.previewP1) {
+          const b1 = new THREE.Mesh(baseGeo, baseMat);
+          b1.position.set(p1X, pedTopY - 0.3, pedZ);
+          b1.receiveShadow = true;
+          this.previewBases.add(b1);
+      }
+      if (this.previewP2) {
+          const b2 = new THREE.Mesh(baseGeo, baseMat);
+          b2.position.set(p2X, pedTopY - 0.3, pedZ);
+          b2.receiveShadow = true;
+          this.previewBases.add(b2);
+      }
+      this.soundManager.playDash(); 
+  }
+
+  public startMatch(p1Style: CharacterStyle, p2Style: CharacterStyle, map: MapType) {
+      this.clearCharacters();
+      this.isMenu = false;
+      this.slowMoFactor = 1.0;
+      
+      this.buildMap(map);
+
+      let yOffset = 10;
+      if (map === 'BEERUS_PLANET') yOffset = 15;
+      else if (map === 'KAME_HOUSE') yOffset = 3.5;
+
+      this.player = new CharacterController(this.getColorForStyle(p1Style), new THREE.Vector3(0, yOffset, 10), p1Style);
+      this.enemy = new CharacterController(this.getColorForStyle(p2Style), new THREE.Vector3(0, yOffset, -10), p2Style);
+      
+      this.player.target = this.enemy;
+      this.enemy.target = this.player;
+
+      this.scene.add(this.player.mesh);
+      this.scene.add(this.enemy.mesh);
+
+      this.playerShadow = createContactShadowMesh();
+      this.enemyShadow = createContactShadowMesh();
+      this.scene.add(this.playerShadow);
+      this.scene.add(this.enemyShadow);
+      
+      this.resetGame();
+  }
+
+  public clearCharacters() {
+      this.activeSpecialTimeout.forEach(id => clearTimeout(id));
+      this.activeSpecialTimeout = [];
+      this.activeDragonFX = [];
+      this.chargingSpheres = [];
+      this.specialFxGroup.clear();
+      if (this.player) { this.scene.remove(this.player.mesh); this.player = null; }
+      if (this.enemy) { this.scene.remove(this.enemy.mesh); this.enemy = null; }
+      if (this.playerShadow) { this.scene.remove(this.playerShadow); this.playerShadow = null; }
+      if (this.enemyShadow) { this.scene.remove(this.enemyShadow); this.enemyShadow = null; }
+      if (this.previewP1) { this.scene.remove(this.previewP1.mesh); this.previewP1 = null; }
+      if (this.previewP2) { this.scene.remove(this.previewP2.mesh); this.previewP2 = null; }
+      this.previewBases.clear();
+      this.projectiles = [];
+      this.projectileGroup.clear();
+      this.particles.clear();
+      this.afterimages.forEach(a => { this.afterimageGroup.remove(a.group); a.mat.dispose(); });
+      this.afterimages = [];
+      this.beamClash = null;
+      this.showSpecialMenu = false;
+      this.calloutTimer = 0;
+      this.jBufferTimer = 0;
+      this.kBufferTimer = 0;
+      this.pursuitCooldown = 0;
+  }
+
+  public setInput(code: string, pressed: boolean) {
+      this.keys[code] = pressed;
+  }
+
+  public togglePause() {
+      this.paused = !this.paused;
+  }
+
+  private showCallout(text: string, color = '#facc15', duration = 1.25) {
+      this.calloutText = text;
+      this.calloutColor = color;
+      this.calloutTimer = duration;
+  }
+
+  public resetGame() {
+      if (!this.player || !this.enemy) return;
+      this.activeSpecialTimeout.forEach(id => clearTimeout(id));
+      this.activeSpecialTimeout = [];
+      this.activeDragonFX = [];
+      this.chargingSpheres = [];
+      this.specialFxGroup.clear();
+
+      const yOffset = this.currentMap === 'BEERUS_PLANET' ? 15 : this.currentMap === 'KAME_HOUSE' ? 3.5 : 10;
+      this.player.reset();
+      this.player.position.set(0, yOffset, 10);
+      
+      this.enemy.reset();
+      this.enemy.position.set(0, yOffset, -10);
+
+      this.gameOver = false;
+      this.gameEnded = false;
+      this.victoryTimer = 0;
+      this.paused = false;
+      this.beamClash = null;
+      this.cameraShake = 0;
+      this.cameraFovTarget = 60;
+      this.hitstopTimer = 0;
+      this.vanishCooldown = 0;
+      this.aiVanishCooldown = 1.8;
+      this.aiMode = 'CIRCLE';
+      this.aiModeTimer = 1.1;
+      this.aiComboCap = 3;
+      this.beamHitCooldown = 0;
+      this.slowMoFactor = 1.0;
+      this.slowMoTimer = 0;
+      this.showSpecialMenu = false;
+      this.calloutTimer = 0;
+      this.jBufferTimer = 0;
+      this.kBufferTimer = 0;
+      this.pursuitCooldown = 0;
+      
+      this.projectiles = [];
+      this.projectileGroup.clear();
+      this.particles.clear();
+      this.afterimages.forEach(a => { this.afterimageGroup.remove(a.group); a.mat.dispose(); });
+      this.afterimages = [];
+  }
+
+  public update() {
+    const rawDt = 1/60;
+    const dt = rawDt * this.slowMoFactor;
+    this.envTime += dt;
+
+    // Animate living sky/environment props (clouds, water, Null Realm slabs & aurora)
+    for (const item of this.animatedEnvObjects) {
+        if (item.kind === 'cloud') {
+            const r = Math.hypot(item.obj.position.x, item.obj.position.z);
+            const ang = Math.atan2(item.obj.position.z, item.obj.position.x) + item.speed * dt;
+            item.obj.position.x = Math.cos(ang) * r;
+            item.obj.position.z = Math.sin(ang) * r;
+            item.obj.position.y = item.baseY + Math.sin(this.envTime * 0.6 + item.phase) * 1.4;
+        } else if (item.kind === 'water') {
+            item.obj.position.y = item.baseY + Math.sin(this.envTime * item.speed) * 0.14;
+        } else if (item.kind === 'floatSlab') {
+            item.obj.position.y = item.baseY + Math.sin(this.envTime * item.speed + item.phase) * 2.4;
+            item.obj.rotation.y += dt * 0.15;
+        } else if (item.kind === 'aurora') {
+            item.obj.rotation.z += dt * item.speed;
+        }
+    }
+
+    // Drive live anime ocean shader (sunlit wave glints + dynamic aura wake rings under fighters!)
+    if (this.oceanShader) {
+        this.oceanShader.uniforms.uTime.value = this.envTime;
+        if (this.player) {
+            this.oceanShader.uniforms.uPlayerPos.value.copy(this.player.position);
+            const pActive = this.player.state === CharacterState.KI_CHARGE || this.player.state === CharacterState.TRANSFORM || this.player.state === CharacterState.DASH || this.player.isSurgeActive;
+            const targetWakeP = pActive ? 1.0 : this.player.isTransformed ? 0.55 : 0.25;
+            this.oceanShader.uniforms.uPlayerWake.value = THREE.MathUtils.lerp(this.oceanShader.uniforms.uPlayerWake.value, targetWakeP, 0.12);
+        }
+        if (this.enemy) {
+            this.oceanShader.uniforms.uEnemyPos.value.copy(this.enemy.position);
+            const eActive = this.enemy.state === CharacterState.KI_CHARGE || this.enemy.state === CharacterState.TRANSFORM || this.enemy.state === CharacterState.DASH;
+            const targetWakeE = eActive ? 0.9 : this.enemy.isTransformed ? 0.45 : 0.2;
+            this.oceanShader.uniforms.uEnemyWake.value = THREE.MathUtils.lerp(this.oceanShader.uniforms.uEnemyWake.value, targetWakeE, 0.12);
+        }
+    }
+
+    // Handle Continuous Sound Effects
+    if (!this.paused && !this.isMenu) {
+        this.soundTimer += dt;
+        if (this.soundTimer > 0.15) {
+            const pCharging = this.player && (this.player.state === CharacterState.KI_CHARGE || this.player.state === CharacterState.TRANSFORM);
+            const eCharging = this.enemy && (this.enemy.state === CharacterState.KI_CHARGE || this.enemy.state === CharacterState.TRANSFORM);
+            if (pCharging || eCharging) this.soundManager.playCharge();
+            this.soundTimer = 0;
+        }
+    }
+
+    if (this.isMenu) {
+        if (this.player) {
+            if (this.player.state !== CharacterState.KI_CHARGE) this.player.setState(CharacterState.KI_CHARGE);
+            this.player.update(dt, this.calculateTerrainHeight(this.player.position.x, this.player.position.z));
+            this.player.ki = 50; 
+            
+            this.menuCamAngle += dt * 0.45;
+            this.camera.position.x = Math.cos(this.menuCamAngle) * 5.2;
+            this.camera.position.z = Math.sin(this.menuCamAngle) * 5.2;
+            this.camera.position.y = this.player.position.y + 1.5;
+            this.camera.lookAt(new THREE.Vector3(0, this.player.position.y + 1.05, 0));
+        } else {
+            // Closer hero framing for Character Select pedestals (pedTopY = 11.3, head ~13.0)
+            this.camera.position.set(0, 12.55, 11.9);
+            this.camera.lookAt(0, 12.3, 8);
+        }
+        
+        if (this.previewP1) this.previewP1.update(dt, 11.3); 
+        if (this.previewP2) this.previewP2.update(dt, 11.3);
+        return;
+    }
+
+    if (this.paused) return;
+    if (!this.player || !this.enemy) return;
+
+    if (this.calloutTimer > 0) this.calloutTimer = Math.max(0, this.calloutTimer - rawDt);
+    if (this.slowMoTimer > 0) {
+        this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+        if (this.slowMoTimer <= 0 && !this.gameEnded) this.slowMoFactor = 1.0;
+    }
+
+    // Buffer J/K inputs before hitstop so taps during impact freeze-frames never drop
+    if (this.keys['KeyJ']) this.jBufferTimer = 0.24;
+    if (this.keys['KeyK']) this.kBufferTimer = 0.20;
+
+    // Crisp hitstop impact freeze-frame (still update particles, afterimages & camera shake!)
+    if (this.hitstopTimer > 0) {
+        this.hitstopTimer -= rawDt;
+        this.updateParticles(rawDt);
+        this.updateAfterimages(rawDt);
+        this.updateSpecialFX(rawDt);
+        this.updateCamera();
+        return;
+    }
+
+    if (this.vanishCooldown > 0) this.vanishCooldown -= rawDt;
+    if (this.aiVanishCooldown > 0) this.aiVanishCooldown -= rawDt;
+    if (this.beamHitCooldown > 0) this.beamHitCooldown -= rawDt;
+    if (this.digitCooldown > 0) this.digitCooldown -= rawDt;
+    if (this.jBufferTimer > 0) this.jBufferTimer = Math.max(0, this.jBufferTimer - rawDt);
+    if (this.kBufferTimer > 0) this.kBufferTimer = Math.max(0, this.kBufferTimer - rawDt);
+    if (this.pursuitCooldown > 0) this.pursuitCooldown = Math.max(0, this.pursuitCooldown - rawDt);
+
+    if (this.gameEnded) {
+        this.victoryTimer += rawDt; 
+        
+        const playerGround = this.calculateTerrainHeight(this.player.position.x, this.player.position.z);
+        this.player.update(dt, playerGround);
+        const enemyGround = this.calculateTerrainHeight(this.enemy.position.x, this.enemy.position.z);
+        this.enemy.update(dt, enemyGround);
+        this.updateContactShadows(playerGround, enemyGround);
+        
+        this.updateCamera();
+        this.updateParticles(dt);
+        this.updateAfterimages(dt);
+        this.updateSpecialFX(dt);
+        
+        if (this.victoryTimer > 3.0) {
+            this.gameOver = true;
+        }
+        if (this.gameOver) return;
+    } else {
+        if (this.player.isDead) this.triggerEndGame(false);
+        else if (this.enemy.isDead) this.triggerEndGame(true);
+    }
+
+    if (!this.gameEnded) {
+        this.handlePlayerInput();
+        this.handleAI(dt);
+    }
+    
+    let playerGround = 0;
+    let enemyGround = 0;
+    if (!this.gameEnded) {
+        playerGround = this.calculateTerrainHeight(this.player.position.x, this.player.position.z);
+        this.player.update(dt, playerGround);
+        
+        enemyGround = this.calculateTerrainHeight(this.enemy.position.x, this.enemy.position.z);
+        this.enemy.update(dt, enemyGround);
+
+        this.updateContactShadows(playerGround, enemyGround);
+        this.checkEnvironmentCollisions();
+        this.enforceMapBoundaries();
+
+        // Spawn crisp fading anime afterimages during dashes, finishers & cinematic specials
+        [this.player, this.enemy].forEach(c => {
+            const wantGhost = c.state === CharacterState.DASH || c.state === CharacterState.ATTACK_FINISHER || c.state === CharacterState.ATTACK_LIGHT_5 || c.state === CharacterState.SPECIAL_RUSH || c.state === CharacterState.DRAGON_FIST;
+            if (wantGhost) {
+                c.afterimageTimer -= rawDt;
+                if (c.afterimageTimer <= 0) {
+                    c.afterimageTimer = c.state === CharacterState.DRAGON_FIST ? 0.025 : c.isZBurstDashing ? 0.032 : 0.06;
+                    this.spawnAfterimage(c);
+                }
+            }
+        });
+    }
+
+    this.resolveCombat();
+    this.updateProjectiles(dt);
+    this.updateBeams(dt);
+    this.updateSpecialFX(dt);
+    this.resolveBeamClash(dt);
+    this.updateCamera();
+    this.updateParticles(dt);
+    this.updateAfterimages(dt);
+  }
+
+  private updateContactShadows(playerGround: number, enemyGround: number) {
+      const place = (shadow: THREE.Mesh | null, char: CharacterController | null, gY: number) => {
+          if (!shadow || !char) return;
+          const alt = Math.max(0, char.position.y - gY);
+          shadow.position.set(char.position.x, gY + 0.04, char.position.z);
+          const sc = Math.max(0.45, 1.08 - alt * 0.035);
+          shadow.scale.setScalar(sc);
+          (shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.14, 0.72 - alt * 0.04);
+      };
+      place(this.playerShadow, this.player, playerGround);
+      place(this.enemyShadow, this.enemy, enemyGround);
+  }
+
+  // Enforce invisible walls at map edge
+  private enforceMapBoundaries() {
+      const MAP_LIMIT = 380; 
+      if (!this.player || !this.enemy) return;
+      
+      [this.player, this.enemy].forEach(char => {
+          const distSq = char.position.x*char.position.x + char.position.z*char.position.z;
+          if (distSq > MAP_LIMIT * MAP_LIMIT) {
+              const ratio = MAP_LIMIT / Math.sqrt(distSq);
+              char.position.x *= ratio;
+              char.position.z *= ratio;
+              
+              const normal = new THREE.Vector3(char.position.x, 0, char.position.z).normalize();
+              const vDot = char.velocity.dot(normal);
+              if (vDot > 0) {
+                  char.velocity.sub(normal.multiplyScalar(vDot));
+              }
+          }
+      });
+  }
+
+  private triggerEndGame(playerWon: boolean) {
+      if (this.gameEnded || !this.player || !this.enemy) return;
+      this.gameEnded = true;
+      this.slowMoFactor = 0.2; 
+      this.beamClash = null;
+      
+      this.soundManager.playHeavyAttack(); 
+      this.cameraShake = 2.0;
+
+      if (playerWon) {
+          this.player.setState(CharacterState.VICTORY);
+          this.enemy.setState(CharacterState.DEFEATED);
+      } else {
+          this.player.setState(CharacterState.DEFEATED);
+          this.enemy.setState(CharacterState.VICTORY);
+      }
+  }
+  
+  private handlePlayerInput() {
+     if (!this.player) return;
+     if (this.beamClash) {
+         if (this.keys['Space']) { this.beamClash.playerScore += 2; this.keys['Space'] = false; }
+         return;
+     }
+
+     // --- DBZ: KAKAROT CTRL + 1,2,3,4 SUPER ATTACK PALETTE ---
+     const ctrlHeld = !!(this.keys['ControlLeft'] || this.keys['ControlRight']);
+     this.showSpecialMenu = ctrlHeld;
+
+     if (ctrlHeld && this.digitCooldown <= 0) {
+         if (this.keys['Digit1']) { this.digitCooldown = 0.25; this.triggerSpecialSlot(0); return; }
+         if (this.keys['Digit2']) { this.digitCooldown = 0.25; this.triggerSpecialSlot(1); return; }
+         if (this.keys['Digit3']) { this.digitCooldown = 0.25; this.triggerSpecialSlot(2); return; }
+         if (this.keys['Digit4']) { this.digitCooldown = 0.25; this.triggerSpecialSlot(3); return; }
+     }
+
+     // --- DBZ: KAKAROT SURGE MODE (KeyR when gauge is full!) ---
+     const rDown = !!this.keys['KeyR'];
+     const rJustPressed = rDown && !this.rKeyWasDown;
+     this.rKeyWasDown = rDown;
+     if (rJustPressed && !this.player.isSurgeActive && this.player.surge >= this.player.maxSurge) {
+         this.player.isSurgeActive = true;
+         this.player.surgeTimer = 8.0;
+         this.player.ki = Math.min(this.player.maxKi, this.player.ki + 35);
+         this.soundManager.playCharge();
+         this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), 0xffd700, 2.3);
+         this.cameraShake = 1.1;
+         this.cameraFovTarget = 68;
+         this.showCallout('SURGE MODE!', '#fde047', 1.4);
+     }
+
+     if (this.keys['KeyT']) {
+        if (this.player.ki >= 50 && this.player.currentFormIndex < this.player.forms.length - 1) { 
+            this.soundManager.playCharge();
+            this.player.transform();
+            const form = this.player.getCurrentForm();
+            this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), form.auraColor, 1.9);
+            this.cameraShake = 0.85;
+            this.showCallout(`${form.name.toUpperCase()}!`, `#${form.auraColor.toString(16).padStart(6, '0')}`, 1.3);
+            this.keys['KeyT'] = false; 
+        }
+     }
+
+    // --- GUARD ---
+    if (this.keys['KeyG'] || this.keys['KeyQ']) {
+        if (this.player.state === CharacterState.IDLE || this.player.state === CharacterState.MOVE || this.player.state === CharacterState.GUARD) {
+            this.player.setState(CharacterState.GUARD);
+            return;
+        }
+    } else if (this.player.state === CharacterState.GUARD) {
+        this.player.setState(CharacterState.IDLE);
+    }
+
+    // Movement (KeyC handles descend cleanly so Ctrl stays reserved for Special Attacks!)
+    const camDir = new THREE.Vector3();
+    this.camera.getWorldDirection(camDir);
+    camDir.y = 0;
+    camDir.normalize();
+    const camRight = new THREE.Vector3().crossVectors(camDir, new THREE.Vector3(0, 1, 0)).normalize();
+    const moveVector = new THREE.Vector3();
+
+    if (this.keys['ArrowUp'] || this.keys['KeyW']) moveVector.add(camDir);
+    if (this.keys['ArrowDown'] || this.keys['KeyS']) moveVector.sub(camDir);
+    if (this.keys['ArrowLeft'] || this.keys['KeyA']) moveVector.sub(camRight);
+    if (this.keys['ArrowRight'] || this.keys['KeyD']) moveVector.add(camRight);
+    if (this.keys['KeyC']) moveVector.y -= 1;
+    if (this.keys['Space']) moveVector.y += 1;
+
+    const xDown = !!this.keys['KeyX'];
+    const xJustPressed = xDown && !this.xKeyWasDown;
+    this.xKeyWasDown = xDown;
+
+    const shiftDash = !!(this.keys['ShiftLeft'] || this.keys['ShiftRight']);
+    const isMoving = moveVector.lengthSq() > 0;
+    const isAttacking = this.player.state >= CharacterState.ATTACK_LIGHT_1 && this.player.state <= CharacterState.ATTACK_HEAVY;
+    const canDashState = this.player.state === CharacterState.IDLE || this.player.state === CharacterState.MOVE || this.player.state === CharacterState.DASH || this.player.state === CharacterState.TRANSFORM || isAttacking;
+    const surgeSpeed = this.player.isSurgeActive ? 1.16 : 1.0;
+    const speedMult = this.player.getCurrentForm().speedMult * surgeSpeed;
+
+    // --- DBZ: KAKAROT 'X' INSTANT VANISH & PERFECT VANISH COUNTER ---
+    if (xJustPressed && this.vanishCooldown <= 0 && this.player.state !== CharacterState.DEFEATED && this.player.state !== CharacterState.VICTORY && this.player.state !== CharacterState.BEAM_CLASH) {
+        const isEscapingHit = this.player.state === CharacterState.HIT_STUN;
+        const enemyDanger = !!this.enemy && (
+            (this.enemy.state >= CharacterState.ATTACK_LIGHT_1 && this.enemy.state <= CharacterState.ATTACK_HEAVY) ||
+            this.enemy.state === CharacterState.BEAM_PREP ||
+            this.enemy.state === CharacterState.BEAM_FIRE ||
+            this.enemy.state === CharacterState.SPECIAL_RUSH ||
+            this.enemy.state === CharacterState.DRAGON_FIST
+        ) && this.player.position.distanceTo(this.enemy.position) < 9.5;
+
+        const kiCost = enemyDanger ? 0 : isEscapingHit ? 9 : 4;
+        if (!isEscapingHit || this.player.ki >= kiCost) {
+            this.vanishCooldown = 0.28;
+            this.player.ki = Math.max(0, this.player.ki - kiCost);
+            const vanishDir = enemyDanger ? null : isMoving ? moveVector.clone().normalize() : null;
+            this.performVanish(this.player, vanishDir, this.enemy);
+            if (enemyDanger) {
+                // PERFECT VANISH! Brief slow-mo, Surge boost & crisp counter behind opponent!
+                this.slowMoFactor = 0.38;
+                this.slowMoTimer = 0.30;
+                this.player.surge = Math.min(this.player.maxSurge, this.player.surge + 18);
+                this.player.ki = Math.min(this.player.maxKi, this.player.ki + 8);
+                this.showCallout('PERFECT VANISH!', '#38bdf8', 0.9);
+                this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), 0x38bdf8, 1.8);
+                this.cameraFovTarget = 70;
+                this.cameraShake = Math.max(this.cameraShake, 0.5);
+            } else {
+                this.cameraFovTarget = 67;
+                this.cameraShake = Math.max(this.cameraShake, 0.24);
+            }
+            return;
+        }
+    }
+
+    // --- MOVEMENT & 'SHIFT' SUPER FLIGHT DASH ---
+    if (isMoving && canDashState) {
+        moveVector.normalize();
+        let speed = 13 * speedMult;
+        if (shiftDash) {
+            speed = 30 * speedMult;
+            // Xenoverse 2 Step/Dash Cancel: cut recovery lag cleanly during late attack frames!
+            const canDashCancel = !isAttacking || this.player.frameTimer > 9.5;
+            if (canDashCancel) {
+                if (this.player.state !== CharacterState.DASH) {
+                    this.soundManager.playDash();
+                    this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.0, 0)), moveVector, this.player.getCurrentForm().auraColor, 1.0);
+                }
+                this.player.setState(CharacterState.DASH);
+                this.cameraFovTarget = 67;
+            }
+        } else {
+            if (!isAttacking) this.player.setState(CharacterState.MOVE);
+            this.cameraFovTarget = 60;
+        }
+        if (isAttacking) speed *= 0.25;
+        this.player.velocity.lerp(moveVector.multiplyScalar(speed), isAttacking ? 0.12 : 0.22);
+    } else if (this.player.isZBurstDashing && this.enemy && !this.enemy.isDead) {
+        const toEnemy = this.enemy.position.clone().sub(this.player.position);
+        const dist = toEnemy.length();
+        if (dist > 3.2 && dist < 36) {
+            this.player.velocity.lerp(toEnemy.normalize().multiplyScalar(38 * speedMult), 0.35);
+            this.cameraFovTarget = 70;
+        } else {
+            this.player.isZBurstDashing = false;
+            this.player.setState(CharacterState.IDLE);
+            this.cameraFovTarget = 60;
+        }
+    } else {
+        this.cameraFovTarget = 60;
+        if ((this.player.state === CharacterState.MOVE || this.player.state === CharacterState.DASH) && !isMoving) {
+            this.player.setState(CharacterState.IDLE);
+        }
+    }
+
+    // --- DBZ: KAKAROT MAGNETIC CONSECUTIVE MELEE, BUFFERING & PURSUIT CHASE ---
+    const applyMeleeLunge = (attacker: CharacterController, target: CharacterController | null, boost = 22) => {
+        if (!target) return;
+        const toTarget = new THREE.Vector3().subVectors(target.position, attacker.position);
+        const dist = toTarget.length();
+        if (dist > 2.3 && dist < 17) {
+            toTarget.normalize();
+            attacker.velocity.copy(toTarget.multiplyScalar(Math.min(boost * attacker.getCurrentForm().speedMult, dist * 4.4)));
+        } else if (dist >= 1.2 && dist <= 2.3) {
+            toTarget.y *= 0.8;
+            attacker.velocity.lerp(toTarget.normalize().multiplyScalar(5.5), 0.45);
+        }
+    };
+
+    const stickToTarget = (attacker: CharacterController, target: CharacterController | null) => {
+        if (!target || target.isDead) return;
+        const toTarget = new THREE.Vector3().subVectors(target.position, attacker.position);
+        const dist = toTarget.length();
+        const idealDist = 2.25;
+        if (dist > idealDist && dist < 11.5) {
+            const dir = toTarget.clone().normalize();
+            const pull = Math.min(20 * attacker.getCurrentForm().speedMult, (dist - idealDist) * 8.0 + 4.5);
+            attacker.velocity.lerp(dir.multiplyScalar(pull), 0.34);
+        } else if (dist < 1.35 && dist > 0.05) {
+            // Keep crisp striking separation so fighters never overlap inside each other
+            const back = toTarget.clone().normalize().multiplyScalar(-5.0);
+            back.y = (target.position.y - attacker.position.y) * 3.0;
+            attacker.velocity.lerp(back, 0.30);
+        } else {
+            // Match target verticality smoothly during aerial strings
+            attacker.velocity.y = THREE.MathUtils.lerp(attacker.velocity.y, (target.position.y - attacker.position.y) * 4.5, 0.25);
+        }
+    };
+
+    const ps = this.player.state;
+    const pt = this.player.frameTimer;
+    if (ps >= CharacterState.ATTACK_LIGHT_1 && ps <= CharacterState.ATTACK_LIGHT_7) {
+        stickToTarget(this.player, this.enemy);
+    }
+
+    // Kakarot Pursuit / Chase Dash after launching an opponent into KNOCKBACK
+    const enemyDist = this.enemy ? this.player.position.distanceTo(this.enemy.position) : 999;
+    const enemyLaunched = !!this.enemy && this.enemy.state === CharacterState.KNOCKBACK && enemyDist > 5.0 && enemyDist < 28.0;
+    const canPursuitState =
+        ps === CharacterState.IDLE ||
+        ps === CharacterState.MOVE ||
+        ps === CharacterState.DASH ||
+        (ps === CharacterState.ATTACK_FINISHER && pt > 11) ||
+        (ps === CharacterState.ATTACK_HEAVY && pt > 11);
+
+    if (enemyLaunched && canPursuitState && this.pursuitCooldown <= 0 && (this.jBufferTimer > 0 || shiftDash)) {
+        const chaseDir = this.enemy!.position.clone().sub(this.player.position).normalize();
+        this.player.velocity.copy(chaseDir.clone().multiplyScalar(38 * speedMult));
+        this.player.isZBurstDashing = true;
+        this.player.setState(CharacterState.DASH);
+        this.soundManager.playDash();
+        this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.0, 0)), chaseDir, this.player.getCurrentForm().auraColor, 1.45);
+        this.cameraFovTarget = 70;
+        this.cameraShake = Math.max(this.cameraShake, 0.35);
+        this.showCallout('PURSUIT!', '#fde047', 0.65);
+        this.pursuitCooldown = 0.55;
+        this.jBufferTimer = 0;
+        return;
+    }
+
+    if (this.jBufferTimer > 0) {
+       const s = this.player.state;
+       const t = this.player.frameTimer;
+       if (s === CharacterState.IDLE || s === CharacterState.MOVE || s === CharacterState.DASH) {
+           this.soundManager.playLightAttack();
+           this.player.setState(CharacterState.ATTACK_LIGHT_1);
+           applyMeleeLunge(this.player, this.enemy, 28);
+           this.jBufferTimer = 0;
+       } 
+       // Tightened buffered Kakarot consecutive chain windows (zero dropped taps!)
+       else if (s === CharacterState.ATTACK_LIGHT_1 && t > 6.5) { this.soundManager.playLightAttack(); this.player.setState(CharacterState.ATTACK_LIGHT_2); applyMeleeLunge(this.player, this.enemy, 24); this.jBufferTimer = 0; }
+       else if (s === CharacterState.ATTACK_LIGHT_2 && t > 6.5) { this.soundManager.playLightAttack(); this.player.setState(CharacterState.ATTACK_LIGHT_3); applyMeleeLunge(this.player, this.enemy, 24); this.jBufferTimer = 0; }
+       else if (s === CharacterState.ATTACK_LIGHT_3 && t > 7.5) { this.soundManager.playLightAttack(); this.player.setState(CharacterState.ATTACK_LIGHT_4); applyMeleeLunge(this.player, this.enemy, 25); this.jBufferTimer = 0; }
+       else if (s === CharacterState.ATTACK_LIGHT_4 && t > 8.5) { this.soundManager.playLightAttack(); this.player.setState(CharacterState.ATTACK_LIGHT_5); applyMeleeLunge(this.player, this.enemy, 26); this.jBufferTimer = 0; }
+       else if (s === CharacterState.ATTACK_LIGHT_5 && t > 11.5) { this.soundManager.playLightAttack(); this.player.setState(CharacterState.ATTACK_LIGHT_6); applyMeleeLunge(this.player, this.enemy, 26); this.jBufferTimer = 0; }
+       else if (s === CharacterState.ATTACK_LIGHT_6 && t > 9.0) { this.soundManager.playLightAttack(); this.player.setState(CharacterState.ATTACK_LIGHT_7); applyMeleeLunge(this.player, this.enemy, 27); this.jBufferTimer = 0; }
+       else if (s === CharacterState.ATTACK_LIGHT_7 && t > 9.5) { this.soundManager.playHeavyAttack(); this.player.setState(CharacterState.ATTACK_FINISHER); applyMeleeLunge(this.player, this.enemy, 30); this.jBufferTimer = 0; }
+    }
+
+    if (this.kBufferTimer > 0) {
+       if (this.player.state === CharacterState.IDLE || this.player.state === CharacterState.MOVE || this.player.state === CharacterState.DASH || (this.player.state >= CharacterState.ATTACK_LIGHT_1 && this.player.state <= CharacterState.ATTACK_LIGHT_6 && this.player.frameTimer > 6.5)) {
+           this.soundManager.playHeavyAttack();
+           this.player.setState(CharacterState.ATTACK_HEAVY);
+           applyMeleeLunge(this.player, this.enemy, 28);
+           this.kBufferTimer = 0;
+       }
+    }
+
+    // Xenoverse 2 Ki Blast Cancel: fire a Ki blast cleanly from IDLE, MOVE, or late attack recovery!
+    const canKiCancel = this.player.state === CharacterState.IDLE || this.player.state === CharacterState.MOVE || (this.player.state >= CharacterState.ATTACK_LIGHT_1 && this.player.state <= CharacterState.ATTACK_LIGHT_7 && this.player.frameTimer > 9.0);
+    if (this.keys['KeyU'] && canKiCancel) { this.fireKiBlast(this.player); }
+
+    if (this.keys['KeyL']) {
+        if (this.player.state === CharacterState.IDLE || this.player.state === CharacterState.MOVE) {
+            this.soundManager.playCharge(); this.player.setState(CharacterState.KI_CHARGE);
+        }
+    } else if (this.player.state === CharacterState.KI_CHARGE) { this.player.setState(CharacterState.IDLE); }
+
+    if (this.keys['KeyI'] && !ctrlHeld) { this.triggerSpecialSlot(0); }
+  }
+
+  public triggerSpecialSlot(slotIndex: number) {
+      if (!this.player || !this.enemy || this.paused || this.gameEnded || this.beamClash) return;
+      const form = this.player.getCurrentForm();
+      const spec = form.specials[slotIndex] || form.special;
+      const effectiveCost = this.player.isSurgeActive ? Math.ceil(spec.kiCost * 0.5) : spec.kiCost;
+      const allowed = this.player.state === CharacterState.IDLE || this.player.state === CharacterState.MOVE || this.player.state === CharacterState.DASH;
+      if (!allowed || this.player.ki < effectiveCost) return;
+      this.performSpecialBySpec(this.player, this.enemy, spec, effectiveCost);
+  }
+
+  private performVanish(char: CharacterController, dir: THREE.Vector3 | null, target: CharacterController | null) {
+      const origin = char.position.clone();
+      const dest = origin.clone();
+
+      if (dir && dir.lengthSq() > 0.01) {
+          // Directional DBZ Kakarot step-vanish dodge!
+          dest.addScaledVector(dir.clone().normalize(), 9.5);
+      } else if (target) {
+          // Neutral X: Snap-vanish directly behind the opponent (or blink closer if far away!)
+          const toTarget = new THREE.Vector3().subVectors(target.position, origin);
+          const dist = toTarget.length();
+          if (dist <= 24) {
+              const targetFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(target.mesh.quaternion).normalize();
+              dest.copy(target.position).addScaledVector(targetFwd, -3.2);
+              dest.y = Math.max(dest.y, target.position.y);
+          } else {
+              dest.addScaledVector(toTarget.normalize(), 15.0);
+          }
+      } else {
+          const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(char.mesh.quaternion).normalize();
+          dest.addScaledVector(fwd, 9.5);
+      }
+
+      // Clamp to arena bounds & keep above terrain
+      const MAP_LIMIT = 376;
+      const dSq = dest.x * dest.x + dest.z * dest.z;
+      if (dSq > MAP_LIMIT * MAP_LIMIT) {
+          const ratio = MAP_LIMIT / Math.sqrt(dSq);
+          dest.x *= ratio;
+          dest.z *= ratio;
+      }
+      const gY = this.calculateTerrainHeight(dest.x, dest.z);
+      if (dest.y < gY) dest.y = gY;
+
+      // Spawn chain of fading ghost afterimages bridging origin -> destination
+      const steps = 5;
+      const auraCol = char.getCurrentForm().auraColor;
+      const travelDir = new THREE.Vector3().subVectors(dest, origin);
+      const travelNorm = travelDir.lengthSq() > 0.001 ? travelDir.clone().normalize() : new THREE.Vector3(0, 0, 1);
+
+      for (let i = 0; i < steps; i++) {
+          const frac = i / steps;
+          const ghostPos = origin.clone().lerp(dest, frac);
+          this.spawnAfterimageAt(char, ghostPos, i === 0 ? 0.58 : 0.34 - frac * 0.05);
+      }
+
+      // Crisp vanish burst rings & vertical warp streak at departure and arrival
+      this.createVanishBurst(origin.clone().add(new THREE.Vector3(0, 1.0, 0)), travelNorm, auraCol);
+      this.createVanishBurst(dest.clone().add(new THREE.Vector3(0, 1.0, 0)), travelNorm, auraCol);
+
+      // Teleport fighter, blink briefly invisible, grant brief dodge i-frames, face opponent
+      char.position.copy(dest);
+      char.velocity.set(0, 0, 0);
+      char.setState(CharacterState.IDLE);
+      char.vanishHideTimer = 0.075;
+      char.invulnTimer = 0.22;
+      char.mesh.position.copy(dest);
+      if (target) {
+          const look = target.position.clone();
+          look.y = dest.y;
+          char.mesh.lookAt(look);
+      }
+      this.soundManager.playVanish();
+  }
+
+  // Realistic, Fun & Fair Martial-Arts Rival AI (human rhythm pauses, readable red-aura telegraphs, fair defense!)
+  private handleAI(dt: number) {
+      if (!this.player || !this.enemy) return;
+      if (this.beamClash) { this.beamClash.enemyScore += 1.45; return; }
+
+      const p = this.enemy;
+      const dist = p.position.distanceTo(this.player.position);
+      this.aiModeTimer -= dt;
+
+      // Occasional Kakarot vanish escape with generous fair cooldown so player gets real combos!
+      if (p.state === CharacterState.HIT_STUN) {
+          if (this.aiVanishCooldown <= 0 && p.ki >= 24 && Math.random() < 0.016) {
+              p.ki -= 14;
+              this.aiVanishCooldown = 4.0 + Math.random() * 1.5;
+              this.performVanish(p, null, this.player);
+          }
+          return;
+      }
+      if (p.state === CharacterState.KNOCKBACK) return;
+      if (p.state === CharacterState.SPECIAL_RUSH || p.state === CharacterState.SPECIAL_SPHERE_PREP || p.state === CharacterState.SPECIAL_SPHERE_FIRE || p.state === CharacterState.DRAGON_FIST || p.state === CharacterState.BEAM_PREP || p.state === CharacterState.BEAM_FIRE) return;
+
+      // Transform gradually as fight escalates
+      if (p.ki >= 68 && p.currentFormIndex < p.forms.length - 1 && (p.state === CharacterState.IDLE || p.state === CharacterState.KI_CHARGE) && Math.random() < 0.014) {
+          this.soundManager.playCharge();
+          p.transform();
+          this.createSonicBoomRing(p.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), p.getCurrentForm().auraColor, 1.8);
+          return;
+      }
+
+      // Human-like defensive reactions (occasional guard or rare vanish — never an invincible wall!)
+      const playerAttacking = (this.player.state >= CharacterState.ATTACK_LIGHT_1 && this.player.state <= CharacterState.ATTACK_HEAVY) || this.player.state === CharacterState.BEAM_FIRE;
+      if (playerAttacking && p.state !== CharacterState.GUARD) {
+          if (dist < 6.0 && this.aiVanishCooldown <= 0 && p.ki >= 16 && Math.random() < 0.018) {
+              p.ki -= 8;
+              this.aiVanishCooldown = 3.8 + Math.random() * 1.4;
+              this.performVanish(p, null, this.player);
+              return;
+          }
+          if (dist < 5.5 && Math.random() < 0.095) {
+              p.setState(CharacterState.GUARD);
+              return;
+          }
+      } else if (p.state === CharacterState.GUARD) {
+          if (!playerAttacking || Math.random() < 0.08) {
+              p.setState(CharacterState.IDLE);
+          }
+          return;
+      }
+
+      // Stop charging if player threatens or Ki is good
+      if (p.state === CharacterState.KI_CHARGE) {
+          if (dist < 14 || p.ki >= 82 || Math.random() < 0.022) p.setState(CharacterState.IDLE);
+          return;
+      }
+
+      // Continue readable martial-arts combo chains up to randomized aiComboCap (2..5 blows, sometimes finisher!)
+      const s = p.state; const t = p.frameTimer;
+      const chainThreshold =
+        s === CharacterState.ATTACK_LIGHT_5 ? 18.0 :
+        s === CharacterState.ATTACK_LIGHT_6 ? 14.5 :
+        s === CharacterState.ATTACK_LIGHT_7 ? 15.0 :
+        s === CharacterState.ATTACK_LIGHT_4 ? 14.0 :
+        s === CharacterState.ATTACK_LIGHT_3 ? 13.0 : 12.0;
+
+      if (s >= CharacterState.ATTACK_LIGHT_1 && s < CharacterState.ATTACK_FINISHER && t > chainThreshold) {
+          const hitNum = s - CharacterState.ATTACK_LIGHT_1 + 1;
+          if (dist < 6.6 && hitNum < this.aiComboCap && Math.random() < 0.72) {
+              if (hitNum >= 3 && Math.random() < 0.24) {
+                  p.unblockableTelegraph = 0.52;
+                  this.soundManager.playHeavyAttack();
+                  p.setState(CharacterState.ATTACK_HEAVY);
+                  this.createSonicBoomRing(p.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), 0xff2222, 1.4);
+              } else {
+                  const next = s + 1;
+                  if (next === CharacterState.ATTACK_FINISHER) {
+                      p.unblockableTelegraph = 0.52;
+                      this.soundManager.playHeavyAttack();
+                  } else this.soundManager.playLightAttack();
+                  p.setState(next);
+              }
+              const toPl = new THREE.Vector3().subVectors(this.player.position, p.position).normalize();
+              p.velocity.copy(toPl.multiplyScalar(15));
+          } else {
+              // Natural breathing recovery pause after finishing a burst!
+              this.aiMode = 'CIRCLE';
+              this.aiModeTimer = 1.0 + Math.random() * 1.1;
+              this.aiStrafeDir = Math.random() > 0.5 ? 1 : -1;
+          }
+          return;
+      }
+
+      // Cycle rhythm states so the fight breathes like a real anime bout!
+      if (this.aiModeTimer <= 0) {
+          const roll = Math.random();
+          if (dist > 14) {
+              this.aiMode = roll < 0.52 ? 'PRESSURE' : roll < 0.80 ? 'POKE' : 'CIRCLE';
+          } else if (dist > 7) {
+              this.aiMode = roll < 0.45 ? 'PRESSURE' : roll < 0.75 ? 'CIRCLE' : 'POKE';
+          } else {
+              this.aiMode = roll < 0.50 ? 'PRESSURE' : roll < 0.85 ? 'CIRCLE' : 'RECOVER';
+          }
+          this.aiModeTimer = 1.1 + Math.random() * 1.3;
+          this.aiStrafeDir = Math.random() > 0.5 ? 1 : -1;
+          this.aiComboCap = 2 + Math.floor(Math.random() * 4);
+      }
+
+      if (p.state === CharacterState.IDLE || p.state === CharacterState.MOVE || p.state === CharacterState.DASH) {
+          const dirToPlayer = new THREE.Vector3().subVectors(this.player.position, p.position).normalize();
+          const right = new THREE.Vector3().crossVectors(dirToPlayer, new THREE.Vector3(0, 1, 0)).normalize();
+
+          if (this.aiMode === 'RECOVER') {
+              p.velocity.lerp(dirToPlayer.clone().multiplyScalar(-9).addScaledVector(right, 7 * this.aiStrafeDir), 0.14);
+              p.setState(CharacterState.MOVE);
+              return;
+          }
+          if (this.aiMode === 'CIRCLE') {
+              const strafe = right.multiplyScalar(11 * this.aiStrafeDir);
+              if (dist > 12) strafe.addScaledVector(dirToPlayer, 7);
+              else if (dist < 6) strafe.addScaledVector(dirToPlayer, -6);
+              p.velocity.lerp(strafe, 0.14);
+              p.setState(CharacterState.MOVE);
+              if (p.ki < 40 && dist > 15 && Math.random() < 0.04) {
+                  this.soundManager.playCharge();
+                  p.setState(CharacterState.KI_CHARGE);
+              }
+              return;
+          }
+          if (this.aiMode === 'POKE') {
+              if (p.ki > 32 && Math.random() < 0.018) {
+                  const specs = p.getCurrentForm().specials;
+                  const slot = Math.floor(Math.random() * Math.min(3, specs.length));
+                  const spec = specs[slot];
+                  if (spec && p.ki >= spec.kiCost) {
+                      p.unblockableTelegraph = 0.55;
+                      this.createSonicBoomRing(p.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), 0xff2222, 1.6);
+                      this.performSpecialBySpec(p, this.player, spec, spec.kiCost);
+                      this.aiMode = 'CIRCLE';
+                      this.aiModeTimer = 1.6;
+                      return;
+                  }
+              }
+              if (Math.random() < 0.025) this.fireKiBlast(p);
+              else {
+                  p.velocity.lerp(right.multiplyScalar(8 * this.aiStrafeDir), 0.14);
+                  p.setState(CharacterState.MOVE);
+              }
+              return;
+          }
+
+          // PRESSURE mode: close in and engage fairly!
+          if (dist > 14) {
+              if (p.state !== CharacterState.DASH) {
+                  this.soundManager.playDash();
+                  this.createSonicBoomRing(p.position.clone().add(new THREE.Vector3(0, 1.0, 0)), dirToPlayer, p.getCurrentForm().auraColor, 1.0);
+              }
+              p.velocity.lerp(dirToPlayer.multiplyScalar(22 * p.getCurrentForm().speedMult), 0.16);
+              p.setState(CharacterState.DASH);
+          } else if (dist > 5.4) {
+              p.velocity.lerp(dirToPlayer.multiplyScalar(13 * p.getCurrentForm().speedMult), 0.15);
+              p.setState(CharacterState.MOVE);
+          } else {
+              const r = Math.random();
+              if (r < 0.048) {
+                  this.soundManager.playLightAttack();
+                  p.setState(CharacterState.ATTACK_LIGHT_1);
+                  p.velocity.copy(dirToPlayer.multiplyScalar(15));
+              } else if (r < 0.064) {
+                  p.unblockableTelegraph = 0.52;
+                  this.soundManager.playHeavyAttack();
+                  p.setState(CharacterState.ATTACK_HEAVY);
+                  this.createSonicBoomRing(p.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), 0xff2222, 1.4);
+              }
+          }
+      }
+  }
+
+  private checkEnvironmentCollisions() {
+      if (!this.player || !this.enemy) return;
+      [this.player, this.enemy].forEach(c => {
+          this.mountains.forEach(m => {
+              const dx = c.position.x - m.position.x; const dz = c.position.z - m.position.z;
+              const distSq = dx*dx + dz*dz; const minDist = m.radius + 1.0; 
+              if (distSq < minDist * minDist) {
+                  const dist = Math.sqrt(distSq); const overlap = minDist - dist;
+                  const nx = dx / dist; const nz = dz / dist;
+                  c.position.x += nx * overlap; c.position.z += nz * overlap;
+                  const vDot = c.velocity.x * nx + c.velocity.z * nz;
+                  if (vDot < 0) { c.velocity.x -= nx * vDot; c.velocity.z -= nz * vDot; }
+              }
+          });
+      });
+  }
+  
+  private fireKiBlast(char: CharacterController) {
+      if (char.ki < 2) return;
+      char.ki -= 2;
+      char.setState(CharacterState.KI_BLAST);
+      this.soundManager.playLightAttack();
+      const spawnPos = char.position.clone(); spawnPos.y += 1.3;
+      const forward = new THREE.Vector3(0,0,1).applyQuaternion(char.mesh.quaternion);
+      spawnPos.add(forward.multiplyScalar(1.0));
+      const geo = new THREE.SphereGeometry(0.3);
+      const mat = new THREE.MeshBasicMaterial({ color: char.getCurrentForm().auraColor }); 
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(spawnPos);
+      this.projectileGroup.add(mesh);
+      this.projectiles.push({ mesh, velocity: forward.multiplyScalar(40), owner: char, life: 2.0, damage: 9, radius: 1.5 });
+  }
+
+  private updateProjectiles(dt: number) {
+      if (!this.player || !this.enemy) return;
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+          const p = this.projectiles[i];
+          const target = p.owner === this.player ? this.enemy : this.player;
+          if (p.homingStrength && target) {
+              const toT = target.position.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(p.mesh.position).normalize();
+              const spd = p.velocity.length();
+              p.velocity.lerp(toT.multiplyScalar(spd), p.homingStrength * dt).normalize().multiplyScalar(spd);
+          }
+          p.mesh.position.addScaledVector(p.velocity, dt);
+          if (p.isSphereSpecial) {
+              p.mesh.rotation.y += dt * 4.5;
+              p.mesh.rotation.x += dt * 2.1;
+          }
+          p.life -= dt;
+          const hitRadius = p.radius ?? 1.5;
+          if (p.mesh.position.distanceTo(target.position.clone().add(new THREE.Vector3(0, 1.0, 0))) < hitRadius && target.invulnTimer <= 0) {
+              const aiScale = p.owner === this.enemy ? 0.86 : 1.0;
+              const dmg = p.damage * aiScale;
+              const kbDir = p.velocity.clone().normalize().multiplyScalar(p.isSphereSpecial ? 32 : 0.6);
+              if (p.isSphereSpecial) kbDir.y += 4.5;
+              target.takeDamage(dmg, kbDir, p.isSphereSpecial ? 48 : 10);
+              if (target.state === CharacterState.GUARD) {
+                  this.soundManager.playGuard();
+                  this.createBlockEffect(p.mesh.position);
+                  target.surge = Math.min(target.maxSurge, target.surge + (p.isSphereSpecial ? 10 : 4));
+              } else {
+                  this.soundManager.playHit(!!p.isSphereSpecial);
+                  if (p.isSphereSpecial) {
+                      this.createMassiveExplosion(p.mesh.position, p.colorMain ?? 0x38bdf8);
+                      this.cameraShake = Math.max(this.cameraShake, 1.85);
+                      this.hitstopTimer = Math.max(this.hitstopTimer, 0.09);
+                  } else {
+                      this.createImpactEffect(p.mesh.position);
+                  }
+              }
+              this.projectileGroup.remove(p.mesh); this.projectiles.splice(i, 1); continue;
+          }
+          if (p.life <= 0) {
+              if (p.isSphereSpecial) this.createMassiveExplosion(p.mesh.position, p.colorMain ?? 0x38bdf8);
+              this.projectileGroup.remove(p.mesh); this.projectiles.splice(i, 1);
+          }
+      }
+  }
+
+  private scheduleSpecial(fn: () => void, ms: number) {
+      const id = window.setTimeout(() => {
+          this.activeSpecialTimeout = this.activeSpecialTimeout.filter(x => x !== id);
+          fn();
+      }, ms);
+      this.activeSpecialTimeout.push(id);
+  }
+
+  private performSpecialBySpec(char: CharacterController, target: CharacterController | null, special: SpecialAttack, kiCost: number) {
+      char.ki = Math.max(0, char.ki - kiCost);
+      char.activeSpecial = special;
+      if (char === this.player) {
+          this.showCallout(`${special.name.toUpperCase()}!`, `#${special.colorMain.toString(16).padStart(6, '0')}`, 1.2);
+      }
+
+      if (special.kind === 'RUSH') {
+          this.performRushSpecial(char, target, special);
+          return;
+      }
+      if (special.kind === 'SPHERE') {
+          this.performSphereSpecial(char, target, special);
+          return;
+      }
+      if (special.kind === 'DRAGON_FIST') {
+          this.performDragonFist(char, target, special);
+          return;
+      }
+
+      // --- BEAM SPECIAL (Kamehameha / Galick Gun / Final Flash / Special Beam Cannon) ---
+      char.setState(CharacterState.BEAM_PREP);
+      this.soundManager.playCharge();
+      this.cameraFovTarget = 54;
+
+      // Glowing charge sphere cradled in hands!
+      const cGeo = new THREE.SphereGeometry(0.45 * special.scale, 16, 16);
+      const cMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+      const chargeOrb = new THREE.Mesh(cGeo, cMat);
+      chargeOrb.position.set(0.25, 1.05, 0.25);
+      char.mesh.add(chargeOrb);
+
+      const chargeMs = char.isSurgeActive ? Math.max(220, special.chargeTime * 0.65) : special.chargeTime;
+      this.scheduleSpecial(() => {
+          char.mesh.remove(chargeOrb);
+          cGeo.dispose();
+          cMat.dispose();
+          if (char.state !== CharacterState.BEAM_PREP) return;
+
+          char.setState(CharacterState.BEAM_FIRE);
+          this.soundManager.playBeamFire();
+          this.cameraShake = Math.max(this.cameraShake, 0.9);
+          this.cameraFovTarget = 67;
+          
+          const beamGroup = new THREE.Group();
+          const beamGeo = new THREE.CylinderGeometry(0.32 * special.scale, 0.36 * special.scale, 44, 14);
+          beamGeo.rotateX(-Math.PI / 2); beamGeo.translate(0, 0, 22);
+          const beamMat = new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.95 });
+          beamGroup.add(new THREE.Mesh(beamGeo, beamMat));
+
+          const glowGeo = new THREE.CylinderGeometry(0.82 * special.scale, 0.95 * special.scale, 44, 18, 1, true);
+          glowGeo.rotateX(-Math.PI / 2); glowGeo.translate(0, 0, 22);
+          const glowMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.48, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+          beamGroup.add(new THREE.Mesh(glowGeo, glowMat));
+
+          const particleGroup = new THREE.Group();
+          const pGeo = new THREE.SphereGeometry(0.11 * special.scale, 6, 6);
+          const pMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending });
+          for (let i = 0; i < 32; i++) {
+              const pt = new THREE.Mesh(pGeo, pMat);
+              pt.position.set((Math.random()-0.5)*1.2, (Math.random()-0.5)*1.2, Math.random() * 44);
+              particleGroup.add(pt);
+          }
+          beamGroup.add(particleGroup);
+
+          const spiralGroup = new THREE.Group();
+          const ringGeo = new THREE.TorusGeometry(0.72 * special.scale, 0.065 * special.scale, 6, 16);
+          const ringMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending });
+          for (let i = 0; i < 9; i++) {
+              const ring = new THREE.Mesh(ringGeo, ringMat);
+              ring.position.z = i * 5;
+              ring.rotation.z = Math.random() * Math.PI;
+              spiralGroup.add(ring);
+          }
+          beamGroup.add(spiralGroup);
+
+          char.mesh.add(beamGroup);
+          char.beamMesh = beamGroup;
+          beamGroup.position.y = 1.28;
+
+          this.scheduleSpecial(() => {
+              if (char.beamMesh === beamGroup) {
+                  char.mesh.remove(beamGroup);
+                  char.beamMesh = null;
+                  if (char.state === CharacterState.BEAM_FIRE) char.setState(CharacterState.IDLE);
+                  this.cameraFovTarget = 60;
+              }
+          }, 1450);
+      }, chargeMs);
+  }
+
+  private performRushSpecial(char: CharacterController, target: CharacterController | null, special: SpecialAttack) {
+      if (target) {
+          const toDef = target.position.clone().sub(char.position);
+          const dir = toDef.lengthSq() > 0.01 ? toDef.normalize() : new THREE.Vector3(0, 0, -1);
+          const snapPos = target.position.clone().addScaledVector(dir, -2.5);
+          this.spawnAfterimage(char);
+          this.createVanishBurst(char.position.clone().add(new THREE.Vector3(0, 1.0, 0)), dir, special.colorMain);
+          char.position.copy(snapPos);
+          char.mesh.position.copy(snapPos);
+          this.createVanishBurst(snapPos.clone().add(new THREE.Vector3(0, 1.0, 0)), dir, special.colorMain);
+      }
+      char.setState(CharacterState.SPECIAL_RUSH);
+      char.invulnTimer = 0.72;
+      this.soundManager.playVanish();
+      this.cameraFovTarget = 66;
+
+      const hits = 5;
+      const dmgPerHit = (special.damage / hits) * char.getCurrentForm().damageMult * (char === this.enemy ? 0.86 : 1.0);
+      for (let i = 0; i < hits; i++) {
+          this.scheduleSpecial(() => {
+              if (char.state !== CharacterState.SPECIAL_RUSH || !target || target.isDead) return;
+              const isFinal = i === hits - 1;
+              const hitPos = target.position.clone().add(new THREE.Vector3((Math.random()-0.5)*0.6, 1.15 + (Math.random()-0.5)*0.4, (Math.random()-0.5)*0.6));
+              if (isFinal) {
+                  this.soundManager.playHit(true);
+                  this.createImpactEffect(hitPos, special.colorMain, true);
+                  this.hitstopTimer = Math.max(this.hitstopTimer, 0.08);
+                  this.cameraShake = Math.max(this.cameraShake, 1.45);
+                  const kb = target.position.clone().sub(char.position).normalize().multiplyScalar(36);
+                  kb.y += 4.5;
+                  target.takeDamage(dmgPerHit * 1.4, kb, 48);
+                  char.comboCounter++;
+                  this.scheduleSpecial(() => {
+                      if (char.state === CharacterState.SPECIAL_RUSH) char.setState(CharacterState.IDLE);
+                      this.cameraFovTarget = 60;
+                  }, 180);
+              } else {
+                  this.soundManager.playHit(false);
+                  this.createImpactEffect(hitPos, special.colorMain, false);
+                  char.auraSystem.triggerSmear(Math.random() * Math.PI * 2, special.colorMain, 1.4);
+                  this.cameraShake = Math.max(this.cameraShake, 0.45);
+                  target.takeDamage(dmgPerHit * 0.85, new THREE.Vector3(0, 0.4, 0), 28);
+                  char.comboCounter++;
+              }
+              char.surge = Math.min(char.maxSurge, char.surge + 3.5);
+          }, 95 + i * 115);
+      }
+  }
+
+  private performSphereSpecial(char: CharacterController, target: CharacterController | null, special: SpecialAttack) {
+      char.setState(CharacterState.SPECIAL_SPHERE_PREP);
+      char.velocity.set(0, 3.2, 0);
+      this.soundManager.playCharge();
+      this.cameraFovTarget = 68;
+
+      // Iconic glowing Spirit Bomb / Death Ball overhead orb with swirling ring!
+      const orbGroup = new THREE.Group();
+      const core = new THREE.Mesh(
+          new THREE.SphereGeometry(0.55, 20, 16),
+          new THREE.MeshBasicMaterial({ color: special.colorCore })
+      );
+      const shell = new THREE.Mesh(
+          new THREE.SphereGeometry(0.72, 20, 16),
+          new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.88, 0.055, 8, 28),
+          new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      halo.rotation.x = Math.PI / 2;
+      orbGroup.add(core, shell, halo);
+      orbGroup.position.copy(char.position).add(new THREE.Vector3(0, 3.2, 0));
+      orbGroup.scale.setScalar(0.35);
+      this.specialFxGroup.add(orbGroup);
+
+      const durSec = (char.isSurgeActive ? Math.max(480, special.chargeTime * 0.65) : special.chargeTime) / 1000;
+      this.chargingSpheres.push({ group: orbGroup, owner: char, special, elapsed: 0, duration: durSec });
+
+      this.scheduleSpecial(() => {
+          this.chargingSpheres = this.chargingSpheres.filter(s => s.group !== orbGroup);
+          if (char.state !== CharacterState.SPECIAL_SPHERE_PREP) {
+              this.specialFxGroup.remove(orbGroup);
+              return;
+          }
+          char.setState(CharacterState.SPECIAL_SPHERE_FIRE);
+          this.soundManager.playBeamFire();
+          this.cameraShake = Math.max(this.cameraShake, 0.95);
+          this.specialFxGroup.remove(orbGroup);
+          this.projectileGroup.add(orbGroup);
+          const aim = target
+              ? target.position.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(orbGroup.position).normalize()
+              : new THREE.Vector3(0, 0, 1).applyQuaternion(char.mesh.quaternion).normalize();
+          orbGroup.scale.setScalar(special.scale * 1.05);
+          this.projectiles.push({
+              mesh: orbGroup,
+              velocity: aim.multiplyScalar(28),
+              owner: char,
+              life: 3.2,
+              damage: special.damage * char.getCurrentForm().damageMult,
+              radius: 1.6 + special.scale * 0.72,
+              isSphereSpecial: true,
+              homingStrength: 2.2,
+              colorMain: special.colorMain,
+          });
+          this.scheduleSpecial(() => {
+              if (char.state === CharacterState.SPECIAL_SPHERE_FIRE) char.setState(CharacterState.IDLE);
+              this.cameraFovTarget = 60;
+          }, 420);
+      }, durSec * 1000);
+  }
+
+  private performDragonFist(char: CharacterController, target: CharacterController | null, special: SpecialAttack) {
+      char.setState(CharacterState.DRAGON_FIST);
+      char.invulnTimer = 0.85;
+      this.soundManager.playBeamFire();
+      this.soundManager.playHeavyAttack();
+      this.cameraFovTarget = 72;
+      this.cameraShake = Math.max(this.cameraShake, 1.2);
+
+      // Build coiled 3D golden/colored serpentine Dragon around the fighter!
+      const dragon = new THREE.Group();
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 26; i++) {
+          const t = i / 26;
+          const angle = t * Math.PI * 5.2;
+          const r = 0.55 + Math.sin(t * Math.PI) * 0.95;
+          pts.push(new THREE.Vector3(Math.cos(angle) * r, Math.sin(angle) * r, -6.5 + t * 8.4));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const bodyGeo = new THREE.TubeGeometry(curve, 36, 0.34, 10, false);
+      const bodyMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+      dragon.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+      const coreGeo = new THREE.TubeGeometry(curve, 32, 0.14, 8, false);
+      const coreMat = new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+      dragon.add(new THREE.Mesh(coreGeo, coreMat));
+
+      // Sculpted Dragon Head (snout cone + horns + glowing crimson eyes!)
+      const headGroup = new THREE.Group();
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.9, 8), new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+      snout.rotation.x = Math.PI / 2;
+      headGroup.add(snout);
+      const hornGeo = new THREE.ConeGeometry(0.14, 1.15, 6);
+      const hornMat = new THREE.MeshBasicMaterial({ color: special.colorCore, blending: THREE.AdditiveBlending, depthWrite: false });
+      [-0.36, 0.36].forEach(hx => {
+          const h = new THREE.Mesh(hornGeo, hornMat);
+          h.position.set(hx, 0.48, -0.45);
+          h.rotation.set(-0.75, 0, hx > 0 ? -0.35 : 0.35);
+          headGroup.add(h);
+      });
+      headGroup.position.set(0, 0, 2.35);
+      dragon.add(headGroup);
+
+      dragon.position.copy(char.position).add(new THREE.Vector3(0, 1.1, 0));
+      dragon.quaternion.copy(char.mesh.quaternion);
+      this.specialFxGroup.add(dragon);
+      this.activeDragonFX.push({ group: dragon, owner: char, target, life: 0.78, maxLife: 0.78, colorMain: special.colorMain });
+
+      const dir = target
+          ? target.position.clone().sub(char.position).normalize()
+          : new THREE.Vector3(0, 0, 1).applyQuaternion(char.mesh.quaternion).normalize();
+      char.velocity.copy(dir.clone().multiplyScalar(42));
+      this.createSonicBoomRing(char.position.clone().add(new THREE.Vector3(0, 1.1, 0)), dir, special.colorMain, 2.1);
+
+      let dragonHit = false;
+      const checkInterval = window.setInterval(() => {
+          if (dragonHit || !target || char.state !== CharacterState.DRAGON_FIST) return;
+          if (char.position.distanceTo(target.position) < 4.5 && target.invulnTimer <= 0) {
+              dragonHit = true;
+              const aiScale = char === this.enemy ? 0.86 : 1.0;
+              const dmg = special.damage * char.getCurrentForm().damageMult * aiScale;
+              const kb = dir.clone().multiplyScalar(58);
+              kb.y += 6.5;
+              target.takeDamage(dmg, kb, 60);
+              this.soundManager.playHit(true);
+              this.createMassiveExplosion(target.position.clone().add(new THREE.Vector3(0, 1.1, 0)), special.colorMain);
+              this.hitstopTimer = 0.13;
+              this.cameraShake = 2.1;
+              char.comboCounter++;
+              char.surge = Math.min(char.maxSurge, char.surge + 12);
+          }
+      }, 30);
+
+      this.scheduleSpecial(() => {
+          clearInterval(checkInterval);
+          if (char.state === CharacterState.DRAGON_FIST) char.setState(CharacterState.IDLE);
+          this.cameraFovTarget = 60;
+      }, 720);
+  }
+
+  private createMassiveExplosion(pos: THREE.Vector3, colorHex: number) {
+      const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(1.4, 20, 16),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      dome.position.copy(pos);
+      dome.userData = { life: 0.45, maxLife: 0.45, scaleSpeed: 16.0, isRing: true };
+      this.particles.add(dome);
+      const core = new THREE.Mesh(
+          new THREE.SphereGeometry(0.9, 16, 14),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      core.position.copy(pos);
+      core.userData = { life: 0.30, maxLife: 0.30, scaleSpeed: 18.0, isRing: true };
+      this.particles.add(core);
+      this.createImpactEffect(pos, colorHex, true);
+  }
+
+  private updateSpecialFX(dt: number) {
+      for (const s of this.chargingSpheres) {
+          s.elapsed += dt;
+          const frac = Math.min(1, s.elapsed / Math.max(0.05, s.duration));
+          s.group.position.copy(s.owner.position).add(new THREE.Vector3(0, 3.0 + frac * 1.1, 0));
+          s.group.scale.setScalar(0.35 + frac * s.special.scale * 0.95);
+          s.group.rotation.y += dt * 4.2;
+          s.group.rotation.z += dt * 2.5;
+      }
+      for (let i = this.activeDragonFX.length - 1; i >= 0; i--) {
+          const d = this.activeDragonFX[i];
+          d.life -= dt;
+          d.group.position.copy(d.owner.position).add(new THREE.Vector3(0, 1.1, 0));
+          d.group.quaternion.copy(d.owner.mesh.quaternion);
+          d.group.rotateZ((d.maxLife - d.life) * 8.5);
+          if (d.life <= 0) {
+              this.specialFxGroup.remove(d.group);
+              this.activeDragonFX.splice(i, 1);
+          }
+      }
+  }
+
+  private updateBeams(dt: number) {
+     const animateBeam = (beam: THREE.Group) => {
+         if (beam.children.length > 1) {
+             const glow = beam.children[1];
+             const s = 1.0 + Math.sin(Date.now() * 0.05) * 0.3; 
+             glow.scale.set(s, 1, s); glow.rotation.z += 5 * dt;
+         }
+         if (beam.children.length > 2) {
+             const particles = beam.children[2] as THREE.Group;
+             particles.children.forEach(p => { p.position.z += 30 * dt; if (p.position.z > 40) p.position.z = 0; });
+         }
+         if (beam.children.length > 3) {
+             const spirals = beam.children[3] as THREE.Group;
+             spirals.children.forEach((r, i) => { r.rotation.z += 2 * dt * (i%2===0 ? 1 : -1); r.position.z += 5 * dt; if (r.position.z > 40) r.position.z = 0; });
+         }
+     };
+     if (this.player?.beamMesh) animateBeam(this.player.beamMesh);
+     if (this.enemy?.beamMesh) animateBeam(this.enemy.beamMesh);
+  }
+
+  private resolveCombat() {
+      if (!this.player || !this.enemy) return;
+      const p = this.player; const e = this.enemy;
+      
+      const checkMelee = (attacker: CharacterController, defender: CharacterController) => {
+          let attackData: FrameData | null = null;
+          if (attacker.state === CharacterState.ATTACK_LIGHT_1) attackData = ATTACK_DATA.LIGHT_1;
+          else if (attacker.state === CharacterState.ATTACK_LIGHT_2) attackData = ATTACK_DATA.LIGHT_2;
+          else if (attacker.state === CharacterState.ATTACK_LIGHT_3) attackData = ATTACK_DATA.LIGHT_3;
+          else if (attacker.state === CharacterState.ATTACK_LIGHT_4) attackData = ATTACK_DATA.LIGHT_4;
+          else if (attacker.state === CharacterState.ATTACK_LIGHT_5) attackData = ATTACK_DATA.LIGHT_5;
+          else if (attacker.state === CharacterState.ATTACK_LIGHT_6) attackData = ATTACK_DATA.LIGHT_6;
+          else if (attacker.state === CharacterState.ATTACK_LIGHT_7) attackData = ATTACK_DATA.LIGHT_7;
+          else if (attacker.state === CharacterState.ATTACK_FINISHER) attackData = ATTACK_DATA.FINISHER;
+          else if (attacker.state === CharacterState.ATTACK_HEAVY) attackData = ATTACK_DATA.HEAVY;
+
+          if (attackData) {
+              if (attacker.frameTimer >= attackData.startup && attacker.frameTimer < attackData.startup + attackData.active) {
+                  const maxHits = attackData.hits ?? 1;
+                  const elapsedActive = attacker.frameTimer - attackData.startup;
+                  const hitIndexShouldBe = Math.min(maxHits, Math.floor((elapsedActive / Math.max(0.01, attackData.active)) * maxHits) + 1);
+
+                  const range = 4.9;
+                  const knockedFresh = defender.state === CharacterState.KNOCKBACK && defender.frameTimer < 8 && attackData.knockbackForce < 15;
+                  if (attacker.lastAttackHitCount < hitIndexShouldBe && attacker.position.distanceTo(defender.position) < range && !knockedFresh && defender.invulnTimer <= 0) {
+                      attacker.lastAttackHitCount++;
+                      const isHeavy = attackData.damage > 30;
+                      const hitPos = defender.position.clone().lerp(attacker.position, 0.25).add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 1.15 + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.7));
+                      const auraCol = attacker.getCurrentForm().auraColor;
+
+                      if (defender.state === CharacterState.GUARD) {
+                          this.soundManager.playGuard();
+                          this.cameraShake = 0.26;
+                          this.createBlockEffect(hitPos);
+                          defender.surge = Math.min(defender.maxSurge, defender.surge + 6);
+                      } else {
+                          this.soundManager.playHit(isHeavy);
+                          this.createImpactEffect(hitPos, auraCol, isHeavy);
+                          this.cameraShake = Math.max(this.cameraShake, isHeavy ? 1.15 : 0.38);
+                          // Crisp anime hitstop micro-freeze so every blow feels weighty
+                          this.hitstopTimer = Math.max(this.hitstopTimer, isHeavy ? 0.085 : 0.025);
+                          attacker.auraSystem.triggerSmear((Math.random() - 0.5) * Math.PI * 2, auraCol, isHeavy ? 1.65 : 1.15);
+                          if (isHeavy) this.spawnAfterimage(attacker);
+                          attacker.surge = Math.min(attacker.maxSurge, attacker.surge + (isHeavy ? 8 : 4));
+                          defender.surge = Math.min(defender.maxSurge, defender.surge + (isHeavy ? 6 : 3));
+                      }
+
+                      const knockbackDir = defender.position.clone().sub(attacker.position);
+                      if (knockbackDir.lengthSq() > 0.001) knockbackDir.normalize();
+                      else knockbackDir.set(0, 0, -1);
+
+                      const kVel = knockbackDir.multiplyScalar(attackData.knockbackForce);
+                      kVel.y += attackData.knockbackUp;
+                      // Balanced realistic rival damage (no unfair 1.28x enemy boost!)
+                      const aiScale = attacker === this.enemy ? 0.86 : 1.0;
+                      const dmg = attackData.damage * attacker.getCurrentForm().damageMult * aiScale;
+                      defender.takeDamage(dmg, kVel, attackData.hitStun);
+                      attacker.ki = Math.min(attacker.maxKi, attacker.ki + (isHeavy ? 8 : 4.0));
+                      attacker.comboCounter++;
+                  }
+              }
+          }
+      };
+      checkMelee(p, e); checkMelee(e, p);
+
+      if (p.state === CharacterState.BEAM_FIRE && e.state === CharacterState.BEAM_FIRE && !this.beamClash) {
+          const pDir = new THREE.Vector3(0,0,1).applyQuaternion(p.mesh.quaternion);
+          const eDir = new THREE.Vector3(0,0,1).applyQuaternion(e.mesh.quaternion);
+          if (pDir.dot(eDir) < -0.8) this.initiateBeamClash();
+      }
+      
+      const checkBeamHit = (attacker: CharacterController, defender: CharacterController) => {
+          if (attacker.state === CharacterState.BEAM_FIRE && !this.beamClash && this.beamHitCooldown <= 0) {
+              const dir = new THREE.Vector3(0,0,1).applyQuaternion(attacker.mesh.quaternion);
+              const toDef = defender.position.clone().sub(attacker.position);
+              const dist = toDef.length();
+              toDef.normalize();
+              if (dir.dot(toDef) > 0.93 && dist < 44 && defender.invulnTimer <= 0) {
+                  this.beamHitCooldown = 0.24; // Fair rhythmic beam damage ticks!
+                  const aiScale = attacker === this.enemy ? 0.86 : 1.0;
+                  const specDmg = attacker.activeSpecial?.damage ?? attacker.getCurrentForm().special.damage;
+                  const dmg = specDmg * 0.26 * attacker.getCurrentForm().damageMult * aiScale;
+                  defender.takeDamage(dmg, dir.multiplyScalar(2.6), 20);
+                  if (defender.state === CharacterState.GUARD) {
+                      this.soundManager.playGuard(); this.createBlockEffect(defender.position.clone().add(new THREE.Vector3(0,1,0)));
+                      defender.surge = Math.min(defender.maxSurge, defender.surge + 5);
+                  } else {
+                      this.soundManager.playHit(true);
+                      this.createImpactEffect(defender.position.clone().add(new THREE.Vector3(0,1.1,0)), attacker.activeSpecial?.colorMain ?? attacker.getCurrentForm().auraColor, false);
+                      this.cameraShake = Math.max(this.cameraShake, 0.5);
+                  }
+              }
+          }
+      }
+      checkBeamHit(p, e); checkBeamHit(e, p);
+  }
+
+  private initiateBeamClash() {
+      if (!this.player || !this.enemy) return;
+      this.soundManager.playBeamClashStart();
+      this.beamClash = { active: true, playerScore: 50, enemyScore: 50, winner: null };
+      this.player.setState(CharacterState.BEAM_CLASH); this.enemy.setState(CharacterState.BEAM_CLASH);
+      this.cameraShake = 0.2;
+      
+      // Spawn particles
+      const center = this.player.position.clone().lerp(this.enemy.position, 0.5);
+      center.y += 1.0;
+      this.createClashParticles(center);
+  }
+  
+  private createClashParticles(pos: THREE.Vector3) {
+      for(let i=0; i<30; i++) {
+          const geo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+          const color = Math.random() > 0.5 ? 0xffff00 : 0x00ffff; // Yellow/Blue for typical clash
+          const mat = new THREE.MeshBasicMaterial({ color: color, transparent: true });
+          const p = new THREE.Mesh(geo, mat);
+          p.position.copy(pos);
+          
+          const angle = Math.random() * Math.PI * 2;
+          p.position.x += Math.cos(angle) * 0.5;
+          p.position.z += Math.sin(angle) * 0.5;
+          
+          const speed = 5.0 + Math.random() * 10.0;
+          const vel = new THREE.Vector3(-Math.sin(angle), (Math.random()-0.5), Math.cos(angle)).multiplyScalar(speed);
+          
+          p.userData = { vel: vel, life: 1.0 + Math.random() * 0.5, decay: true };
+          this.particles.add(p);
+      }
+      
+      const flashGeo = new THREE.SphereGeometry(2, 16, 16);
+      const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0 });
+      const flash = new THREE.Mesh(flashGeo, flashMat);
+      flash.position.copy(pos);
+      flash.userData = { life: 0.2, scaleSpeed: 10.0, isRing: true }; 
+      this.particles.add(flash);
+  }
+
+  private resolveBeamClash(dt: number) {
+      if (!this.beamClash || !this.player || !this.enemy) return;
+      this.beamClash.playerScore = Math.max(0, Math.min(100, this.beamClash.playerScore - 15 * dt)); 
+      this.beamClash.enemyScore = Math.max(0, Math.min(100, 100 - this.beamClash.playerScore));
+      if (this.beamClash.playerScore >= 100) this.endBeamClash(this.player, this.enemy);
+      else if (this.beamClash.playerScore <= 0) this.endBeamClash(this.enemy, this.player);
+  }
+  private endBeamClash(winner: CharacterController, loser: CharacterController) {
+      this.beamClash = null; winner.setState(CharacterState.BEAM_FIRE); this.soundManager.playBeamFire();
+      const kb = loser.position.clone().sub(winner.position).normalize().multiplyScalar(5);
+      loser.takeDamage(80, kb, 60); 
+      setTimeout(() => {
+         if (winner.beamMesh) { winner.mesh.remove(winner.beamMesh); winner.beamMesh = null; }
+         if (loser.beamMesh) { loser.mesh.remove(loser.beamMesh); loser.beamMesh = null; }
+         winner.setState(CharacterState.IDLE);
+      }, 1000);
+  }
+  private updateCamera() {
+      if (this.isMenu) return; 
+      if (!this.player || !this.enemy) return;
+      
+      const center = this.player.position.clone().lerp(this.enemy.position, 0.5);
+      
+      if (this.gameEnded) {
+          const winner = this.player.health > 0 ? this.player : this.enemy;
+          const offset = new THREE.Vector3(0, 2, 4).applyAxisAngle(new THREE.Vector3(0,1,0), Date.now()*0.0005);
+          this.camera.position.lerp(winner.position.clone().add(offset), 0.05);
+          this.camera.lookAt(winner.position);
+          return;
+      }
+
+      if (this.beamClash) {
+          const time = Date.now() * 0.001;
+          this.camera.position.x = center.x + Math.sin(time) * 15;
+          this.camera.position.z = center.z + Math.cos(time) * 15;
+          this.camera.position.y = center.y + 2;
+          this.camera.lookAt(center);
+      } else {
+          // Closer dynamic over-the-shoulder DBZ: Kakarot camera framing!
+          const isCharging = this.player.state === CharacterState.KI_CHARGE || this.player.state === CharacterState.TRANSFORM;
+          const isDramatic = this.player.state === CharacterState.DRAGON_FIST || this.player.state === CharacterState.SPECIAL_SPHERE_PREP || this.player.state === CharacterState.BEAM_PREP;
+          const isCloseMelee = this.player.state >= CharacterState.ATTACK_LIGHT_1 && this.player.state <= CharacterState.ATTACK_HEAVY;
+
+          const toPlayer = this.player.position.clone().sub(this.enemy.position);
+          const dist = Math.max(0.01, toPlayer.length());
+          const dirBack = toPlayer.divideScalar(dist); // Vector pointing from enemy through player behind camera
+          const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dirBack).normalize();
+
+          // Closer tight combat pull-in; slightly wider during knockbacks/dashing so arena horizon & aura shine!
+          const camDist = isDramatic
+              ? 6.6
+              : isCharging
+                  ? 5.8
+                  : isCloseMelee
+                      ? 4.7
+                      : Math.max(4.8, Math.min(10.2, dist * 0.56 + 3.2));
+
+          // Over-the-shoulder lateral bias so player's sculpted baggy gi + flame crown anchor lower-left
+          // and opponent hovers clearly ahead in upper-right third (matching Kakarot reference!)
+          const sideBias = isDramatic && this.player.state === CharacterState.SPECIAL_SPHERE_PREP
+              ? 3.4
+              : isCharging
+                  ? 0.95
+                  : isCloseMelee
+                      ? 0.85
+                      : 1.15;
+
+          const heightOffset = isDramatic
+              ? 2.8
+              : isCharging
+                  ? 2.95
+                  : isCloseMelee
+                      ? 1.95
+                      : 2.35;
+
+          const targetPos = this.player.position.clone()
+              .addScaledVector(dirBack, camDist)
+              .addScaledVector(right, sideBias);
+          targetPos.y += heightOffset;
+
+          const lerpAmt = isDramatic ? 0.16 : isCloseMelee ? 0.20 : 0.14;
+          this.camera.position.lerp(targetPos, lerpAmt);
+
+          // Blend look target gently toward enemy while keeping player's shoulders & aura crown framed prominently
+          const lookTarget = this.player.position.clone().lerp(this.enemy.position, isCharging ? 0.34 : isCloseMelee ? 0.55 : 0.48);
+          lookTarget.y += isCharging ? 1.55 : this.player.state === CharacterState.SPECIAL_SPHERE_PREP ? 1.75 : 1.15;
+          this.camera.lookAt(lookTarget);
+      }
+
+      // Dynamic FOV punch during dashes, vanishes & ultimates
+      if (Math.abs(this.camera.fov - this.cameraFovTarget) > 0.1) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.cameraFovTarget, 0.18);
+          this.camera.updateProjectionMatrix();
+      }
+
+      if (this.cameraShake > 0.01) {
+          this.camera.position.add(new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).multiplyScalar(this.cameraShake));
+          this.cameraShake *= 0.84; 
+      }
+  }
+
+  private createSonicBoomRing(pos: THREE.Vector3, dir: THREE.Vector3, colorHex: number, scale = 1.0) {
+      const geo = new THREE.TorusGeometry(0.95 * scale, 0.09 * scale, 6, 24);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ring = new THREE.Mesh(geo, mat);
+      ring.position.copy(pos);
+      const target = pos.clone().add(dir.lengthSq() > 0.001 ? dir : new THREE.Vector3(0, 0, 1));
+      ring.lookAt(target);
+      ring.userData = { life: 0.28, maxLife: 0.28, scaleSpeed: 9.5, isRing: true };
+      this.particles.add(ring);
+
+      const whiteGeo = new THREE.TorusGeometry(0.65 * scale, 0.06 * scale, 6, 20);
+      const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+      const whiteRing = new THREE.Mesh(whiteGeo, whiteMat);
+      whiteRing.position.copy(pos);
+      whiteRing.lookAt(target);
+      whiteRing.userData = { life: 0.22, maxLife: 0.22, scaleSpeed: 12.0, isRing: true };
+      this.particles.add(whiteRing);
+  }
+
+  private createVanishBurst(pos: THREE.Vector3, dir: THREE.Vector3, colorHex: number) {
+      // Expanding white/aura snap ring + thin horizontal anime speed lines
+      const geo = new THREE.RingGeometry(0.18, 0.42, 20);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ring = new THREE.Mesh(geo, mat);
+      ring.position.copy(pos);
+      ring.lookAt(this.camera.position);
+      ring.userData = { life: 0.18, maxLife: 0.18, scaleSpeed: 13.0, isRing: true };
+      this.particles.add(ring);
+
+      const tintGeo = new THREE.TorusGeometry(0.75, 0.055, 6, 20);
+      const tintMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+      const tintRing = new THREE.Mesh(tintGeo, tintMat);
+      tintRing.position.copy(pos);
+      tintRing.lookAt(pos.clone().add(dir));
+      tintRing.userData = { life: 0.22, maxLife: 0.22, scaleSpeed: 10.5, isRing: true };
+      this.particles.add(tintRing);
+
+      // Sharp anime blink warp streaks
+      for (let i = 0; i < 6; i++) {
+          const sGeo = new THREE.BoxGeometry(0.05, 0.05, 2.8);
+          const sMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffffff : colorHex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+          const streak = new THREE.Mesh(sGeo, sMat);
+          streak.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 0.9));
+          streak.lookAt(streak.position.clone().add(dir));
+          streak.userData = { life: 0.16, maxLife: 0.16, scaleSpeed: 3.5, isRing: true };
+          this.particles.add(streak);
+      }
+  }
+
+  private spawnAfterimage(char: CharacterController) {
+      this.spawnAfterimageAt(char, char.position, 0.42);
+  }
+
+  private spawnAfterimageAt(char: CharacterController, pos: THREE.Vector3, startOpacity = 0.42) {
+      const col = new THREE.Color(char.getCurrentForm().auraColor);
+      const mat = new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: startOpacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+      });
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, 0.35), mat);
+      body.position.y = 1.15;
+      g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), mat);
+      head.position.y = 1.78;
+      g.add(head);
+      const lLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.22), mat);
+      lLeg.position.set(0.16, 0.4, 0);
+      g.add(lLeg);
+      const rLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.22), mat);
+      rLeg.position.set(-0.16, 0.4, 0);
+      g.add(rLeg);
+      g.position.copy(pos);
+      g.quaternion.copy(char.mesh.quaternion);
+      g.scale.copy(char.mesh.scale);
+      if (char.state === CharacterState.DASH) {
+          g.rotateX(Math.PI * 0.42);
+      }
+      this.afterimageGroup.add(g);
+      this.afterimages.push({ group: g, mat, life: 0.28, maxLife: 0.28 });
+  }
+
+  private updateAfterimages(dt: number) {
+      for (let i = this.afterimages.length - 1; i >= 0; i--) {
+          const a = this.afterimages[i];
+          a.life -= dt;
+          if (a.life <= 0) {
+              this.afterimageGroup.remove(a.group);
+              a.group.children.forEach(ch => (ch as THREE.Mesh).geometry.dispose());
+              a.mat.dispose();
+              this.afterimages.splice(i, 1);
+          } else {
+              a.mat.opacity = (a.life / a.maxLife) * 0.42;
+          }
+      }
+  }
+
+  private createImpactEffect(pos: THREE.Vector3, colorHex = 0xffff55, isHeavy = false) {
+      const sc = isHeavy ? 2.1 : 1.15;
+
+      // 1. Sharp 3D anime starburst flash cross
+      for (let i = 0; i < 3; i++) {
+          const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
+          const spikeGeo = new THREE.BoxGeometry(0.12 * sc, 2.2 * sc, 0.12 * sc);
+          const spike = new THREE.Mesh(spikeGeo, flashMat);
+          spike.position.copy(pos);
+          spike.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+          spike.userData = { life: 0.12, maxLife: 0.12, scaleSpeed: 6.5, isRing: true };
+          this.particles.add(spike);
+      }
+
+      // 2. Expanding additive shockwave ring facing camera
+      const ringGeo = new THREE.RingGeometry(0.25 * sc, 0.52 * sc, 20);
+      const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.copy(pos);
+      ring.lookAt(this.camera.position);
+      ring.userData = { life: isHeavy ? 0.34 : 0.2, maxLife: isHeavy ? 0.34 : 0.2, scaleSpeed: isHeavy ? 14.0 : 10.0, isRing: true };
+      this.particles.add(ring);
+
+      // 3. Fast elongated flying hit sparks
+      const sparkCount = isHeavy ? 16 : 8;
+      for (let i = 0; i < sparkCount; i++) {
+          const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.85 * sc);
+          const mat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffffff : colorHex, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
+          const mesh = new THREE.Mesh(sparkGeo, mat);
+          mesh.position.copy(pos);
+          const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+          mesh.lookAt(pos.clone().add(dir));
+          mesh.userData = { vel: dir.multiplyScalar((isHeavy ? 1.15 : 0.72) + Math.random() * 0.45), life: 0.22 + Math.random() * 0.16, maxLife: 0.38 };
+          this.particles.add(mesh);
+      }
+  }
+  private createBlockEffect(pos: THREE.Vector3) {
+      for (let i=0; i<8; i++) {
+          const geo = new THREE.BoxGeometry(0.1, 0.1, 0.55);
+          const mat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.copy(pos);
+          const dir = new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).normalize();
+          mesh.lookAt(pos.clone().add(dir));
+          mesh.userData = { vel: dir.multiplyScalar(0.75), life: 0.26, maxLife: 0.26 };
+          this.particles.add(mesh);
+      }
+      const ringGeo = new THREE.RingGeometry(0.25, 0.42, 16);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.copy(pos); ring.lookAt(this.camera.position); ring.userData = { life: 0.25, maxLife: 0.25, scaleSpeed: 8.0, isRing: true };
+      this.particles.add(ring);
+  }
+  private updateParticles(dt: number) {
+      for (let i = this.particles.children.length - 1; i >= 0; i--) {
+          const p = this.particles.children[i] as THREE.Mesh;
+          p.userData.life -= dt;
+          if (p.userData.isRing) {
+              const s = 1.0 + dt * p.userData.scaleSpeed;
+              p.scale.multiplyScalar(s);
+              const maxL = p.userData.maxLife || 0.3;
+              (p.material as THREE.MeshBasicMaterial).opacity = Math.max(0, p.userData.life / maxL);
+          } else if (p.userData.baseY !== undefined) {
+              p.position.y += p.userData.speed;
+              p.scale.multiplyScalar(0.985);
+              if (p.position.y > 10 || p.scale.x < 0.12) { p.position.y = 0; p.scale.setScalar(1); }
+              p.userData.life += dt;
+          } else {
+              p.position.add(p.userData.vel);
+              p.scale.multiplyScalar(0.88);
+              if (p.userData.maxLife) {
+                  (p.material as THREE.MeshBasicMaterial).opacity = Math.max(0, p.userData.life / p.userData.maxLife);
+              }
+          }
+          
+          if (p.userData.life <= 0 && p.userData.baseY === undefined) {
+              p.geometry.dispose();
+              (p.material as THREE.Material).dispose();
+              this.particles.remove(p);
+          }
+      }
+  }
+}

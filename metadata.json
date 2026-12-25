@@ -1,0 +1,6 @@
+{
+  "name": "Tenkaichi Web Arena",
+  "description": "A high-fidelity 3D anime arena fighter featuring flight, melee combos, beam struggles, and dynamic camera systems. Built with Three.js and React.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

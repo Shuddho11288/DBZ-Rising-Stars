@@ -193,6 +193,7 @@ export class CharacterController {
         }
         
         if (this.state === CharacterState.DASH) this.velocity.multiplyScalar(0.98);
+        else if (this.state === CharacterState.KNOCKBACK) this.velocity.multiplyScalar(0.962);
         else this.velocity.multiplyScalar(0.90);
 
         this.position.add(this.velocity.clone().multiplyScalar(dt));
@@ -208,7 +209,14 @@ export class CharacterController {
 
     if (this.position.y <= groundHeight) {
         this.position.y = groundHeight;
-        this.velocity.y = Math.max(0, this.velocity.y);
+        if (this.state === CharacterState.KNOCKBACK && this.velocity.y < -6.0) {
+            // Brutal anime ground-skip bounce when slammed hard!
+            this.velocity.y = Math.abs(this.velocity.y) * 0.48;
+            this.velocity.x *= 0.88;
+            this.velocity.z *= 0.88;
+        } else {
+            this.velocity.y = Math.max(0, this.velocity.y);
+        }
         this.isGrounded = true;
     } else {
         this.isGrounded = false;
@@ -266,7 +274,7 @@ export class CharacterController {
       case CharacterState.KI_BLAST: checkRecovery(ATTACK_DATA.KI_BLAST); break;
       case CharacterState.HIT_STUN: if (this.frameTimer > this.hitStunDuration) this.setState(CharacterState.IDLE); break;
       case CharacterState.KNOCKBACK:
-        if (this.frameTimer > 40 && this.velocity.length() < 1) this.setState(CharacterState.IDLE);
+        if ((this.frameTimer > 65 && this.velocity.length() < 3.0) || this.frameTimer > 125) this.setState(CharacterState.IDLE);
         break;
       case CharacterState.KI_CHARGE: this.ki = Math.min(this.ki + 0.5, this.maxKi); break;
     }

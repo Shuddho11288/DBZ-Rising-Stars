@@ -38,6 +38,13 @@ export class GameEngine {
   public calloutText: string = '';
   public calloutColor: string = '#facc15';
   public calloutTimer: number = 0;
+  public vanishChainStage: number = 0;
+  public vanishChainPrompt: string = '';
+  public difficulty: 'EASY' | 'NORMAL' | 'HARD' = 'NORMAL';
+  public cameraShakeEnabled: boolean = true;
+  public previewP1Yaw: number = -0.25;
+  public previewP2Yaw: number = 0.25;
+  public previewFocusPhase: 'P1' | 'P2' | 'BOTH' = 'P1';
   
   private keys: Record<string, boolean> = {};
   private clock: THREE.Clock;
@@ -74,6 +81,9 @@ export class GameEngine {
   private jBufferTimer: number = 0;
   private kBufferTimer: number = 0;
   private pursuitCooldown: number = 0;
+  private vanishChainCooldown: number = 0;
+  private vanishChainResetTimer: number = 0;
+  private pendingVanishHitBoost: number = 0;
   private afterimages: { group: THREE.Group; mat: THREE.MeshBasicMaterial; life: number; maxLife: number }[] = [];
   private afterimageGroup: THREE.Group;
   private specialFxGroup: THREE.Group;
@@ -286,13 +296,15 @@ export class GameEngine {
           this.previewP1 = new CharacterController(this.getColorForStyle(style), new THREE.Vector3(p1X, pedTopY, pedZ), style);
           this.scene.add(this.previewP1.mesh);
           this.previewP1.setState(CharacterState.IDLE);
-          this.previewP1.mesh.rotation.y = -0.3;
+          this.previewP1Yaw = -0.25;
+          this.previewP1.mesh.rotation.y = this.previewP1Yaw;
       } else {
           if (this.previewP2) this.scene.remove(this.previewP2.mesh);
           this.previewP2 = new CharacterController(this.getColorForStyle(style), new THREE.Vector3(p2X, pedTopY, pedZ), style);
           this.scene.add(this.previewP2.mesh);
           this.previewP2.setState(CharacterState.IDLE);
-          this.previewP2.mesh.rotation.y = 0.3;
+          this.previewP2Yaw = 0.25;
+          this.previewP2.mesh.rotation.y = this.previewP2Yaw;
       }
 
       this.previewBases.clear();
@@ -309,6 +321,36 @@ export class GameEngine {
           this.previewBases.add(b2);
       }
       this.soundManager.playDash(); 
+  }
+
+  public rotatePreview(isPlayer1: boolean, deltaRadians: number) {
+      if (isPlayer1) {
+          this.previewP1Yaw += deltaRadians;
+      } else {
+          this.previewP2Yaw += deltaRadians;
+      }
+  }
+
+  public setPreviewYaw(isPlayer1: boolean, yawRadians: number) {
+      if (isPlayer1) {
+          this.previewP1Yaw = yawRadians;
+      } else {
+          this.previewP2Yaw = yawRadians;
+      }
+  }
+
+  public setPreviewFocusPhase(phase: 'P1' | 'P2' | 'BOTH') {
+      this.previewFocusPhase = phase;
+  }
+
+  public setDifficulty(level: 'EASY' | 'NORMAL' | 'HARD') {
+      this.difficulty = level;
+  }
+
+  private getAiDamageScale(): number {
+      if (this.difficulty === 'EASY') return 0.65;
+      if (this.difficulty === 'HARD') return 1.08;
+      return 0.86;
   }
 
   public startMatch(p1Style: CharacterStyle, p2Style: CharacterStyle, map: MapType) {
@@ -363,6 +405,11 @@ export class GameEngine {
       this.jBufferTimer = 0;
       this.kBufferTimer = 0;
       this.pursuitCooldown = 0;
+      this.vanishChainStage = 0;
+      this.vanishChainPrompt = '';
+      this.vanishChainCooldown = 0;
+      this.vanishChainResetTimer = 0;
+      this.pendingVanishHitBoost = 0;
   }
 
   public setInput(code: string, pressed: boolean) {
@@ -415,6 +462,11 @@ export class GameEngine {
       this.jBufferTimer = 0;
       this.kBufferTimer = 0;
       this.pursuitCooldown = 0;
+      this.vanishChainStage = 0;
+      this.vanishChainPrompt = '';
+      this.vanishChainCooldown = 0;
+      this.vanishChainResetTimer = 0;
+      this.pendingVanishHitBoost = 0;
       
       this.projectiles = [];
       this.projectileGroup.clear();
@@ -486,13 +538,24 @@ export class GameEngine {
             this.camera.position.y = this.player.position.y + 1.5;
             this.camera.lookAt(new THREE.Vector3(0, this.player.position.y + 1.05, 0));
         } else {
-            // Closer hero framing for Character Select pedestals (pedTopY = 11.3, head ~13.0)
-            this.camera.position.set(0, 12.55, 11.9);
-            this.camera.lookAt(0, 12.3, 8);
+            // Smooth hero framing for Character Select pedestals (pedTopY = 11.3, head ~13.0)
+            const targetCamX = this.previewFocusPhase === 'P1' ? 0.95 : this.previewFocusPhase === 'P2' ? -0.95 : 0;
+            const targetLookX = this.previewFocusPhase === 'P1' ? 0.55 : this.previewFocusPhase === 'P2' ? -0.55 : 0;
+            const targetCamZ = this.previewFocusPhase === 'BOTH' ? 12.1 : 11.35;
+            this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, 0.1);
+            this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, 12.48, 0.1);
+            this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, 0.1);
+            this.camera.lookAt(targetLookX, 12.22, 8);
         }
         
-        if (this.previewP1) this.previewP1.update(dt, 11.3); 
-        if (this.previewP2) this.previewP2.update(dt, 11.3);
+        if (this.previewP1) {
+            this.previewP1.mesh.rotation.y = THREE.MathUtils.lerp(this.previewP1.mesh.rotation.y, this.previewP1Yaw, 0.22);
+            this.previewP1.update(dt, 11.3);
+        }
+        if (this.previewP2) {
+            this.previewP2.mesh.rotation.y = THREE.MathUtils.lerp(this.previewP2.mesh.rotation.y, this.previewP2Yaw, 0.22);
+            this.previewP2.update(dt, 11.3);
+        }
         return;
     }
 
@@ -526,6 +589,14 @@ export class GameEngine {
     if (this.jBufferTimer > 0) this.jBufferTimer = Math.max(0, this.jBufferTimer - rawDt);
     if (this.kBufferTimer > 0) this.kBufferTimer = Math.max(0, this.kBufferTimer - rawDt);
     if (this.pursuitCooldown > 0) this.pursuitCooldown = Math.max(0, this.pursuitCooldown - rawDt);
+    if (this.vanishChainCooldown > 0) this.vanishChainCooldown = Math.max(0, this.vanishChainCooldown - rawDt);
+    if (this.vanishChainResetTimer > 0) {
+        this.vanishChainResetTimer = Math.max(0, this.vanishChainResetTimer - rawDt);
+    }
+    if (this.enemy && this.enemy.state !== CharacterState.KNOCKBACK && this.vanishChainResetTimer <= 0) {
+        this.vanishChainStage = 0;
+        this.pendingVanishHitBoost = 0;
+    }
 
     if (this.gameEnded) {
         this.victoryTimer += rawDt; 
@@ -839,9 +910,101 @@ export class GameEngine {
         stickToTarget(this.player, this.enemy);
     }
 
-    // Kakarot Pursuit / Chase Dash after launching an opponent into KNOCKBACK
+    // --- DBZ: KAKAROT 2-STAGE INSTANT TRANSMISSION FOLLOW-UP CHAIN (J -> Strong Blow -> J -> Final Blow!) ---
     const enemyDist = this.enemy ? this.player.position.distanceTo(this.enemy.position) : 999;
-    const enemyLaunched = !!this.enemy && this.enemy.state === CharacterState.KNOCKBACK && enemyDist > 5.0 && enemyDist < 28.0;
+    const enemyLaunchedFar = !!this.enemy && !this.enemy.isDead && this.enemy.state === CharacterState.KNOCKBACK && enemyDist > 4.2 && enemyDist < 130.0;
+    const canVanishChainState =
+        ps === CharacterState.IDLE ||
+        ps === CharacterState.MOVE ||
+        ps === CharacterState.DASH ||
+        (ps === CharacterState.ATTACK_FINISHER && pt > 8.5) ||
+        (ps === CharacterState.ATTACK_HEAVY && pt > 8.5) ||
+        (ps === CharacterState.ATTACK_LIGHT_7 && pt > 9.0);
+
+    if (enemyLaunchedFar && canVanishChainState && this.vanishChainStage < 2 && this.vanishChainCooldown <= 0) {
+        this.vanishChainPrompt = this.vanishChainStage === 0 ? 'VANISH BLOW!' : 'FINAL BLOW!';
+    } else {
+        this.vanishChainPrompt = '';
+    }
+
+    if (enemyLaunchedFar && canVanishChainState && this.vanishChainStage < 2 && this.vanishChainCooldown <= 0 && this.jBufferTimer > 0) {
+        const target = this.enemy!;
+        const isFinalStage = this.vanishChainStage === 1;
+        const origin = this.player.position.clone();
+        const flightDir = target.velocity.lengthSq() > 4
+            ? target.velocity.clone().normalize()
+            : target.position.clone().sub(origin).normalize();
+        const auraCol = this.player.getCurrentForm().auraColor;
+
+        // Departure Instant Transmission vanish burst & afterimage
+        this.spawnAfterimageAt(this.player, origin, 0.72);
+        this.createVanishBurst(origin.clone().add(new THREE.Vector3(0, 1.0, 0)), flightDir, isFinalStage ? 0xfacc15 : auraCol);
+        this.soundManager.playVanish();
+
+        // Intercept flying opponent: Stage 1 flanks behind-side; Stage 2 intercepts head-on above!
+        const dest = isFinalStage
+            ? target.position.clone().addScaledVector(flightDir, 2.5).add(new THREE.Vector3(0, 0.45, 0))
+            : target.position.clone().addScaledVector(flightDir, -2.6);
+        const MAP_LIMIT = 372;
+        const dSq = dest.x * dest.x + dest.z * dest.z;
+        if (dSq > MAP_LIMIT * MAP_LIMIT) {
+            const ratio = MAP_LIMIT / Math.sqrt(dSq);
+            dest.x *= ratio;
+            dest.z *= ratio;
+        }
+        const groundY = this.calculateTerrainHeight(dest.x, dest.z);
+        if (dest.y < groundY + 0.5) dest.y = groundY + 0.5;
+
+        this.player.position.copy(dest);
+        this.player.mesh.position.copy(dest);
+        this.player.velocity.copy(target.velocity.clone().multiplyScalar(0.55));
+        const facePos = target.position.clone();
+        facePos.y = dest.y;
+        this.player.mesh.lookAt(facePos);
+        this.player.vanishHideTimer = 0.05;
+        this.player.invulnTimer = 0.42;
+
+        // Arrival shockwave burst
+        this.createVanishBurst(dest.clone().add(new THREE.Vector3(0, 1.05, 0)), flightDir.clone().negate(), isFinalStage ? 0xfde047 : 0x38bdf8);
+        this.createSonicBoomRing(dest.clone().add(new THREE.Vector3(0, 1.05, 0)), flightDir, isFinalStage ? 0xfacc15 : 0x38bdf8, isFinalStage ? 2.1 : 1.5);
+        if (isFinalStage) {
+            this.createSonicBoomRing(dest.clone().add(new THREE.Vector3(0, 1.05, 0)), new THREE.Vector3(0, 1, 0), auraCol, 2.5);
+        }
+
+        // Fire snap Strong Blow (Stage 1) or devastating Final Blow (Stage 2)!
+        if (isFinalStage) {
+            this.player.setState(CharacterState.ATTACK_FINISHER);
+            this.player.frameTimer = 7.0;
+            this.pendingVanishHitBoost = 2;
+            this.vanishChainStage = 2;
+            this.vanishChainCooldown = 0.65;
+            this.vanishChainResetTimer = 1.6;
+            this.slowMoFactor = 0.34;
+            this.slowMoTimer = 0.24;
+            this.cameraFovTarget = 73;
+            this.cameraShake = Math.max(this.cameraShake, 1.25);
+            this.showCallout('FINAL BLOW!', '#facc15', 1.1);
+            this.soundManager.playHeavyAttack();
+        } else {
+            this.player.setState(CharacterState.ATTACK_HEAVY);
+            this.player.frameTimer = 7.5;
+            this.pendingVanishHitBoost = 1;
+            this.vanishChainStage = 1;
+            this.vanishChainCooldown = 0.42;
+            this.vanishChainResetTimer = 2.6;
+            this.slowMoFactor = 0.42;
+            this.slowMoTimer = 0.16;
+            this.cameraFovTarget = 69;
+            this.cameraShake = Math.max(this.cameraShake, 0.72);
+            this.showCallout('Z-VANISH!', '#38bdf8', 0.85);
+            this.soundManager.playHeavyAttack();
+        }
+        this.jBufferTimer = 0;
+        this.vanishChainPrompt = '';
+        return;
+    }
+
+    // Fallback Pursuit Chase Dash when holding Shift (or after Stage 2)
     const canPursuitState =
         ps === CharacterState.IDLE ||
         ps === CharacterState.MOVE ||
@@ -849,9 +1012,9 @@ export class GameEngine {
         (ps === CharacterState.ATTACK_FINISHER && pt > 11) ||
         (ps === CharacterState.ATTACK_HEAVY && pt > 11);
 
-    if (enemyLaunched && canPursuitState && this.pursuitCooldown <= 0 && (this.jBufferTimer > 0 || shiftDash)) {
+    if (enemyLaunchedFar && canPursuitState && this.pursuitCooldown <= 0 && shiftDash) {
         const chaseDir = this.enemy!.position.clone().sub(this.player.position).normalize();
-        this.player.velocity.copy(chaseDir.clone().multiplyScalar(38 * speedMult));
+        this.player.velocity.copy(chaseDir.clone().multiplyScalar(44 * speedMult));
         this.player.isZBurstDashing = true;
         this.player.setState(CharacterState.DASH);
         this.soundManager.playDash();
@@ -860,7 +1023,6 @@ export class GameEngine {
         this.cameraShake = Math.max(this.cameraShake, 0.35);
         this.showCallout('PURSUIT!', '#fde047', 0.65);
         this.pursuitCooldown = 0.55;
-        this.jBufferTimer = 0;
         return;
     }
 
@@ -1207,7 +1369,7 @@ export class GameEngine {
           p.life -= dt;
           const hitRadius = p.radius ?? 1.5;
           if (p.mesh.position.distanceTo(target.position.clone().add(new THREE.Vector3(0, 1.0, 0))) < hitRadius && target.invulnTimer <= 0) {
-              const aiScale = p.owner === this.enemy ? 0.86 : 1.0;
+              const aiScale = p.owner === this.enemy ? this.getAiDamageScale() : 1.0;
               const dmg = p.damage * aiScale;
               const kbDir = p.velocity.clone().normalize().multiplyScalar(p.isSphereSpecial ? 32 : 0.6);
               if (p.isSphereSpecial) kbDir.y += 4.5;
@@ -1351,7 +1513,7 @@ export class GameEngine {
       this.cameraFovTarget = 66;
 
       const hits = 5;
-      const dmgPerHit = (special.damage / hits) * char.getCurrentForm().damageMult * (char === this.enemy ? 0.86 : 1.0);
+      const dmgPerHit = (special.damage / hits) * char.getCurrentForm().damageMult * (char === this.enemy ? this.getAiDamageScale() : 1.0);
       for (let i = 0; i < hits; i++) {
           this.scheduleSpecial(() => {
               if (char.state !== CharacterState.SPECIAL_RUSH || !target || target.isDead) return;
@@ -1503,7 +1665,7 @@ export class GameEngine {
           if (dragonHit || !target || char.state !== CharacterState.DRAGON_FIST) return;
           if (char.position.distanceTo(target.position) < 4.5 && target.invulnTimer <= 0) {
               dragonHit = true;
-              const aiScale = char === this.enemy ? 0.86 : 1.0;
+              const aiScale = char === this.enemy ? this.getAiDamageScale() : 1.0;
               const dmg = special.damage * char.getCurrentForm().damageMult * aiScale;
               const kb = dir.clone().multiplyScalar(58);
               kb.y += 6.5;
@@ -1606,28 +1768,40 @@ export class GameEngine {
                   const elapsedActive = attacker.frameTimer - attackData.startup;
                   const hitIndexShouldBe = Math.min(maxHits, Math.floor((elapsedActive / Math.max(0.01, attackData.active)) * maxHits) + 1);
 
-                  const range = 4.9;
-                  const knockedFresh = defender.state === CharacterState.KNOCKBACK && defender.frameTimer < 8 && attackData.knockbackForce < 15;
-                  if (attacker.lastAttackHitCount < hitIndexShouldBe && attacker.position.distanceTo(defender.position) < range && !knockedFresh && defender.invulnTimer <= 0) {
+                  const isVanishFollowUp = attacker === this.player && this.pendingVanishHitBoost > 0 && (attacker.state === CharacterState.ATTACK_HEAVY || attacker.state === CharacterState.ATTACK_FINISHER);
+                  const vanishBoost = isVanishFollowUp ? this.pendingVanishHitBoost : 0;
+                  const range = isVanishFollowUp ? 6.8 : 4.9;
+                  const knockedFresh = !isVanishFollowUp && defender.state === CharacterState.KNOCKBACK && defender.frameTimer < 8 && attackData.knockbackForce < 15;
+                  if (attacker.lastAttackHitCount < hitIndexShouldBe && attacker.position.distanceTo(defender.position) < range && !knockedFresh && (isVanishFollowUp || defender.invulnTimer <= 0)) {
                       attacker.lastAttackHitCount++;
-                      const isHeavy = attackData.damage > 30;
+                      const isHeavy = attackData.damage > 30 || isVanishFollowUp;
                       const hitPos = defender.position.clone().lerp(attacker.position, 0.25).add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 1.15 + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.7));
                       const auraCol = attacker.getCurrentForm().auraColor;
 
-                      if (defender.state === CharacterState.GUARD) {
+                      if (defender.state === CharacterState.GUARD && !isVanishFollowUp) {
                           this.soundManager.playGuard();
                           this.cameraShake = 0.26;
                           this.createBlockEffect(hitPos);
                           defender.surge = Math.min(defender.maxSurge, defender.surge + 6);
                       } else {
                           this.soundManager.playHit(isHeavy);
-                          this.createImpactEffect(hitPos, auraCol, isHeavy);
-                          this.cameraShake = Math.max(this.cameraShake, isHeavy ? 1.15 : 0.38);
-                          // Crisp anime hitstop micro-freeze so every blow feels weighty
-                          this.hitstopTimer = Math.max(this.hitstopTimer, isHeavy ? 0.085 : 0.025);
-                          attacker.auraSystem.triggerSmear((Math.random() - 0.5) * Math.PI * 2, auraCol, isHeavy ? 1.65 : 1.15);
-                          if (isHeavy) this.spawnAfterimage(attacker);
-                          attacker.surge = Math.min(attacker.maxSurge, attacker.surge + (isHeavy ? 8 : 4));
+                          if (vanishBoost === 2) {
+                              this.createMassiveExplosion(hitPos, 0xfacc15);
+                              this.hitstopTimer = Math.max(this.hitstopTimer, 0.14);
+                              this.cameraShake = Math.max(this.cameraShake, 2.2);
+                          } else {
+                              this.createImpactEffect(hitPos, auraCol, isHeavy);
+                              this.cameraShake = Math.max(this.cameraShake, isHeavy ? 1.35 : 0.38);
+                              // Crisp anime hitstop micro-freeze so every blow feels weighty
+                              this.hitstopTimer = Math.max(this.hitstopTimer, isHeavy ? 0.095 : 0.025);
+                          }
+                          attacker.auraSystem.triggerSmear((Math.random() - 0.5) * Math.PI * 2, auraCol, isHeavy ? 1.85 : 1.15);
+                          if (isHeavy) {
+                              this.spawnAfterimage(attacker);
+                              const ringDir = defender.position.clone().sub(attacker.position).normalize();
+                              this.createSonicBoomRing(hitPos, ringDir, vanishBoost === 2 ? 0xfacc15 : auraCol, vanishBoost === 2 ? 2.4 : 1.65);
+                          }
+                          attacker.surge = Math.min(attacker.maxSurge, attacker.surge + (vanishBoost === 2 ? 14 : isHeavy ? 8 : 4));
                           defender.surge = Math.min(defender.maxSurge, defender.surge + (isHeavy ? 6 : 3));
                       }
 
@@ -1635,12 +1809,15 @@ export class GameEngine {
                       if (knockbackDir.lengthSq() > 0.001) knockbackDir.normalize();
                       else knockbackDir.set(0, 0, -1);
 
-                      const kVel = knockbackDir.multiplyScalar(attackData.knockbackForce);
-                      kVel.y += attackData.knockbackUp;
+                      const kbMult = vanishBoost === 2 ? 1.42 : vanishBoost === 1 ? 1.18 : 1.0;
+                      const kVel = knockbackDir.multiplyScalar(attackData.knockbackForce * kbMult);
+                      kVel.y += vanishBoost === 2 ? Math.max(7.5, attackData.knockbackUp * 1.25) : attackData.knockbackUp;
                       // Balanced realistic rival damage (no unfair 1.28x enemy boost!)
-                      const aiScale = attacker === this.enemy ? 0.86 : 1.0;
-                      const dmg = attackData.damage * attacker.getCurrentForm().damageMult * aiScale;
-                      defender.takeDamage(dmg, kVel, attackData.hitStun);
+                      const aiScale = attacker === this.enemy ? this.getAiDamageScale() : 1.0;
+                      const dmgMult = vanishBoost === 2 ? 1.45 : vanishBoost === 1 ? 1.20 : 1.0;
+                      const dmg = attackData.damage * attacker.getCurrentForm().damageMult * aiScale * dmgMult;
+                      defender.takeDamage(dmg, kVel, vanishBoost === 2 ? 85 : vanishBoost === 1 ? 74 : attackData.hitStun);
+                      if (isVanishFollowUp) this.pendingVanishHitBoost = 0;
                       attacker.ki = Math.min(attacker.maxKi, attacker.ki + (isHeavy ? 8 : 4.0));
                       attacker.comboCounter++;
                   }
@@ -1663,7 +1840,7 @@ export class GameEngine {
               toDef.normalize();
               if (dir.dot(toDef) > 0.93 && dist < 44 && defender.invulnTimer <= 0) {
                   this.beamHitCooldown = 0.24; // Fair rhythmic beam damage ticks!
-                  const aiScale = attacker === this.enemy ? 0.86 : 1.0;
+                  const aiScale = attacker === this.enemy ? this.getAiDamageScale() : 1.0;
                   const specDmg = attacker.activeSpecial?.damage ?? attacker.getCurrentForm().special.damage;
                   const dmg = specDmg * 0.26 * attacker.getCurrentForm().damageMult * aiScale;
                   defender.takeDamage(dmg, dir.multiplyScalar(2.6), 20);
@@ -1817,7 +1994,9 @@ export class GameEngine {
       }
 
       if (this.cameraShake > 0.01) {
-          this.camera.position.add(new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).multiplyScalar(this.cameraShake));
+          if (this.cameraShakeEnabled) {
+              this.camera.position.add(new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).multiplyScalar(this.cameraShake));
+          }
           this.cameraShake *= 0.84; 
       }
   }

@@ -6,10 +6,12 @@ import { GameEngine } from '../services/GameEngine';
 import { HUD } from './HUD';
 import { CharacterStyle } from '../services/CharacterController';
 import { setTextureMaxAnisotropy } from '../services/CharacterTextures';
+import { DEFAULT_SETTINGS, DifficultyLevel, GameSettings, GraphicsQuality, loadSettings, MobileControlsMode, saveSettings } from '../services/settings';
 import { MapType } from '../types';
 
 type GameState = 'MENU' | 'CHAR_SELECT' | 'MAP_SELECT' | 'GAME';
 type SelectionPhase = 'P1' | 'P2';
+type MenuTab = 'HOME' | 'SETTINGS';
 
 const characterList: { id: CharacterStyle, name: string, color: string }[] = [
     { id: 'GOKU', name: 'GOKU', color: 'bg-orange-500' },
@@ -61,22 +63,26 @@ interface CharButtonProps {
     borderColor: string;
 }
 
-const CharButton: React.FC<CharButtonProps> = ({ style, label, color, selected, onClick, borderColor }) => (
-    <button
-        onClick={onClick}
-        className={`
-            relative w-full aspect-square border-2 rounded-lg transition-all duration-150 group overflow-hidden
-            ${selected ? `bg-white border-${borderColor} shadow-[0_0_15px_rgba(255,255,255,0.8)] z-10 scale-105` : `bg-black/60 border-gray-700 hover:border-${borderColor} hover:bg-gray-800`}
-        `}
-    >
-        <div className={`absolute inset-0 opacity-0 group-hover:opacity-30 transition-opacity ${color}`} />
-        <div className="absolute inset-0 flex items-center justify-center">
-            <span className={`text-[10px] md:text-xs font-bold leading-none uppercase tracking-tight text-center ${selected ? 'text-black' : 'text-gray-400 group-hover:text-white'}`}>
-                {label}
-            </span>
-        </div>
-    </button>
-);
+const CharButton: React.FC<CharButtonProps> = ({ style: _style, label, color, selected, onClick, borderColor }) => {
+    const selectedBorder = borderColor === 'blue-400' ? 'border-blue-400' : 'border-red-400';
+    const hoverBorder = borderColor === 'blue-400' ? 'hover:border-blue-400' : 'hover:border-red-400';
+    return (
+        <button
+            onClick={onClick}
+            className={`
+                relative w-full aspect-square border-2 rounded-lg transition-all duration-150 group overflow-hidden cursor-pointer
+                ${selected ? `bg-white ${selectedBorder} shadow-[0_0_15px_rgba(255,255,255,0.8)] z-10 scale-105` : `bg-black/60 border-gray-700 ${hoverBorder} hover:bg-gray-800`}
+            `}
+        >
+            <div className={`absolute inset-0 opacity-0 group-hover:opacity-30 transition-opacity ${color}`} />
+            <div className="absolute inset-0 flex items-center justify-center p-0.5">
+                <span className={`text-[9px] md:text-xs font-bold leading-none uppercase tracking-tight text-center ${selected ? 'text-black' : 'text-gray-300 group-hover:text-white'}`}>
+                    {label}
+                </span>
+            </div>
+        </button>
+    );
+};
 
 const ScouterStat = ({ label, value, color }: { label: string, value: number, color: string }) => (
     <div className="flex items-center gap-2 mb-1">
@@ -90,16 +96,74 @@ const ScouterStat = ({ label, value, color }: { label: string, value: number, co
     </div>
 );
 
+export const isTouchMobileDevice = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const ua = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent);
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  return ua || (coarse && Math.min(window.innerWidth, window.innerHeight) <= 900);
+};
+
+export const requestMobileFullscreenLandscape = async () => {
+  try {
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (!document.fullscreenElement) {
+      if (docEl.requestFullscreen) {
+        await docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        await docEl.webkitRequestFullscreen();
+      }
+    }
+  } catch {
+    // Fullscreen can be blocked by iOS Safari or iframe permissions
+  }
+  try {
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (orientation: string) => Promise<void>;
+    };
+    if (orientation?.lock) {
+      await orientation.lock('landscape').catch(() => {});
+    }
+  } catch {
+    // Orientation lock is not supported on all browsers
+  }
+};
+
 export const GameCanvas: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const isSoftwareGlRef = useRef<boolean>(false);
+  const dragRef = useRef<{ active: boolean; lastX: number; pointerId: number | null }>({ active: false, lastX: 0, pointerId: null });
+
   const [gameState, setGameState] = useState<GameState>('MENU');
+  const [menuTab, setMenuTab] = useState<MenuTab>('HOME');
   const [selectionPhase, setSelectionPhase] = useState<SelectionPhase>('P1');
   const [isGameOver, setIsGameOver] = useState(false);
-  
+  const [webglError, setWebglError] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(false);
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+
   const [selectedP1, setSelectedP1] = useState<CharacterStyle | null>(null);
   const [selectedP2, setSelectedP2] = useState<CharacterStyle | null>(null);
   const [selectedMap, setSelectedMap] = useState<MapType>('PLAINS');
+
+  useEffect(() => {
+    const syncViewport = () => {
+      const mobile = isTouchMobileDevice();
+      setIsMobile(mobile);
+      setIsPortrait(mobile && window.innerHeight > window.innerWidth);
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+    };
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -107,97 +171,134 @@ export const GameCanvas: React.FC = () => {
     // Hard reset container to prevent stacking canvases
     containerRef.current.innerHTML = '';
 
-    const engine = new GameEngine();
-    engineRef.current = engine;
-
-    const isSoftwareGl = (() => {
-      const gl = document.createElement('canvas').getContext('webgl2');
-      if (!gl) return true;
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-      const gpu = String(gl.getParameter(param));
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    })();
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    containerRef.current.appendChild(renderer.domElement);
-
-    // Ensure crisp procedural character texture sampling at grazing angles
-    setTextureMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
-
-    // Procedural Studio Environment Reflection (PMREM RoomEnvironment)
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    engine.scene.environment = envTex;
-    engine.scene.environmentIntensity = 0.45;
-    pmremGenerator.dispose();
-
-    const handleResize = () => {
-      engine.camera.aspect = window.innerWidth / window.innerHeight;
-      engine.camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    };
-    window.addEventListener('resize', handleResize);
-
-    let frameId = 0;
     let disposed = false;
+    let frameId = 0;
+    let renderer: THREE.WebGLRenderer | null = null;
+    let envTex: THREE.Texture | null = null;
+    let engine: GameEngine | null = null;
+    let handleResize: (() => void) | null = null;
 
-    const afterDraw = (cb: () => void) => {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
-    };
+    try {
+      engine = new GameEngine();
+      engineRef.current = engine;
 
-    const animate = () => {
-      if (disposed) return;
+      const isSoftwareGl = (() => {
+        try {
+          const testCanvas = document.createElement('canvas');
+          const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param) || '');
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return true;
+        }
+      })();
+
+      isSoftwareGlRef.current = isSoftwareGl;
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
+      rendererRef.current = renderer;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      const initialSettings = loadSettings();
+      const maxDpr = initialSettings.graphics === 'PERFORMANCE' ? 1 : initialSettings.graphics === 'BALANCED' ? 1.5 : 2;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, maxDpr));
+      renderer.shadowMap.enabled = !isSoftwareGl && initialSettings.graphics !== 'PERFORMANCE';
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      containerRef.current.appendChild(renderer.domElement);
+      engine.soundManager.setVolume(initialSettings.volume / 100);
+      engine.soundManager.setMuted(initialSettings.muted);
+      engine.setDifficulty(initialSettings.difficulty);
+      engine.cameraShakeEnabled = initialSettings.cameraShake;
+
+      // Ensure crisp procedural character texture sampling at grazing angles
       try {
-        engine.update();
-        renderer.render(engine.scene, engine.camera);
-      } catch (e) {
-        console.error("Game Loop Error:", e);
+        setTextureMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+      } catch {
+        // Non-fatal fallback
       }
-      if (isSoftwareGl) afterDraw(animate);
-      else frameId = requestAnimationFrame(animate);
-    };
-    animate();
+
+      // Procedural Studio Environment Reflection (PMREM RoomEnvironment)
+      try {
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+        engine.scene.environment = envTex;
+        engine.scene.environmentIntensity = 0.45;
+        pmremGenerator.dispose();
+      } catch {
+        // Non-fatal if GPU driver skips PMREM
+      }
+
+      const activeEngine = engine;
+      const activeRenderer = renderer;
+
+      handleResize = () => {
+        const w = window.innerWidth;
+        const h = Math.max(1, window.innerHeight);
+        activeEngine.camera.aspect = w / h;
+        activeEngine.camera.updateProjectionMatrix();
+        activeRenderer.setSize(w, h);
+      };
+      window.addEventListener('resize', handleResize);
+
+      const afterDraw = (cb: () => void) => {
+        const gl = activeRenderer.getContext() as WebGL2RenderingContext;
+        const sync = gl && typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+        if (gl?.flush) gl.flush();
+        const poll = () => {
+          if (disposed) {
+            if (sync && gl?.deleteSync) gl.deleteSync(sync);
+            return;
+          }
+          const state = sync && gl?.getSyncParameter ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl?.SIGNALED;
+          if (gl && state === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            if (sync && gl?.deleteSync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      };
+
+      const animate = () => {
+        if (disposed) return;
+        try {
+          activeEngine.update();
+          activeRenderer.render(activeEngine.scene, activeEngine.camera);
+        } catch (e) {
+          console.error('Game Loop Error:', e);
+        }
+        if (isSoftwareGl) afterDraw(animate);
+        else frameId = requestAnimationFrame(animate);
+      };
+      animate();
+      setWebglError(null);
+    } catch (err) {
+      console.error('3D Engine Init Error:', err);
+      setWebglError(err instanceof Error ? err.message : 'Unable to initialize 3D WebGL renderer.');
+    }
 
     return () => {
       disposed = true;
-      window.removeEventListener('resize', handleResize);
+      if (handleResize) window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      envTex.dispose();
-      engine.dispose();
-      if (containerRef.current && containerRef.current.contains(renderer.domElement)) {
+      envTex?.dispose();
+      engine?.dispose();
+      if (renderer && containerRef.current && containerRef.current.contains(renderer.domElement)) {
         containerRef.current.removeChild(renderer.domElement);
       }
-      renderer.dispose();
+      renderer?.dispose();
+      rendererRef.current = null;
     };
   }, []);
 
@@ -217,9 +318,38 @@ export const GameCanvas: React.FC = () => {
           setSelectedP2(null);
           if(engineRef.current) {
               engineRef.current.clearCharacters(); 
+              engineRef.current.setPreviewFocusPhase('P1');
           }
       }
   }, [gameState]);
+
+  useEffect(() => {
+      if (gameState === 'CHAR_SELECT' && engineRef.current) {
+          engineRef.current.setPreviewFocusPhase(selectionPhase);
+      }
+  }, [gameState, selectionPhase]);
+
+  useEffect(() => {
+      saveSettings(settings);
+      const engine = engineRef.current;
+      if (engine) {
+          engine.soundManager.setVolume(settings.volume / 100);
+          engine.soundManager.setMuted(settings.muted);
+          engine.setDifficulty(settings.difficulty);
+          engine.cameraShakeEnabled = settings.cameraShake;
+      }
+      const renderer = rendererRef.current;
+      if (renderer && !isSoftwareGlRef.current) {
+          const maxDpr = settings.graphics === 'PERFORMANCE' ? 1 : settings.graphics === 'BALANCED' ? 1.5 : 2;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+          renderer.shadowMap.enabled = settings.graphics !== 'PERFORMANCE';
+          renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+  }, [settings]);
+
+  const updateSetting = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
+      setSettings(prev => ({ ...prev, [key]: value }));
+  };
 
   const confirmP1 = () => {
       if (selectedP1) {
@@ -227,8 +357,18 @@ export const GameCanvas: React.FC = () => {
       }
   };
 
+  const handlePlayClick = () => {
+      if (isMobile) {
+          void requestMobileFullscreenLandscape();
+      }
+      setGameState('CHAR_SELECT');
+  };
+
   const handleStartGame = () => {
       if (selectedP1 && selectedP2) {
+          if (isMobile) {
+              void requestMobileFullscreenLandscape();
+          }
           engineRef.current?.buildMap(selectedMap);
           engineRef.current?.startMatch(selectedP1, selectedP2, selectedMap);
           setIsGameOver(false);
@@ -286,35 +426,268 @@ export const GameCanvas: React.FC = () => {
   );
 
   return (
-    <div className="relative w-full h-screen bg-black font-sans overflow-hidden">
+    <div className="relative w-full h-[100dvh] bg-black font-sans overflow-hidden">
       {/* 3D Canvas */}
       <div ref={containerRef} className="absolute inset-0 z-0" />
       
       {/* Decorative Overlays */}
       <div className="speed-lines absolute inset-0 opacity-20 pointer-events-none z-10" />
-      
-      {/* --- MENU SCREEN --- */}
-      {gameState === 'MENU' && (
-          <div className="fixed inset-0 flex flex-col items-center justify-center z-[9999] bg-black/55 pointer-events-auto">
-              <div className="transform -skew-x-12 mb-16 text-center pointer-events-none select-none">
-                  <h1 className="text-6xl md:text-9xl font-black text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 to-red-500 italic drop-shadow-[0_0_20px_rgba(255,200,0,0.5)] tracking-tighter">
-                      TENKAICHI
-                  </h1>
-                  <h2 className="text-3xl md:text-5xl font-bold text-white tracking-[1em] mt-2">
-                      WEB ARENA
-                  </h2>
+
+      {/* Mobile Portrait Rotate-to-Landscape Prompt */}
+      {isMobile && isPortrait && (
+          <div className="fixed inset-0 z-[10050] bg-black/95 flex flex-col items-center justify-center p-6 text-center pointer-events-auto">
+              <div className="w-16 h-10 border-4 border-yellow-400 rounded-md mb-5 animate-pulse flex items-center justify-center">
+                  <div className="w-1.5 h-1.5 rounded-full bg-yellow-400 ml-auto mr-1" />
               </div>
-              
-              <button 
-                  onClick={() => setGameState('CHAR_SELECT')}
-                  className="px-24 py-6 bg-yellow-500 hover:bg-yellow-400 text-black text-4xl md:text-6xl font-black italic border-4 border-white shadow-[0_0_50px_rgba(234,179,8,0.8)] transform -skew-x-12 hover:scale-110 active:scale-95 transition-all cursor-pointer select-none"
+              <h2 className="text-2xl font-black italic text-yellow-400 tracking-widest mb-2">
+                  ROTATE TO LANDSCAPE
+              </h2>
+              <p className="text-xs text-gray-300 max-w-xs mb-6">
+                  Dragon Ball Z Rising Stars (Beta) plays best fullscreen in landscape orientation.
+              </p>
+              <button
+                  onClick={() => void requestMobileFullscreenLandscape()}
+                  className="px-8 py-3 bg-yellow-500 active:bg-yellow-400 text-black font-black italic uppercase tracking-wider rounded border-2 border-white shadow-[0_0_24px_rgba(234,179,8,0.6)]"
               >
-                  PLAY
+                  Fullscreen &amp; Rotate
               </button>
-              
-              <div className="mt-8 text-white/50 font-mono text-sm tracking-widest animate-pulse">
-                  PRESS BUTTON TO START
-              </div>
+          </div>
+      )}
+
+      {/* Non-blocking WebGL Warning Banner */}
+      {webglError && (
+          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[10020] bg-red-950/90 border border-red-400 text-red-100 text-xs px-4 py-2 rounded max-w-[90vw] text-center">
+              3D Renderer Notice: {webglError}
+          </div>
+      )}
+      
+      {/* --- REDESIGNED HOME SCREEN WITH SETTINGS TAB --- */}
+      {gameState === 'MENU' && (
+          <div className="fixed inset-0 z-[9999] pointer-events-auto flex flex-col justify-between bg-gradient-to-r from-black/88 via-black/55 to-black/15 safe-left safe-right safe-bottom">
+              {/* Top Minimal Tab Bar */}
+              <header className="flex items-center justify-between gap-8 px-6 md:px-14 pt-4 md:pt-8">
+                  <div className="text-sm md:text-base font-black tracking-wide text-amber-400 whitespace-nowrap shrink-0">
+                      Dragon Ball Z Rising Stars
+                  </div>
+                  <nav className="flex items-center gap-6 text-sm font-semibold">
+                      <button
+                          onClick={() => setMenuTab('HOME')}
+                          className={`pb-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              menuTab === 'HOME'
+                                  ? 'border-amber-400 text-white'
+                                  : 'border-transparent text-zinc-400 hover:text-white'
+                          }`}
+                      >
+                          Home
+                      </button>
+                      <button
+                          onClick={() => {
+                              engineRef.current?.soundManager.resume();
+                              setMenuTab('SETTINGS');
+                          }}
+                          className={`pb-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              menuTab === 'SETTINGS'
+                                  ? 'border-amber-400 text-white'
+                                  : 'border-transparent text-zinc-400 hover:text-white'
+                          }`}
+                      >
+                          Settings
+                      </button>
+                  </nav>
+              </header>
+
+              {/* Main Content Column (keeps 3D powering-up fighter visible on right) */}
+              <main className="flex-1 flex items-center px-6 md:px-14 py-3 overflow-y-auto custom-scrollbar">
+                  {menuTab === 'HOME' ? (
+                      <div className="max-w-xl w-full">
+                          <div className="text-xs md:text-sm font-semibold text-amber-300/95 tracking-widest uppercase mb-2">
+                              Dragon Ball Z
+                          </div>
+                          <h1 className="text-4xl sm:text-5xl md:text-7xl font-black italic text-white leading-[0.95] tracking-tight text-balance">
+                              Rising Stars{' '}
+                              <span className="text-xl sm:text-2xl md:text-3xl font-bold not-italic text-amber-400 tracking-normal align-top">
+                                  (Beta)
+                              </span>
+                          </h1>
+                          <p className="mt-3 md:mt-5 text-sm md:text-base text-zinc-300 max-w-md leading-relaxed">
+                              3D arena combat with high-speed flight, instant vanish follow-up chains, transformations, and evolving specials.
+                          </p>
+
+                          <div className="mt-5 md:mt-8 flex items-center gap-4">
+                              <button
+                                  onClick={() => {
+                                      engineRef.current?.soundManager.resume();
+                                      handlePlayClick();
+                                  }}
+                                  className="px-10 md:px-14 py-3 md:py-4 bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-zinc-950 text-lg md:text-2xl font-black italic tracking-wide rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 shadow-[0_8px_28px_rgba(245,158,11,0.35)]"
+                              >
+                                  Play
+                              </button>
+                              <button
+                                  onClick={() => setMenuTab('SETTINGS')}
+                                  className="px-5 md:px-6 py-3 md:py-4 border border-white/20 hover:border-white/50 text-white text-sm md:text-base font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-white/5 hover:bg-white/10"
+                              >
+                                  Settings
+                              </button>
+                          </div>
+                      </div>
+                  ) : (
+                      <section className="w-full max-w-lg bg-zinc-950/88 border border-white/12 rounded-xl p-4 md:p-6 shadow-2xl backdrop-blur-sm">
+                          <div className="flex items-baseline justify-between mb-3 md:mb-4">
+                              <h2 className="text-xl md:text-2xl font-black italic text-white">Settings</h2>
+                              <button
+                                  onClick={() => setSettings({ ...DEFAULT_SETTINGS })}
+                                  className="text-xs font-medium text-zinc-400 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                  Reset defaults
+                              </button>
+                          </div>
+
+                          <div className="divide-y divide-white/10 text-sm">
+                              {/* Master Volume + Mute */}
+                              <div className="py-3 flex flex-col gap-2">
+                                  <div className="flex items-center justify-between gap-4">
+                                      <label htmlFor="settings-volume" className="font-semibold text-zinc-100">
+                                          Sound effects
+                                      </label>
+                                      <div className="flex items-center gap-3">
+                                          <span className="text-xs font-mono tabular-nums text-zinc-300 w-9 text-right">
+                                              {settings.muted ? '0%' : `${settings.volume}%`}
+                                          </span>
+                                          <button
+                                              onClick={() => updateSetting('muted', !settings.muted)}
+                                              className={`px-3 py-1 rounded text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                                  settings.muted
+                                                      ? 'bg-red-500/20 border-red-400/60 text-red-200'
+                                                      : 'bg-white/10 border-white/15 text-zinc-200 hover:bg-white/15'
+                                              }`}
+                                          >
+                                              {settings.muted ? 'Muted' : 'Mute'}
+                                          </button>
+                                      </div>
+                                  </div>
+                                  <input
+                                      id="settings-volume"
+                                      type="range"
+                                      min={0}
+                                      max={100}
+                                      value={settings.volume}
+                                      onChange={(e) => {
+                                          const v = Number(e.target.value);
+                                          updateSetting('volume', v);
+                                          if (settings.muted && v > 0) updateSetting('muted', false);
+                                      }}
+                                      className="w-full accent-amber-400 cursor-pointer"
+                                  />
+                              </div>
+
+                              {/* Difficulty */}
+                              <div className="py-3 flex items-center justify-between gap-4">
+                                  <span className="font-semibold text-zinc-100">AI difficulty</span>
+                                  <div className="flex items-center gap-1 p-1 bg-white/5 rounded-lg">
+                                      {([
+                                          { id: 'EASY', label: 'Standard' },
+                                          { id: 'NORMAL', label: 'Z-Warrior' },
+                                          { id: 'HARD', label: 'God' },
+                                      ] as { id: DifficultyLevel; label: string }[]).map(opt => (
+                                          <button
+                                              key={opt.id}
+                                              onClick={() => updateSetting('difficulty', opt.id)}
+                                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                                  settings.difficulty === opt.id
+                                                      ? 'bg-amber-400 text-zinc-950'
+                                                      : 'text-zinc-300 hover:text-white'
+                                              }`}
+                                          >
+                                              {opt.label}
+                                          </button>
+                                      ))}
+                                  </div>
+                              </div>
+
+                              {/* Graphics Quality */}
+                              <div className="py-3 flex items-center justify-between gap-4">
+                                  <span className="font-semibold text-zinc-100">Graphics</span>
+                                  <div className="flex items-center gap-1 p-1 bg-white/5 rounded-lg">
+                                      {([
+                                          { id: 'PERFORMANCE', label: 'Fast' },
+                                          { id: 'BALANCED', label: 'Balanced' },
+                                          { id: 'HIGH', label: 'High' },
+                                      ] as { id: GraphicsQuality; label: string }[]).map(opt => (
+                                          <button
+                                              key={opt.id}
+                                              onClick={() => updateSetting('graphics', opt.id)}
+                                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                                  settings.graphics === opt.id
+                                                      ? 'bg-amber-400 text-zinc-950'
+                                                      : 'text-zinc-300 hover:text-white'
+                                              }`}
+                                          >
+                                              {opt.label}
+                                          </button>
+                                      ))}
+                                  </div>
+                              </div>
+
+                              {/* Camera Shake */}
+                              <div className="py-3 flex items-center justify-between gap-4">
+                                  <span className="font-semibold text-zinc-100">Camera shake</span>
+                                  <button
+                                      onClick={() => updateSetting('cameraShake', !settings.cameraShake)}
+                                      className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                          settings.cameraShake
+                                              ? 'bg-amber-400 text-zinc-950'
+                                              : 'bg-white/10 text-zinc-300 hover:text-white'
+                                      }`}
+                                  >
+                                      {settings.cameraShake ? 'On' : 'Off'}
+                                  </button>
+                              </div>
+
+                              {/* Touch Controls */}
+                              <div className="py-3 flex items-center justify-between gap-4">
+                                  <span className="font-semibold text-zinc-100">Touch controls</span>
+                                  <div className="flex items-center gap-1 p-1 bg-white/5 rounded-lg">
+                                      {([
+                                          { id: 'AUTO', label: 'Auto' },
+                                          { id: 'ON', label: 'On' },
+                                          { id: 'OFF', label: 'Off' },
+                                      ] as { id: MobileControlsMode; label: string }[]).map(opt => (
+                                          <button
+                                              key={opt.id}
+                                              onClick={() => updateSetting('mobileControls', opt.id)}
+                                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                                  settings.mobileControls === opt.id
+                                                      ? 'bg-amber-400 text-zinc-950'
+                                                      : 'text-zinc-300 hover:text-white'
+                                              }`}
+                                          >
+                                              {opt.label}
+                                          </button>
+                                      ))}
+                                  </div>
+                              </div>
+                          </div>
+
+                          <div className="mt-4 flex justify-end">
+                              <button
+                                  onClick={() => setMenuTab('HOME')}
+                                  className="px-5 py-2 bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-black italic rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                  Done
+                              </button>
+                          </div>
+                      </section>
+                  )}
+              </main>
+
+              {/* Quiet Unboxed Footer Metadata */}
+              <footer className="px-6 md:px-14 pb-3 md:pb-6 flex flex-wrap items-center justify-between gap-2 text-[11px] md:text-xs text-zinc-400 pointer-events-none">
+                  <div>
+                      WASD Move <span aria-hidden="true">·</span> J Rush / Vanish <span aria-hidden="true">·</span> K Heavy <span aria-hidden="true">·</span> X Counter <span aria-hidden="true">·</span> Ctrl+1–4 Specials
+                  </div>
+                  <div>{isMobile ? 'Tap Play for fullscreen landscape' : 'Beta release'}</div>
+              </footer>
           </div>
       )}
 
@@ -322,47 +695,116 @@ export const GameCanvas: React.FC = () => {
       {gameState === 'CHAR_SELECT' && (
           <div className="absolute inset-0 z-50 pointer-events-auto overflow-hidden">
               
+              {/* Interactive 360-Degree Horizontal Drag/Swipe Turntable Zone */}
+              <div
+                  className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing touch-none"
+                  onPointerDown={(e) => {
+                      dragRef.current = { active: true, lastX: e.clientX, pointerId: e.pointerId };
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  }}
+                  onPointerMove={(e) => {
+                      if (!dragRef.current.active) return;
+                      const dx = e.clientX - dragRef.current.lastX;
+                      dragRef.current.lastX = e.clientX;
+                      engineRef.current?.rotatePreview(selectionPhase === 'P1', dx * 0.0115);
+                  }}
+                  onPointerUp={(e) => {
+                      dragRef.current.active = false;
+                      try {
+                          if (dragRef.current.pointerId !== null) e.currentTarget.releasePointerCapture(dragRef.current.pointerId);
+                      } catch {}
+                      dragRef.current.pointerId = null;
+                  }}
+                  onPointerCancel={() => {
+                      dragRef.current.active = false;
+                      dragRef.current.pointerId = null;
+                  }}
+              />
+
               {/* Background Gradient Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-transparent to-black/75 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-black/70 pointer-events-none z-[11]" />
 
               {/* TOP HEADER */}
-              <div className="absolute top-0 left-0 right-0 p-4 flex justify-center items-start pointer-events-none">
-                  <div className="bg-black/80 px-12 py-2 border-b-2 border-yellow-500 rounded-b-xl shadow-lg">
-                      <h2 className="text-3xl md:text-4xl font-black text-white italic tracking-widest drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+              <div className="absolute top-0 left-0 right-0 p-2 md:p-4 flex justify-center items-start pointer-events-none z-20">
+                  <div className="bg-black/80 px-6 md:px-12 py-1 md:py-2 border-b-2 border-yellow-500 rounded-b-xl shadow-lg">
+                      <h2 className="text-lg md:text-4xl font-black text-white italic tracking-widest drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
                           {selectionPhase === 'P1' ? "SELECT YOUR FIGHTER" : "SELECT OPPONENT"}
                       </h2>
                   </div>
               </div>
 
+              {/* 360° Turntable Controls on the Open Fighter Side */}
+              {((selectionPhase === 'P1' && selectedP1) || (selectionPhase === 'P2' && selectedP2)) && (
+                  <div className={`absolute bottom-3 md:bottom-7 z-30 safe-bottom flex flex-col items-center gap-1.5 pointer-events-auto ${
+                      selectionPhase === 'P1' ? 'right-4 md:right-14 safe-right' : 'left-4 md:left-14 safe-left'
+                  }`}>
+                      <div className="flex items-center gap-1.5 bg-zinc-950/85 border border-white/15 rounded-lg p-1 shadow-xl">
+                          <button
+                              type="button"
+                              onClick={() => engineRef.current?.rotatePreview(selectionPhase === 'P1', -Math.PI / 4)}
+                              className="w-9 h-8 md:w-10 md:h-9 flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 text-base font-bold cursor-pointer"
+                              aria-label="Rotate left"
+                          >
+                              &#8592;
+                          </button>
+                          <button
+                              type="button"
+                              onClick={() => engineRef.current?.setPreviewYaw(selectionPhase === 'P1', 0)}
+                              className="px-2.5 h-8 md:h-9 rounded text-xs font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                              Front
+                          </button>
+                          <button
+                              type="button"
+                              onClick={() => engineRef.current?.setPreviewYaw(selectionPhase === 'P1', Math.PI)}
+                              className="px-2.5 h-8 md:h-9 rounded text-xs font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                              Back
+                          </button>
+                          <button
+                              type="button"
+                              onClick={() => engineRef.current?.rotatePreview(selectionPhase === 'P1', Math.PI / 4)}
+                              className="w-9 h-8 md:w-10 md:h-9 flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 text-base font-bold cursor-pointer"
+                              aria-label="Rotate right"
+                          >
+                              &#8594;
+                          </button>
+                      </div>
+                      <span className="text-[10px] md:text-xs text-zinc-300/90 tracking-wide pointer-events-none">
+                          Drag fighter to rotate 360°
+                      </span>
+                  </div>
+              )}
+
               {/* SELECTION UI - SEQUENTIAL */}
               
               {/* PLAYER 1 SELECTION (LEFT) */}
-              <div className={`absolute top-0 bottom-0 left-0 w-[350px] md:w-[420px] flex flex-col justify-end p-4 md:p-6 z-20 transition-all duration-500 ease-out ${selectionPhase === 'P1' ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-full pointer-events-none'}`}>
+              <div className={`absolute top-0 bottom-0 left-0 w-[62vw] max-w-[420px] min-w-[260px] flex flex-col justify-end p-2.5 md:p-6 safe-left safe-bottom z-20 transition-all duration-500 ease-out ${selectionPhase === 'P1' ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-full pointer-events-none'}`}>
                   {/* P1 Badge */}
-                  <div className="absolute top-24 left-6 bg-gradient-to-r from-blue-600 to-transparent px-4 py-1 border-l-4 border-blue-400 rounded-r-lg">
+                  <div className="hidden md:block absolute top-24 left-6 bg-gradient-to-r from-blue-600 to-transparent px-4 py-1 border-l-4 border-blue-400 rounded-r-lg">
                        <span className="text-2xl font-black text-white italic tracking-widest block">PLAYER 1</span>
                   </div>
 
                   {/* Character Info Card */}
-                  <div className="bg-gray-900/92 border-2 border-gray-700 rounded-2xl p-4 md:p-6 relative flex flex-col max-h-[75vh] shadow-[0_0_40px_rgba(0,0,0,0.8)]">
-                      <div className="flex flex-col h-full">
-                           <h2 className="text-4xl md:text-5xl font-black text-white italic uppercase leading-none mb-1 drop-shadow-md truncate">
+                  <div className="bg-gray-900/92 border-2 border-gray-700 rounded-xl md:rounded-2xl p-2.5 md:p-6 relative flex flex-col max-h-[82dvh] md:max-h-[75vh] shadow-[0_0_40px_rgba(0,0,0,0.8)]">
+                      <div className="flex flex-col h-full min-h-0">
+                           <h2 className="text-xl md:text-5xl font-black text-white italic uppercase leading-none mb-0.5 md:mb-1 drop-shadow-md truncate">
                                {selectedP1 || "SELECT"}
                            </h2>
-                           <div className="text-blue-400 font-bold tracking-widest text-sm mb-4">
-                               {selectedP1 ? "SUPER WARRIOR" : "WAITING FOR INPUT"}
+                           <div className="text-blue-400 font-bold tracking-widest text-[10px] md:text-sm mb-1.5 md:mb-4">
+                               {selectedP1 ? "PLAYER 1 • READY" : "TAP A FIGHTER"}
                            </div>
 
                            {/* P1 Stats */}
-                           <div className="mb-4 opacity-90">
+                           <div className="hidden md:block mb-4 opacity-90">
                                <ScouterStat label="ATK" value={selectedP1 ? 8 : 0} color="bg-red-500" />
                                <ScouterStat label="SPD" value={selectedP1 ? 7 : 0} color="bg-green-500" />
                                <ScouterStat label="KI" value={selectedP1 ? 9 : 0} color="bg-yellow-500" />
                            </div>
 
                            {/* P1 Scrollable Grid */}
-                           <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar min-h-0 bg-black/40 rounded-lg p-2 border border-gray-800">
-                               <div className="grid grid-cols-4 gap-2">
+                           <div className="flex-1 overflow-y-auto pr-1 md:pr-2 custom-scrollbar min-h-0 bg-black/40 rounded-lg p-1.5 md:p-2 border border-gray-800">
+                               <div className="grid grid-cols-5 md:grid-cols-4 gap-1.5 md:gap-2">
                                    {characterList.map(c => (
                                        <CharButton 
                                           key={c.id} 
@@ -381,7 +823,7 @@ export const GameCanvas: React.FC = () => {
                            {selectedP1 && (
                                <button 
                                    onClick={confirmP1}
-                                   className="mt-4 w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-black py-3 rounded-xl uppercase tracking-wider shadow-lg transform transition-transform hover:scale-[1.02]"
+                                   className="mt-2 md:mt-4 w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-black py-2 md:py-3 rounded-lg md:rounded-xl uppercase tracking-wider text-xs md:text-base shadow-lg transform transition-transform hover:scale-[1.02] cursor-pointer"
                                >
                                    NEXT: OPPONENT
                                </button>
@@ -391,32 +833,32 @@ export const GameCanvas: React.FC = () => {
               </div>
 
               {/* PLAYER 2 SELECTION (RIGHT) */}
-              <div className={`absolute top-0 bottom-0 right-0 w-[350px] md:w-[420px] flex flex-col justify-end p-4 md:p-6 z-20 items-end transition-all duration-500 ease-out ${selectionPhase === 'P2' ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-full pointer-events-none'}`}>
+              <div className={`absolute top-0 bottom-0 right-0 w-[62vw] max-w-[420px] min-w-[260px] flex flex-col justify-end p-2.5 md:p-6 safe-right safe-bottom z-20 items-end transition-all duration-500 ease-out ${selectionPhase === 'P2' ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-full pointer-events-none'}`}>
                   {/* P2 Badge */}
-                  <div className="absolute top-24 right-6 bg-gradient-to-l from-red-600 to-transparent px-4 py-1 border-r-4 border-red-400 rounded-l-lg">
+                  <div className="hidden md:block absolute top-24 right-6 bg-gradient-to-l from-red-600 to-transparent px-4 py-1 border-r-4 border-red-400 rounded-l-lg">
                        <span className="text-2xl font-black text-white italic tracking-widest block">PLAYER 2 (CPU)</span>
                   </div>
 
                   {/* Character Info Card */}
-                  <div className="bg-gray-900/92 border-2 border-gray-700 rounded-2xl p-4 md:p-6 relative w-full flex flex-col max-h-[75vh] shadow-[0_0_40px_rgba(0,0,0,0.8)]">
-                      <div className="text-right flex flex-col h-full">
-                           <h2 className="text-4xl md:text-5xl font-black text-white italic uppercase leading-none mb-1 drop-shadow-md truncate">
+                  <div className="bg-gray-900/92 border-2 border-gray-700 rounded-xl md:rounded-2xl p-2.5 md:p-6 relative w-full flex flex-col max-h-[82dvh] md:max-h-[75vh] shadow-[0_0_40px_rgba(0,0,0,0.8)]">
+                      <div className="text-right flex flex-col h-full min-h-0">
+                           <h2 className="text-xl md:text-5xl font-black text-white italic uppercase leading-none mb-0.5 md:mb-1 drop-shadow-md truncate">
                                {selectedP2 || "SELECT"}
                            </h2>
-                           <div className="text-red-400 font-bold tracking-widest text-sm mb-4">
-                               {selectedP2 ? "SUPER WARRIOR" : "WAITING FOR INPUT"}
+                           <div className="text-red-400 font-bold tracking-widest text-[10px] md:text-sm mb-1.5 md:mb-4">
+                               {selectedP2 ? "CPU OPPONENT • READY" : "TAP OPPONENT"}
                            </div>
 
                            {/* P2 Stats */}
-                           <div className="mb-4 opacity-90">
+                           <div className="hidden md:block mb-4 opacity-90">
                                <ScouterStat label="ATK" value={selectedP2 ? 7 : 0} color="bg-red-500" />
                                <ScouterStat label="SPD" value={selectedP2 ? 9 : 0} color="bg-green-500" />
                                <ScouterStat label="KI" value={selectedP2 ? 6 : 0} color="bg-yellow-500" />
                            </div>
 
                            {/* P2 Scrollable Grid */}
-                           <div className="flex-1 overflow-y-auto pl-2 custom-scrollbar min-h-0 bg-black/40 rounded-lg p-2 border border-gray-800" style={{direction: 'rtl'}}>
-                               <div className="grid grid-cols-4 gap-2" style={{direction: 'ltr'}}>
+                           <div className="flex-1 overflow-y-auto pl-1 md:pl-2 custom-scrollbar min-h-0 bg-black/40 rounded-lg p-1.5 md:p-2 border border-gray-800" style={{direction: 'rtl'}}>
+                               <div className="grid grid-cols-5 md:grid-cols-4 gap-1.5 md:gap-2" style={{direction: 'ltr'}}>
                                    {characterList.map(c => (
                                        <CharButton 
                                           key={c.id} 
@@ -432,17 +874,17 @@ export const GameCanvas: React.FC = () => {
                            </div>
 
                            {/* Navigation Buttons for P2 Phase */}
-                           <div className="flex gap-2 mt-4">
+                           <div className="flex gap-2 mt-2 md:mt-4">
                                <button 
                                    onClick={() => setSelectionPhase('P1')}
-                                   className="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 rounded-xl uppercase tracking-wider"
+                                   className="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 md:py-3 rounded-lg md:rounded-xl uppercase tracking-wider text-xs md:text-base cursor-pointer"
                                >
                                    BACK
                                </button>
                                {selectedP2 && (
                                    <button 
                                        onClick={() => setGameState('MAP_SELECT')}
-                                       className="flex-[2] bg-gradient-to-r from-yellow-500 to-yellow-400 hover:from-yellow-400 hover:to-yellow-300 text-black font-black py-3 rounded-xl uppercase tracking-wider shadow-lg transform transition-transform hover:scale-[1.02]"
+                                       className="flex-[2] bg-gradient-to-r from-yellow-500 to-yellow-400 hover:from-yellow-400 hover:to-yellow-300 text-black font-black py-2 md:py-3 rounded-lg md:rounded-xl uppercase tracking-wider text-xs md:text-base shadow-lg transform transition-transform hover:scale-[1.02] cursor-pointer"
                                    >
                                        NEXT: MAP
                                    </button>
@@ -457,10 +899,10 @@ export const GameCanvas: React.FC = () => {
 
       {/* --- MAP SELECT SCREEN --- */}
       {gameState === 'MAP_SELECT' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center z-50 pointer-events-auto bg-black/60">
-              <h2 className="text-5xl text-white font-black italic mb-12 tracking-widest text-center">SELECT ARENA</h2>
+          <div className="absolute inset-0 flex flex-col items-center justify-center z-50 pointer-events-auto bg-black/60 p-3 md:p-6 safe-left safe-right safe-bottom">
+              <h2 className="text-2xl md:text-5xl text-white font-black italic mb-3 md:mb-10 tracking-widest text-center">SELECT ARENA</h2>
               
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 w-full max-w-6xl px-4 mb-12 max-h-[60vh] overflow-y-auto custom-scrollbar p-4 bg-black/20 rounded-2xl border border-white/10">
+              <div className="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 md:gap-5 w-full max-w-6xl px-2 md:px-4 mb-3 md:mb-10 max-h-[58dvh] overflow-y-auto custom-scrollbar p-2.5 md:p-4 bg-black/25 rounded-xl md:rounded-2xl border border-white/10">
                   <MapButton type="PLAINS" label="PLAINS" bg="bg-green-600" selected={selectedMap === 'PLAINS'} />
                   <MapButton type="CANYON" label="CANYON" bg="bg-yellow-700" selected={selectedMap === 'CANYON'} />
                   <MapButton type="VALLEY" label="VALLEY" bg="bg-cyan-600" selected={selectedMap === 'VALLEY'} />
@@ -477,16 +919,16 @@ export const GameCanvas: React.FC = () => {
                   <MapButton type="KAME_HOUSE" label="KAME HOUSE" bg="bg-pink-500" selected={selectedMap === 'KAME_HOUSE'} />
               </div>
 
-              <div className="flex gap-4">
+              <div className="flex gap-3 md:gap-4">
                   <button 
                       onClick={() => setGameState('CHAR_SELECT')}
-                      className="text-2xl bg-gray-700 hover:bg-gray-600 text-white font-bold px-12 py-4 rounded-lg transform transition-transform hover:scale-105"
+                      className="text-sm md:text-2xl bg-gray-700 hover:bg-gray-600 text-white font-bold px-6 md:px-12 py-2.5 md:py-4 rounded-lg transform transition-transform hover:scale-105 cursor-pointer"
                   >
                       BACK
                   </button>
                   <button 
                       onClick={handleStartGame}
-                      className="text-4xl bg-yellow-500 hover:bg-yellow-400 text-black font-black px-20 py-5 rounded-lg shadow-[0_0_30px_#eab308] animate-pulse transform transition-transform hover:scale-105"
+                      className="text-lg md:text-4xl bg-yellow-500 hover:bg-yellow-400 text-black font-black px-8 md:px-20 py-2.5 md:py-5 rounded-lg shadow-[0_0_30px_#eab308] animate-pulse transform transition-transform hover:scale-105 cursor-pointer"
                   >
                       BATTLE START!
                   </button>
@@ -496,7 +938,7 @@ export const GameCanvas: React.FC = () => {
 
       {/* --- HUD --- */}
       {gameState === 'GAME' && engineRef.current && engineRef.current.player && engineRef.current.enemy && (
-          <HUD engine={engineRef.current} onBackToMenu={handleBackToMenu} />
+          <HUD engine={engineRef.current} onBackToMenu={handleBackToMenu} mobileControlsMode={settings.mobileControls} />
       )}
 
       {/* --- K.O. OVERLAY --- */}

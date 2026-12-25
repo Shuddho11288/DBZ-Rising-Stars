@@ -62,11 +62,11 @@ export const ATTACK_DATA: Record<string, FrameData> = {
   LIGHT_6: { startup: 6, active: 9, recovery: 7, damage: 14, hitStun: 26, knockbackForce: 1.6, knockbackUp: 0.5, hits: 1 },
   // 7. Overhead Double Axe Handle Spike
   LIGHT_7: { startup: 7, active: 9, recovery: 8, damage: 18, hitStun: 32, knockbackForce: 3.4, knockbackUp: -3.8, hits: 1 },
-  // 8. SUPER FINISHER (Flying Super Side Kick)
-  FINISHER: { startup: 10, active: 9, recovery: 18, damage: 46, hitStun: 52, knockbackForce: 54.0, knockbackUp: 3.2, hits: 1 },
+  // 8. SUPER FINISHER (Flying Super Side Kick — brutal sky-launch knockback!)
+  FINISHER: { startup: 10, active: 9, recovery: 18, damage: 46, hitStun: 68, knockbackForce: 84.0, knockbackUp: 6.2, hits: 1 },
 
-  // Smash Heavy Haymaker Launch
-  HEAVY:   { startup: 11, active: 9, recovery: 18, damage: 38, hitStun: 42, knockbackForce: 26.0, knockbackUp: 2.8, hits: 1 },
+  // Smash Heavy Haymaker Launch (huge dramatic knockback for vanish follow-ups!)
+  HEAVY:   { startup: 11, active: 9, recovery: 18, damage: 38, hitStun: 56, knockbackForce: 68.0, knockbackUp: 5.4, hits: 1 },
   KI_BLAST: { startup: 4, active: 7, recovery: 9, damage: 8, hitStun: 11, knockbackForce: 0.4, knockbackUp: 0, hits: 1 }
 };
 

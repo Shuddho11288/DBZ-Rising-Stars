@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { CharacterState, ATTACK_DATA, FrameData, CharacterForm, SpecialAttack, SpecialAttackKind } from '../types';
+import { CharacterState, ATTACK_DATA, FrameData, CharacterForm, SpecialAttack, SpecialAttackKind, SpecialAnimStyle } from '../types';
 import { buildCharacterRig, buildCharacterHair, OutfitConfig } from './CharacterModelBuilder';
 import { getFaceTexture, getHairTexture } from './CharacterTextures';
 import { CharacterAuraSystem } from './AuraSystem';
+import { getMovementProfile, resolveSpecialAnimStyle, MovementProfile } from './SpecialStyleResolver';
+import { getUniqueAttack } from './attacks/AttackRegistry';
+import { AttackPhase, PoseContext } from './attacks/AttackAnimTypes';
 
 // Complex Rig Interface
 interface Rig {
@@ -48,8 +51,8 @@ export class CharacterController {
   public style: CharacterStyle;
   
   // Stats
-  public health: number = 1000;
-  public maxHealth: number = 1000;
+  public health: number = 2600;
+  public maxHealth: number = 2600;
   public ki: number = 50;
   public maxKi: number = 100;
   public isDead: boolean = false;
@@ -78,11 +81,17 @@ export class CharacterController {
   public isSurgeActive: boolean = false;
   public surgeTimer: number = 0;
   public activeSpecial: SpecialAttack | null = null;
+  public activeSpecialStyle: SpecialAnimStyle | null = null;
+  public activeSpecialElapsedMs: number = 0;
+  public activeSpecialPhase: AttackPhase = 'PREP';
   public unblockableTelegraph: number = 0;
   public squashY: number = 1.0;
+  public uiDodgeTimer: number = 0;
+  public uiDodgeSide: number = 1;
   
   // Beam & Special VFX
   public beamMesh: THREE.Group | null = null; 
+  public energyWeaponMesh: THREE.Group | null = null;
 
   private baseColor: number;
   private baseHairColor: number = 0x111111;
@@ -124,6 +133,10 @@ export class CharacterController {
     if (state === CharacterState.IDLE) {
         this.comboCounter = 0;
         this.isZBurstDashing = false;
+        this.activeSpecialStyle = null;
+        this.activeSpecialElapsedMs = 0;
+        this.activeSpecialPhase = 'PREP';
+        this.attachEnergyWeapon(null);
     } else if (state !== CharacterState.DASH) {
         this.isZBurstDashing = false;
     }
@@ -160,6 +173,7 @@ export class CharacterController {
   public update(dt: number, groundHeight: number) {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.unblockableTelegraph > 0) this.unblockableTelegraph = Math.max(0, this.unblockableTelegraph - dt);
+    if (this.uiDodgeTimer > 0) this.uiDodgeTimer = Math.max(0, this.uiDodgeTimer - dt);
     if (this.isSurgeActive) {
         this.surgeTimer = Math.max(0, this.surgeTimer - dt);
         this.surge = Math.max(0, (this.surgeTimer / 8.0) * this.maxSurge);
@@ -185,6 +199,17 @@ export class CharacterController {
     } else if (this.state === CharacterState.TRANSFORM) {
         this.frameTimer += 1;
         if (this.frameTimer > 60) this.setState(CharacterState.IDLE);
+    }
+    if (
+        this.state === CharacterState.BEAM_PREP ||
+        this.state === CharacterState.BEAM_FIRE ||
+        this.state === CharacterState.BEAM_CLASH ||
+        this.state === CharacterState.SPECIAL_RUSH ||
+        this.state === CharacterState.SPECIAL_SPHERE_PREP ||
+        this.state === CharacterState.SPECIAL_SPHERE_FIRE ||
+        this.state === CharacterState.DRAGON_FIST
+    ) {
+        this.activeSpecialElapsedMs += dt * 1000;
     }
 
     if (this.state !== CharacterState.LANDING_POSE && this.state !== CharacterState.VICTORY) {
@@ -784,6 +809,9 @@ export class CharacterController {
       this.isSurgeActive = false;
       this.surgeTimer = 0;
       this.activeSpecial = null;
+      this.activeSpecialStyle = null;
+      this.activeSpecialElapsedMs = 0;
+      this.activeSpecialPhase = 'PREP';
       this.unblockableTelegraph = 0;
       this.squashY = 1.0;
       this.mesh.visible = true;
@@ -886,12 +914,15 @@ export class CharacterController {
       if (this.state === CharacterState.DEFEATED || this.state === CharacterState.VICTORY) return;
       
       if (this.state === CharacterState.GUARD) {
-          this.health -= damage * 0.1;
-          this.velocity.add(knockback.clone().multiplyScalar(0.2));
+          this.health -= damage * 0.08;
+          this.velocity.add(knockback.clone().multiplyScalar(0.18));
       } else {
           this.health -= damage;
           this.hitStunDuration = hitStun;
           this.velocity.copy(knockback);
+          this.lastAttackHitCount = 0;
+          this.unblockableTelegraph = 0;
+          this.isZBurstDashing = false;
           if (knockback.length() > 5.0) this.state = CharacterState.KNOCKBACK;
           else this.state = CharacterState.HIT_STUN;
           
@@ -949,6 +980,26 @@ export class CharacterController {
       buildCharacterHair(this.rig.hairGroup, this.rig.hairMat, this.rig.skinMat, this.style, styleIndex);
   }
 
+  public getMovementProfile(): MovementProfile {
+      return getMovementProfile(this.style, this.getCurrentForm()?.name || 'Base');
+  }
+
+  public resolveSpecialStyle(special: SpecialAttack): SpecialAnimStyle {
+      return resolveSpecialAnimStyle(this.style, this.getCurrentForm()?.name || 'Base', special);
+  }
+
+  public attachEnergyWeapon(mesh: THREE.Group | null) {
+      if (this.energyWeaponMesh) {
+          this.rig.rForearm.remove(this.energyWeaponMesh);
+          this.energyWeaponMesh = null;
+      }
+      if (mesh) {
+          mesh.position.set(0, -0.34, 0.04);
+          this.rig.rForearm.add(mesh);
+          this.energyWeaponMesh = mesh;
+      }
+  }
+
   public updateAnimation() {
     const isAttacking = (this.state >= CharacterState.ATTACK_LIGHT_1 && this.state <= CharacterState.ATTACK_HEAVY) || this.state === CharacterState.SPECIAL_RUSH || this.state === CharacterState.DRAGON_FIST;
     const isDynamic = this.state === CharacterState.DASH || this.state === CharacterState.HIT_STUN || this.state === CharacterState.KNOCKBACK;
@@ -965,14 +1016,21 @@ export class CharacterController {
     const sxz = 1.0 / Math.sqrt(Math.max(0.5, sy));
     r.hips.scale.set(sxz, sy, sxz);
 
-    const breathe = Math.sin(Date.now() * 0.0052);
+    const profile = this.getMovementProfile();
+    const arch = profile.archetype;
+    const isUI = arch === 'ULTRA_INSTINCT';
+    const breathe = Math.sin(Date.now() * profile.idleBobSpeed);
+    const swayWave = Math.sin(Date.now() * 0.0021);
     if (this.state === CharacterState.IDLE) {
-       r.hips.position.y = 0.89 + breathe * 0.022;
-       r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, 0, 0.28);
+       const baseY = arch === 'EMPEROR' ? 0.99 : arch === 'DIVINE' ? 0.97 : isUI ? 0.95 : arch === 'WILD_MAJIN' ? 0.85 : 0.89;
+       r.hips.position.y = baseY + breathe * profile.idleBobAmp;
+       const targetX = this.uiDodgeTimer > 0 ? this.uiDodgeSide * 0.42 : isUI ? swayWave * 0.06 : 0;
+       r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, targetX, this.uiDodgeTimer > 0 ? 0.45 : 0.24);
        r.hips.position.z = THREE.MathUtils.lerp(r.hips.position.z, 0, 0.28);
     } else if (this.state === CharacterState.MOVE) {
-       r.hips.position.y = 0.93 + Math.sin(Date.now() * 0.011) * 0.03;
-       r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, 0, 0.28);
+       const moveY = (isUI || arch === 'EMPEROR' || arch === 'DIVINE') ? 0.98 : 0.93;
+       r.hips.position.y = moveY + Math.sin(Date.now() * (isUI ? 0.006 : 0.011)) * (isUI ? 0.035 : 0.03);
+       r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, this.uiDodgeTimer > 0 ? this.uiDodgeSide * 0.35 : 0, 0.28);
        r.hips.position.z = THREE.MathUtils.lerp(r.hips.position.z, 0, 0.28);
     } else if (this.state !== CharacterState.TRANSFORM && this.state !== CharacterState.HIT_STUN) {
        r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, 0, 0.3);
@@ -1025,19 +1083,171 @@ export class CharacterController {
       return 1.04 - u * u * 0.64;
     };
     const atkProg = (data: FrameData) => Math.min(1, Math.max(0, this.frameTimer / Math.max(1, data.startup + data.active + data.recovery)));
+    const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+    const runUniqueSpecialPose = (fallbackPhase: AttackPhase): boolean => {
+        if (!this.activeSpecial) return false;
+        const uniq = getUniqueAttack(this.activeSpecial.name, this.style);
+        if (!uniq) return false;
+        const phase: AttackPhase = this.activeSpecialPhase || fallbackPhase;
+        const totalDur = Math.max(200, uniq.durationMs);
+        const chargeDur = Math.max(60, this.isSurgeActive ? Math.max(120, uniq.chargeMs * 0.65) : uniq.chargeMs);
+        const elapsedMs = this.activeSpecialElapsedMs;
+        const totalP = Math.min(1, Math.max(0, elapsedMs / totalDur));
+        const p = phase === 'PREP'
+            ? Math.min(1, Math.max(0, elapsedMs / chargeDur))
+            : Math.min(1, Math.max(0, (elapsedMs - (uniq.tag === 'RUSH' || uniq.tag === 'DRAGON' || uniq.tag === 'BLADE' ? 0 : chargeDur)) / Math.max(120, totalDur - chargeDur)));
+        const ctx: PoseContext = {
+            r,
+            elapsedMs,
+            p,
+            totalP,
+            phase,
+            lerpRot,
+            upright: (lean = 0.1, k = 0.58) => { r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, lean, k); },
+            stance: (width = 0.15, depth = 0.25, crouch = 0.3) => {
+                lerpRot(r.lLeg, -depth, 0, width, 0.35); lerpRot(r.lShin, crouch, 0, 0, 0.35);
+                lerpRot(r.rLeg, depth, 0, -width, 0.35); lerpRot(r.rShin, crouch * 0.72, 0, 0, 0.35);
+            },
+            straightArms: (k = 0.35) => { lerpRot(r.lForearm, 0, 0, 0, k); lerpRot(r.rForearm, 0, 0, 0, k); },
+            easeOutBack,
+            easeInOut,
+        };
+        uniq.pose(ctx);
+        return true;
+    };
 
     switch(this.state) {
-      // Dynamic iconic DBZ martial-arts ready stance (never a stiff T-pose!)
+      // Signature Character & Transformation Idle Stances (never generic clones!)
       case CharacterState.IDLE:
-          lerpRot(r.hips, 0.08, -0.32, 0, 0.18);
-          lerpRot(r.spine, 0.10 + breathe * 0.03, 0.22, 0, 0.18);
-          lerpRot(r.chest, 0.04 + breathe * 0.02, 0.12, 0, 0.18);
-          // Staggered orthodox fighting hands near chin & solar plexus
-          lerpRot(r.lArm, -1.18 + breathe * 0.04, -0.18, -0.32, 0.20);
-          lerpRot(r.lForearm, -1.42, 0, 0, 0.20);
-          lerpRot(r.rArm, -0.92 - breathe * 0.04, 0.28, 0.42, 0.20);
-          lerpRot(r.rForearm, -1.72, 0, 0, 0.20);
-          resetLower();
+          if (arch === 'ULTRA_INSTINCT') {
+              // Iconic MUI / UI Omen calm detached upright sway: loose open arms, slight serene tilt, effortless dodge weave!
+              const weaveTilt = this.uiDodgeTimer > 0 ? this.uiDodgeSide * 0.44 : swayWave * 0.05;
+              lerpRot(r.hips, 0.02, -0.18 + swayWave * 0.06, weaveTilt * 0.5, 0.22);
+              lerpRot(r.spine, -0.02 + breathe * 0.02, 0.14, weaveTilt, 0.22);
+              lerpRot(r.chest, 0.02, 0.06, weaveTilt * 0.4, 0.22);
+              lerpRot(r.head, 0.09, -0.08, -weaveTilt * 0.65, 0.22);
+              lerpRot(r.lArm, 0.12 + breathe * 0.04, -0.08, -0.26, 0.20);
+              lerpRot(r.lForearm, -0.22, 0, 0, 0.20);
+              lerpRot(r.rArm, 0.14 - breathe * 0.04, 0.08, 0.26, 0.20);
+              lerpRot(r.rForearm, -0.26, 0, 0, 0.20);
+              lerpRot(r.lLeg, -0.08, 0, 0.08, 0.18); lerpRot(r.lShin, 0.18, 0, 0, 0.18);
+              lerpRot(r.rLeg, 0.12, 0, -0.08, 0.18); lerpRot(r.rShin, 0.12, 0, 0, 0.18);
+          } else if (arch === 'EMPEROR') {
+              // Frieza / Cooler: cold regal hover, arms folded arrogantly behind back or clawed hand poised!
+              lerpRot(r.hips, -0.04, -0.24, 0, 0.18);
+              lerpRot(r.spine, -0.08 + breathe * 0.02, 0.16, 0, 0.18);
+              lerpRot(r.chest, -0.04, 0.08, 0, 0.18);
+              lerpRot(r.lArm, 0.35, -0.45, -0.48, 0.20);
+              lerpRot(r.lForearm, -1.25, 0, 0, 0.20);
+              lerpRot(r.rArm, -0.68 + breathe * 0.04, 0.35, 0.42, 0.20);
+              lerpRot(r.rForearm, -1.05, 0, 0, 0.20);
+              lerpRot(r.lLeg, 0.22, 0.18, 0.06, 0.18); lerpRot(r.lShin, 0.48, 0, 0, 0.18);
+              lerpRot(r.rLeg, 0.08, -0.18, -0.06, 0.18); lerpRot(r.rShin, 0.22, 0, 0, 0.18);
+          } else if (arch === 'ASSASSIN') {
+              // Hit: icy hands-in-pockets stoic stance
+              lerpRot(r.hips, 0.04, -0.28, 0, 0.18);
+              lerpRot(r.spine, 0.08 + breathe * 0.015, 0.18, 0, 0.18);
+              lerpRot(r.chest, 0.06, 0.05, 0, 0.18);
+              lerpRot(r.head, 0.12, -0.08, 0, 0.18);
+              lerpRot(r.lArm, 0.24, 0.15, -0.34, 0.20);
+              lerpRot(r.lForearm, -1.18, 0.45, 0, 0.20);
+              lerpRot(r.rArm, 0.24, -0.15, 0.34, 0.20);
+              lerpRot(r.rForearm, -1.18, -0.45, 0, 0.20);
+              lerpRot(r.lLeg, -0.12, 0, 0.10, 0.18); lerpRot(r.lShin, 0.12, 0, 0, 0.18);
+              lerpRot(r.rLeg, 0.12, 0, -0.10, 0.18); lerpRot(r.rShin, 0.12, 0, 0, 0.18);
+          } else if (arch === 'NAMEKIAN') {
+              // Piccolo: stoic grounded Namekian wide stance, stern folded guard
+              lerpRot(r.hips, 0.04, -0.22, 0, 0.18);
+              lerpRot(r.spine, 0.04 + breathe * 0.02, 0.16, 0, 0.18);
+              lerpRot(r.lArm, -0.95, 0.42, -0.36, 0.20);
+              lerpRot(r.lForearm, -1.48, 0.72, 0.22, 0.20);
+              lerpRot(r.rArm, -0.95, -0.42, 0.36, 0.20);
+              lerpRot(r.rForearm, -1.42, -0.72, -0.22, 0.20);
+              lerpRot(r.lLeg, -0.18, 0, -0.22, 0.18); lerpRot(r.lShin, 0.22, 0, 0, 0.18);
+              lerpRot(r.rLeg, 0.18, 0, 0.22, 0.18); lerpRot(r.rShin, 0.16, 0, 0, 0.18);
+          } else if (arch === 'TITAN') {
+              // Broly / Jiren / Toppo / Orange Piccolo: towering powerhouse stance, chest out, fists flexed low
+              lerpRot(r.hips, 0.06, -0.18, 0, 0.16);
+              lerpRot(r.spine, -0.06 + breathe * 0.025, 0.14, 0, 0.16);
+              lerpRot(r.chest, -0.08 + breathe * 0.02, 0, 0, 0.16);
+              lerpRot(r.lArm, -0.42, -0.25, -0.62, 0.18);
+              lerpRot(r.lForearm, -0.95, 0, 0, 0.18);
+              lerpRot(r.rArm, -0.38, 0.25, 0.62, 0.18);
+              lerpRot(r.rForearm, -0.92, 0, 0, 0.18);
+              lerpRot(r.lLeg, -0.22, 0, -0.28, 0.18); lerpRot(r.lShin, 0.28, 0, 0, 0.18);
+              lerpRot(r.rLeg, 0.22, 0, 0.28, 0.18); lerpRot(r.rShin, 0.22, 0, 0, 0.18);
+          } else if (arch === 'DIVINE') {
+              // Goku Black / Zamasu / Whis / Beerus: elegant mocking divine poise, one palm raised!
+              lerpRot(r.hips, -0.02, -0.26, swayWave * 0.04, 0.18);
+              lerpRot(r.spine, -0.06 + breathe * 0.02, 0.22, 0.05, 0.18);
+              lerpRot(r.head, 0.04, -0.12, -0.08, 0.18);
+              lerpRot(r.lArm, 0.22, 0, -0.24, 0.20);
+              lerpRot(r.lForearm, -0.48, 0, 0, 0.20);
+              lerpRot(r.rArm, -1.18 + breathe * 0.05, 0.18, 0.28, 0.20);
+              lerpRot(r.rForearm, -0.82, 0, 0, 0.20);
+              lerpRot(r.lLeg, 0.16, 0, 0.10, 0.18); lerpRot(r.lShin, 0.28, 0, 0, 0.18);
+              lerpRot(r.rLeg, -0.08, 0, -0.10, 0.18); lerpRot(r.rShin, 0.14, 0, 0, 0.18);
+          } else if (arch === 'BEAST') {
+              // Gohan Beast: sharp crouched feral-calm stance, claws angled forward!
+              lerpRot(r.hips, 0.18, -0.34, 0, 0.20);
+              lerpRot(r.spine, 0.26 + breathe * 0.03, 0.24, 0, 0.20);
+              lerpRot(r.head, -0.16, -0.12, 0, 0.20);
+              lerpRot(r.lArm, -1.28, -0.22, -0.58, 0.22);
+              lerpRot(r.lForearm, -1.12, 0, 0, 0.22);
+              lerpRot(r.rArm, -0.78, 0.35, 0.68, 0.22);
+              lerpRot(r.rForearm, -1.18, 0, 0, 0.22);
+              lerpRot(r.lLeg, -0.42, 0, 0.20, 0.20); lerpRot(r.lShin, 0.58, 0, 0, 0.20);
+              lerpRot(r.rLeg, 0.36, 0, -0.20, 0.20); lerpRot(r.rShin, 0.36, 0, 0, 0.20);
+          } else if (arch === 'ULTRA_EGO') {
+              // Ultra Ego Vegeta: feral hunched grin stance, aggressive wide fists
+              lerpRot(r.hips, 0.16, -0.30, 0, 0.20);
+              lerpRot(r.spine, 0.24 + breathe * 0.04, 0.22, 0, 0.20);
+              lerpRot(r.head, -0.12, 0, -0.10, 0.20);
+              lerpRot(r.lArm, -0.82, -0.24, -0.68, 0.22);
+              lerpRot(r.lForearm, -1.35, 0, 0, 0.22);
+              lerpRot(r.rArm, -0.55, 0.28, 0.72, 0.22);
+              lerpRot(r.rForearm, -1.48, 0, 0, 0.22);
+              resetLower();
+          } else if (arch === 'SAIYAN_PRINCE') {
+              // Vegeta / Cabba / Bardock: sharp narrow Saiyan prince stance, cocked low power hand
+              lerpRot(r.hips, 0.06, -0.44, 0, 0.18);
+              lerpRot(r.spine, 0.12 + breathe * 0.025, 0.32, 0, 0.18);
+              lerpRot(r.lArm, -1.36 + breathe * 0.03, -0.22, -0.38, 0.20);
+              lerpRot(r.lForearm, -1.18, 0, 0, 0.20);
+              lerpRot(r.rArm, -0.52 - breathe * 0.03, 0.32, 0.48, 0.20);
+              lerpRot(r.rForearm, -1.85, 0, 0, 0.20);
+              lerpRot(r.lLeg, -0.26, 0, 0.16, 0.18); lerpRot(r.lShin, 0.32, 0, 0, 0.18);
+              lerpRot(r.rLeg, 0.30, 0, -0.16, 0.18); lerpRot(r.rShin, 0.16, 0, 0, 0.18);
+          } else if (arch === 'WILD_MAJIN') {
+              // Kid Buu / Super Buu: wild bouncy low crouch with swinging playful arms!
+              lerpRot(r.hips, 0.24, Math.sin(Date.now() * 0.008) * 0.25, 0, 0.24);
+              lerpRot(r.spine, 0.32 + breathe * 0.08, -Math.sin(Date.now() * 0.008) * 0.22, 0, 0.24);
+              lerpRot(r.lArm, -0.58 + breathe * 0.22, -0.35, -0.78, 0.24);
+              lerpRot(r.lForearm, -0.95, 0, 0, 0.24);
+              lerpRot(r.rArm, -0.58 - breathe * 0.22, 0.35, 0.78, 0.24);
+              lerpRot(r.rForearm, -0.95, 0, 0, 0.24);
+              lerpRot(r.lLeg, -0.48, 0, 0.28, 0.22); lerpRot(r.lShin, 0.72, 0, 0, 0.22);
+              lerpRot(r.rLeg, -0.22, 0, -0.28, 0.22); lerpRot(r.rShin, 0.56, 0, 0, 0.22);
+          } else if (arch === 'FUSION') {
+              // Gogeta / Vegito: loose cocky agile fusion stance
+              lerpRot(r.hips, 0.05, -0.38, 0, 0.18);
+              lerpRot(r.spine, 0.06 + breathe * 0.025, 0.26, 0, 0.18);
+              lerpRot(r.lArm, -1.08 + breathe * 0.05, -0.18, -0.44, 0.20);
+              lerpRot(r.lForearm, -1.02, 0, 0, 0.20);
+              lerpRot(r.rArm, -0.82 - breathe * 0.05, 0.22, 0.54, 0.20);
+              lerpRot(r.rForearm, -1.48, 0, 0, 0.20);
+              resetLower();
+          } else {
+              // Iconic orthodox DBZ martial-arts ready stance (Goku / Krillin / Gohan Base / etc.)
+              lerpRot(r.hips, 0.08, -0.32, 0, 0.18);
+              lerpRot(r.spine, 0.10 + breathe * 0.03, 0.22, 0, 0.18);
+              lerpRot(r.chest, 0.04 + breathe * 0.02, 0.12, 0, 0.18);
+              lerpRot(r.lArm, -1.18 + breathe * 0.04, -0.18, -0.32, 0.20);
+              lerpRot(r.lForearm, -1.42, 0, 0, 0.20);
+              lerpRot(r.rArm, -0.92 - breathe * 0.04, 0.28, 0.42, 0.20);
+              lerpRot(r.rForearm, -1.72, 0, 0, 0.20);
+              resetLower();
+          }
           break;
       case CharacterState.LANDING_POSE:
           lerpRot(r.spine, 0.5, 0, 0); lerpRot(r.lArm, -1.0, 0, -1.0); lerpRot(r.rArm, -1.0, 0, 1.0); lerpRot(r.lLeg, -1.5, 0, 0); lerpRot(r.lShin, 1.5, 0, 0); lerpRot(r.rLeg, -1.0, 0, 0); lerpRot(r.rShin, 1.5, 0, 0); break;
@@ -1068,27 +1278,82 @@ export class CharacterController {
           r.hips.position.x = (Math.random() - 0.5) * 0.14;
           break;
       case CharacterState.MOVE:
-          lerpRot(r.hips, 0.28, 0, 0, 0.25);
-          lerpRot(r.spine, 0.38, 0, 0, 0.25);
-          lerpRot(r.lArm, 0.48, 0, -0.40, 0.24);
-          lerpRot(r.rArm, 0.48, 0, 0.40, 0.24);
-          lerpRot(r.lForearm, -0.55, 0, 0, 0.24);
-          lerpRot(r.rForearm, -0.55, 0, 0, 0.24);
-          lerpRot(r.lLeg, -0.38, 0, 0, 0.24); lerpRot(r.lShin, 0.28, 0, 0, 0.24);
-          lerpRot(r.rLeg, 0.15, 0, 0, 0.24); lerpRot(r.rShin, 0.42, 0, 0, 0.24);
+          if (isUI) {
+              // Ultra Instinct serene upright effortless glide — arms relaxed, zero frantic bobbing!
+              const glideSway = this.uiDodgeTimer > 0 ? this.uiDodgeSide * 0.35 : Math.sin(Date.now() * 0.004) * 0.06;
+              lerpRot(r.hips, 0.10, -0.15, glideSway * 0.5, 0.25);
+              lerpRot(r.spine, 0.12, 0.12, glideSway, 0.25);
+              lerpRot(r.lArm, 0.26, 0, -0.22, 0.24);
+              lerpRot(r.rArm, 0.26, 0, 0.22, 0.24);
+              lerpRot(r.lForearm, -0.18, 0, 0, 0.24);
+              lerpRot(r.rForearm, -0.18, 0, 0, 0.24);
+              lerpRot(r.lLeg, 0.18, 0, 0.04, 0.24); lerpRot(r.lShin, 0.34, 0, 0, 0.24);
+              lerpRot(r.rLeg, 0.06, 0, -0.04, 0.24); lerpRot(r.rShin, 0.22, 0, 0, 0.24);
+          } else if (arch === 'EMPEROR' || arch === 'DIVINE') {
+              // Arrogant upright levitation glide (arms crossed/poised!)
+              lerpRot(r.hips, 0.12, 0, 0, 0.22);
+              lerpRot(r.spine, 0.10, 0, 0, 0.22);
+              lerpRot(r.lArm, 0.38, -0.35, -0.42, 0.22);
+              lerpRot(r.rArm, 0.38, 0.35, 0.42, 0.22);
+              lerpRot(r.lForearm, -1.05, 0, 0, 0.22);
+              lerpRot(r.rForearm, -1.05, 0, 0, 0.22);
+              lerpRot(r.lLeg, 0.22, 0, 0.04, 0.22); lerpRot(r.lShin, 0.45, 0, 0, 0.22);
+              lerpRot(r.rLeg, 0.14, 0, -0.04, 0.22); lerpRot(r.rShin, 0.28, 0, 0, 0.22);
+          } else {
+              lerpRot(r.hips, 0.28, 0, 0, 0.25);
+              lerpRot(r.spine, 0.38, 0, 0, 0.25);
+              lerpRot(r.lArm, 0.48, 0, -0.40, 0.24);
+              lerpRot(r.rArm, 0.48, 0, 0.40, 0.24);
+              lerpRot(r.lForearm, -0.55, 0, 0, 0.24);
+              lerpRot(r.rForearm, -0.55, 0, 0, 0.24);
+              lerpRot(r.lLeg, -0.38, 0, 0, 0.24); lerpRot(r.lShin, 0.28, 0, 0, 0.24);
+              lerpRot(r.rLeg, 0.15, 0, 0, 0.24); lerpRot(r.rShin, 0.42, 0, 0, 0.24);
+          }
           break;
 
       case CharacterState.DASH:
           resetForearms();
-          // Full aerodynamic Superman flight pose
-          r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.08, 0.42);
-          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0, 0.42);
-          lerpRot(r.spine, 0.1, 0, 0, 0.42);
-          lerpRot(r.head, -Math.PI / 2 + 0.35, 0, 0, 0.42);
-          lerpRot(r.lArm, 1.4, 0, -0.28, 0.42);
-          lerpRot(r.rArm, 1.4, 0, 0.28, 0.42);
-          lerpRot(r.lLeg, 0.08, 0, -0.06, 0.42);
-          lerpRot(r.rLeg, -0.08, 0, 0.06, 0.42);
+          if (isUI) {
+              // Ultra Instinct signature angled silver flash-glide (never a frantic horizontal Superman dive!)
+              r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, 0.62, 0.38);
+              r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0.22, 0.38);
+              lerpRot(r.spine, 0.18, -0.18, 0, 0.38);
+              lerpRot(r.head, -0.42, 0, 0, 0.38);
+              lerpRot(r.lArm, 0.72, 0, -0.45, 0.38);
+              lerpRot(r.rArm, 0.78, 0, 0.45, 0.38);
+              lerpRot(r.lLeg, 0.28, 0, -0.05, 0.38);
+              lerpRot(r.rLeg, -0.12, 0, 0.05, 0.38);
+          } else if (arch === 'TITAN') {
+              // Broly / Jiren roaring battering-ram dive
+              r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.15, 0.42);
+              r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0, 0.42);
+              lerpRot(r.spine, 0.18, 0, 0, 0.42);
+              lerpRot(r.head, -Math.PI / 2 + 0.28, 0, 0, 0.42);
+              lerpRot(r.lArm, -1.35, 0, -0.35, 0.42);
+              lerpRot(r.rArm, -1.35, 0, 0.35, 0.42);
+              lerpRot(r.lLeg, 0.22, 0, -0.14, 0.42);
+              lerpRot(r.rLeg, -0.12, 0, 0.14, 0.42);
+          } else if (arch === 'EMPEROR') {
+              // Frieza sleek pointed-torpedo glide
+              r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.06, 0.44);
+              r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0, 0.44);
+              lerpRot(r.spine, 0.04, 0, 0, 0.44);
+              lerpRot(r.head, -Math.PI / 2 + 0.28, 0, 0, 0.44);
+              lerpRot(r.rArm, -1.58, 0, 0.08, 0.44);
+              lerpRot(r.lArm, 1.48, 0, -0.18, 0.44);
+              lerpRot(r.lLeg, 0.04, 0, -0.02, 0.44);
+              lerpRot(r.rLeg, -0.04, 0, 0.02, 0.44);
+          } else {
+              // Full aerodynamic DBZ Superman flight pose
+              r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.08, 0.42);
+              r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0, 0.42);
+              lerpRot(r.spine, 0.1, 0, 0, 0.42);
+              lerpRot(r.head, -Math.PI / 2 + 0.35, 0, 0, 0.42);
+              lerpRot(r.lArm, 1.4, 0, -0.28, 0.42);
+              lerpRot(r.rArm, 1.4, 0, 0.28, 0.42);
+              lerpRot(r.lLeg, 0.08, 0, -0.06, 0.42);
+              lerpRot(r.rLeg, -0.08, 0, 0.06, 0.42);
+          }
           break;
 
       // 1. Xenoverse 2 Snappy Lead Left Jab (right hand guards jaw, hip pivots forward crisply)
@@ -1286,91 +1551,380 @@ export class CharacterController {
           lerpRot(r.lLeg, -0.82, -0.22, -0.48, 0.34); lerpRot(r.lShin, 1.24, 0, 0, 0.34);
           lerpRot(r.rLeg, -0.82, 0.22, 0.48, 0.34); lerpRot(r.rShin, 1.24, 0, 0, 0.34);
           break;
-      case CharacterState.BEAM_PREP:
-          forceUpright(0.12);
-          lerpRot(r.hips, 0.10, -0.65, 0, 0.32);
-          lerpRot(r.spine, 0.18, -0.55, 0, 0.32);
-          // Classic Kamehameha hip-cradle pullback!
-          lerpRot(r.lArm, -0.45, 0.65, 0.92, 0.32);
-          lerpRot(r.rArm, -0.45, -0.65, -0.92, 0.32);
-          lerpRot(r.lForearm, -0.85, 0, 0, 0.32);
-          lerpRot(r.rForearm, -0.85, 0, 0, 0.32);
-          lerpRot(r.lLeg, -0.48, 0, 0.14); lerpRot(r.lShin, 0.56, 0, 0);
-          lerpRot(r.rLeg, 0.42, 0, -0.14); lerpRot(r.rShin, 0.22, 0, 0);
-          break;
-      case CharacterState.BEAM_FIRE:
-      case CharacterState.BEAM_CLASH:
-          forceUpright(0.22);
-          r.hips.position.z = 0.22;
-          lerpRot(r.hips, 0.18, 0, 0, 0.42);
-          lerpRot(r.spine, 0.24, 0, 0, 0.42);
-          lerpRot(r.lArm, -1.58, 0.48, 0.48, 0.45);
-          lerpRot(r.rArm, -1.58, -0.48, -0.48, 0.45);
-          resetForearms();
-          lerpRot(r.lLeg, -0.52, 0, 0.15); lerpRot(r.lShin, 0.32, 0, 0);
-          lerpRot(r.rLeg, 0.56, 0, -0.15); lerpRot(r.rShin, 0.20, 0, 0);
-          break;
-      // Meteor Smash Cinematic Rapid Flurry Pose
-      case CharacterState.SPECIAL_RUSH: {
-          const beat = Math.floor(this.frameTimer / 5.5) % 4;
-          const phase = (this.frameTimer % 5.5) / 5.5;
-          const ext = Math.sin(phase * Math.PI);
-          forceUpright(0.22);
-          r.hips.position.z = 0.22 + ext * 0.18;
-          if (beat === 0 || beat === 2) {
-              const isL = beat === 0;
-              lerpRot(r.hips, 0.16, isL ? 0.5 * ext : -0.5 * ext, 0, 0.5);
-              lerpRot(r.spine, 0.24, isL ? 0.72 * ext : -0.72 * ext, 0, 0.5);
-              lerpRot(r.lArm, isL ? -1.62 : -1.2, -0.15, -0.25, 0.55);
-              lerpRot(r.rArm, isL ? -1.2 : -1.62, 0.15, 0.25, 0.55);
-              lerpRot(r.lForearm, isL ? -0.08 : -1.45, 0, 0, 0.55);
-              lerpRot(r.rForearm, isL ? -1.45 : -0.08, 0, 0, 0.55);
+      case CharacterState.BEAM_PREP: {
+          if (runUniqueSpecialPose('PREP')) break;
+          const spStyle = this.activeSpecialStyle || 'KAMEHAMEHA';
+          if (spStyle === 'SPECIAL_BEAM_CANNON') {
+              // Piccolo / Gohan Beast Makankosappo: two fingers raised directly to forehead temple!
+              forceUpright(0.06);
+              lerpRot(r.hips, 0.06, -0.32, 0, 0.30);
+              lerpRot(r.spine, 0.08, -0.22, 0, 0.30);
+              lerpRot(r.rArm, -2.18, 0.18, 0.16, 0.36);
+              lerpRot(r.rForearm, -1.78, -0.32, 0, 0.36);
+              lerpRot(r.lArm, -0.58, -0.24, -0.68, 0.30);
+              lerpRot(r.lForearm, -1.15, 0, 0, 0.30);
+              lerpRot(r.lLeg, -0.36, 0, 0.16); lerpRot(r.lShin, 0.40, 0, 0);
+              lerpRot(r.rLeg, 0.32, 0, -0.16); lerpRot(r.rShin, 0.22, 0, 0);
+          } else if (spStyle === 'FINAL_FLASH') {
+              // Vegeta Final Flash: iconic giant wide T-pose gathering lightning on BOTH outstretched palms!
+              forceUpright(0.04);
+              lerpRot(r.hips, 0.04, 0, 0, 0.28);
+              lerpRot(r.spine, -0.10, 0, 0, 0.28);
+              lerpRot(r.lArm, -0.35, 0, -1.68, 0.30);
+              lerpRot(r.rArm, -0.35, 0, 1.68, 0.30);
+              lerpRot(r.lForearm, -0.18, 0, 0, 0.30);
+              lerpRot(r.rForearm, -0.18, 0, 0, 0.30);
+              lerpRot(r.lLeg, -0.32, 0, -0.24); lerpRot(r.lShin, 0.36, 0, 0);
+              lerpRot(r.rLeg, 0.32, 0, 0.24); lerpRot(r.rShin, 0.28, 0, 0);
+          } else if (spStyle === 'GALICK_GUN') {
+              // Vegeta / Cabba Galick Gun: diagonal angled over-the-shoulder curled wrists!
+              forceUpright(-0.08);
+              lerpRot(r.hips, 0.08, -0.82, 0.12, 0.32);
+              lerpRot(r.spine, -0.22, -0.68, 0.18, 0.32);
+              lerpRot(r.lArm, -1.92, 0.55, 0.58, 0.32);
+              lerpRot(r.rArm, -1.65, -0.45, 0.42, 0.32);
+              lerpRot(r.lForearm, -1.15, 0, 0, 0.32);
+              lerpRot(r.rForearm, -0.95, 0, 0, 0.32);
+              lerpRot(r.lLeg, -0.42, 0, 0.18); lerpRot(r.rLeg, 0.40, 0, -0.18);
+          } else if (spStyle === 'MASENKO') {
+              // Gohan Masenko: crossed flat palms directly above forehead!
+              forceUpright(0.08);
+              lerpRot(r.hips, 0.06, 0, 0, 0.32);
+              lerpRot(r.spine, -0.14, 0, 0, 0.32);
+              lerpRot(r.lArm, -2.55, 0.38, 0.28, 0.36);
+              lerpRot(r.rArm, -2.55, -0.38, -0.28, 0.36);
+              lerpRot(r.lForearm, -0.92, 0, 0, 0.36);
+              lerpRot(r.rForearm, -0.92, 0, 0, 0.36);
+              lerpRot(r.lLeg, -0.32, 0, 0.14); lerpRot(r.rLeg, 0.32, 0, -0.14);
+          } else if (spStyle === 'BURNING_ATTACK') {
+              // Trunks Burning Attack: rapid anime hand-sign cross weave flicker!
+              const flick = Math.sin(this.frameTimer * 1.45);
+              forceUpright(0.10);
+              lerpRot(r.spine, 0.12, flick * 0.22, 0, 0.45);
+              lerpRot(r.lArm, -1.45 + flick * 0.38, 0.42, 0.48, 0.50);
+              lerpRot(r.rArm, -1.45 - flick * 0.38, -0.42, -0.48, 0.50);
+              lerpRot(r.lForearm, -1.25, 0, 0, 0.50);
+              lerpRot(r.rForearm, -1.25, 0, 0, 0.50);
+              resetLower();
+          } else if (spStyle === 'DEATH_BEAM') {
+              // Frieza Death Beam: cool upright single raised pointing hand!
+              forceUpright(0.02);
+              lerpRot(r.spine, -0.06, -0.36, 0, 0.35);
+              lerpRot(r.rArm, -1.62, 0.08, 0.12, 0.42);
+              lerpRot(r.rForearm, -0.08, 0, 0, 0.42);
+              lerpRot(r.lArm, 0.28, -0.32, -0.42, 0.30);
+              lerpRot(r.lForearm, -1.15, 0, 0, 0.30);
+              resetLower();
+          } else if (spStyle === 'MOUTH_WAVE') {
+              // Broly / Wrathful: primal roar pulling shoulders wide & head back!
+              forceUpright(-0.14);
+              lerpRot(r.spine, -0.38, 0, 0, 0.32);
+              lerpRot(r.head, -0.68, 0, 0, 0.36);
+              lerpRot(r.lArm, 0.35, 0, -1.28, 0.32);
+              lerpRot(r.rArm, 0.35, 0, 1.28, 0.32);
+              resetForearms();
+              lerpRot(r.lLeg, -0.42, 0, -0.26); lerpRot(r.rLeg, -0.42, 0, 0.26);
+          } else if (spStyle === 'HAKAI_DESTRUCTION') {
+              // Beerus / Toppo / Ultra Ego Hakai: stern outstretched single palm!
+              forceUpright(0.04);
+              lerpRot(r.spine, 0.08, -0.28, 0, 0.32);
+              lerpRot(r.rArm, -1.62, 0.04, 0.04, 0.38);
+              lerpRot(r.rForearm, -0.04, 0, 0, 0.38);
+              lerpRot(r.lArm, 0.26, 0, -0.32, 0.30);
               resetLower();
           } else {
-              // Spinning jumping kick beat!
-              lerpRot(r.hips, -0.12, 1.15 * ext, 0, 0.45);
-              lerpRot(r.spine, -0.22, -0.65 * ext, -0.35 * ext, 0.45);
-              lerpRot(r.rLeg, -1.95 * ext, 0.22, -0.35 * ext, 0.52);
-              lerpRot(r.rShin, 0.12, 0, 0, 0.52);
-              lerpRot(r.lLeg, 0.35, 0, 0);
+              // Classic Kamehameha hip-cradle pullback!
+              forceUpright(0.12);
+              lerpRot(r.hips, 0.10, -0.65, 0, 0.32);
+              lerpRot(r.spine, 0.18, -0.55, 0, 0.32);
+              lerpRot(r.lArm, -0.45, 0.65, 0.92, 0.32);
+              lerpRot(r.rArm, -0.45, -0.65, -0.92, 0.32);
+              lerpRot(r.lForearm, -0.85, 0, 0, 0.32);
+              lerpRot(r.rForearm, -0.85, 0, 0, 0.32);
+              lerpRot(r.lLeg, -0.48, 0, 0.14); lerpRot(r.lShin, 0.56, 0, 0);
+              lerpRot(r.rLeg, 0.42, 0, -0.14); lerpRot(r.rShin, 0.22, 0, 0);
           }
           break;
       }
-      // Spirit Bomb / Death Ball overhead energy gathering!
-      case CharacterState.SPECIAL_SPHERE_PREP:
-          forceUpright(-0.10);
-          r.hips.position.y = 0.96 + Math.sin(Date.now() * 0.012) * 0.03;
-          lerpRot(r.spine, -0.22, 0, 0, 0.24);
-          lerpRot(r.head, -0.48, 0, 0, 0.28);
-          lerpRot(r.lArm, -2.92, 0.12, -0.42, 0.24);
-          lerpRot(r.rArm, -2.92, -0.12, 0.42, 0.24);
-          lerpRot(r.lForearm, -0.22, 0, 0, 0.24);
-          lerpRot(r.rForearm, -0.22, 0, 0, 0.24);
-          lerpRot(r.lLeg, 0.18, 0, -0.18); lerpRot(r.lShin, 0.24, 0, 0);
-          lerpRot(r.rLeg, -0.18, 0, 0.18); lerpRot(r.rShin, 0.24, 0, 0);
+      case CharacterState.BEAM_FIRE:
+      case CharacterState.BEAM_CLASH: {
+          if (runUniqueSpecialPose('EXEC')) break;
+          const spStyle = this.activeSpecialStyle || 'KAMEHAMEHA';
+          if (spStyle === 'SPECIAL_BEAM_CANNON') {
+              // One-handed sharp forehead thrust with left arm pulled tight behind hip!
+              forceUpright(0.18);
+              r.hips.position.z = 0.24;
+              lerpRot(r.hips, 0.12, -0.28, 0, 0.42);
+              lerpRot(r.spine, 0.16, -0.35, 0, 0.42);
+              lerpRot(r.rArm, -1.62, 0.04, 0.04, 0.52);
+              lerpRot(r.lArm, 0.65, 0, -0.65, 0.42);
+              resetForearms();
+          } else if (spStyle === 'DEATH_BEAM') {
+              // Arrogant straight pointed index finger laser pose
+              forceUpright(0.06);
+              lerpRot(r.spine, 0.04, -0.36, 0, 0.42);
+              lerpRot(r.rArm, -1.62, 0.05, 0.06, 0.52);
+              lerpRot(r.lArm, 0.35, -0.28, -0.38, 0.38);
+              resetForearms();
+          } else if (spStyle === 'MOUTH_WAVE') {
+              // Head & chest thrust violently forward roaring beam!
+              forceUpright(0.32);
+              r.hips.position.z = 0.25;
+              lerpRot(r.spine, 0.46, 0, 0, 0.42);
+              lerpRot(r.head, -0.18, 0, 0, 0.42);
+              lerpRot(r.lArm, 0.52, 0, -1.18, 0.42);
+              lerpRot(r.rArm, 0.52, 0, 1.18, 0.42);
+              resetForearms();
+          } else if (spStyle === 'FINAL_FLASH') {
+              // Massive straight double-palm slam with braced wide stance!
+              forceUpright(0.24);
+              r.hips.position.z = 0.26;
+              lerpRot(r.spine, 0.28, 0, 0, 0.45);
+              lerpRot(r.lArm, -1.56, 0.22, 0.14, 0.50);
+              lerpRot(r.rArm, -1.56, -0.22, -0.14, 0.50);
+              resetForearms();
+          } else {
+              forceUpright(0.22);
+              r.hips.position.z = 0.22;
+              lerpRot(r.hips, 0.18, 0, 0, 0.42);
+              lerpRot(r.spine, 0.24, 0, 0, 0.42);
+              lerpRot(r.lArm, -1.58, 0.48, 0.48, 0.45);
+              lerpRot(r.rArm, -1.58, -0.48, -0.48, 0.45);
+              resetForearms();
+          }
+          lerpRot(r.lLeg, -0.52, 0, 0.15); lerpRot(r.lShin, 0.32, 0, 0);
+          lerpRot(r.rLeg, 0.56, 0, -0.15); lerpRot(r.rShin, 0.20, 0, 0);
           break;
-      case CharacterState.SPECIAL_SPHERE_FIRE:
-          forceUpright(0.28);
-          r.hips.position.z = 0.26;
-          lerpRot(r.spine, 0.42, 0, 0, 0.42);
-          lerpRot(r.lArm, -1.48, 0.24, 0.22, 0.45);
-          lerpRot(r.rArm, -1.48, -0.24, -0.22, 0.45);
-          resetForearms();
+      }
+      // Bespoke Rush Specials: Meteor Blow / UI Soaring Fist / Time Skip / Spirit Sword / Divine Lasso!
+      case CharacterState.SPECIAL_RUSH: {
+          if (runUniqueSpecialPose('EXEC')) break;
+          const spStyle = this.activeSpecialStyle || 'METEOR_BLOW';
+          if (spStyle === 'SOARING_FIST') {
+              // UI Goku calm upright shockwave-fist bursts!
+              const beat = Math.floor(this.frameTimer / 7.5) % 2;
+              const phase = (this.frameTimer % 7.5) / 7.5;
+              const ext = Math.sin(phase * Math.PI);
+              forceUpright(0.08);
+              lerpRot(r.spine, 0.08, beat === 0 ? 0.28 * ext : -0.28 * ext, 0, 0.45);
+              lerpRot(r.lArm, beat === 0 ? -1.58 : 0.22, 0, beat === 0 ? -0.06 : -0.25, 0.52);
+              lerpRot(r.rArm, beat === 1 ? -1.58 : 0.22, 0, beat === 1 ? 0.06 : 0.25, 0.52);
+              lerpRot(r.lForearm, beat === 0 ? -0.04 : -0.35, 0, 0, 0.52);
+              lerpRot(r.rForearm, beat === 1 ? -0.04 : -0.35, 0, 0, 0.52);
+              resetLower();
+          } else if (spStyle === 'TIME_SKIP') {
+              // Hit cool phantom-step assassin jab & turn-away snap!
+              const beat = Math.floor(this.frameTimer / 6.0) % 3;
+              const ext = Math.sin(((this.frameTimer % 6.0) / 6.0) * Math.PI);
+              forceUpright(0.14);
+              if (beat < 2) {
+                  lerpRot(r.spine, 0.14, (beat === 0 ? 0.55 : -0.55) * ext, 0, 0.55);
+                  lerpRot(r.rArm, beat === 0 ? -1.62 : 0.22, 0.12, 0.18, 0.58);
+                  lerpRot(r.lArm, beat === 1 ? -1.62 : 0.22, -0.12, -0.18, 0.58);
+                  resetForearms();
+              } else {
+                  lerpRot(r.spine, -0.08, -0.95, 0, 0.42);
+                  lerpRot(r.lArm, 0.25, 0, -0.32, 0.4);
+                  lerpRot(r.rArm, 0.25, 0, 0.32, 0.4);
+              }
+              resetLower();
+          } else if (spStyle === 'DIVINE_LASSO') {
+              // Goku Black sweeping summon arc -> crisp finger snap!
+              const p = Math.min(1, this.frameTimer / 45);
+              forceUpright(0.06);
+              if (p < 0.65) {
+                  lerpRot(r.spine, -0.06, Math.sin(p * Math.PI * 3) * 0.45, 0, 0.42);
+                  lerpRot(r.rArm, -1.55, -0.8 + p * 1.8, 0.65, 0.45);
+                  lerpRot(r.lArm, -0.55, 0.3, -0.45, 0.35);
+                  resetForearms();
+              } else {
+                  lerpRot(r.spine, 0.08, -0.35, 0, 0.45);
+                  lerpRot(r.rArm, -1.62, 0.15, 0.18, 0.50);
+                  lerpRot(r.rForearm, -0.65, 0, 0, 0.50);
+              }
+              resetLower();
+          } else {
+              // Meteor Blow brutal 4-beat choreography: gut punch -> uppercut -> spin kick -> overhead double-axe slam!
+              const beat = Math.floor(this.frameTimer / 7.0) % 4;
+              const phase = (this.frameTimer % 7.0) / 7.0;
+              const ext = Math.sin(phase * Math.PI);
+              forceUpright(0.20);
+              r.hips.position.z = 0.20 + ext * 0.20;
+              if (beat === 0) {
+                  lerpRot(r.spine, 0.24, 0.68 * ext, 0, 0.52);
+                  lerpRot(r.lArm, -1.55, -0.1, -0.15, 0.56);
+                  lerpRot(r.lForearm, -0.06, 0, 0, 0.56);
+                  lerpRot(r.rArm, -1.0, 0.2, 0.35, 0.45);
+              } else if (beat === 1) {
+                  // Rising uppercut!
+                  lerpRot(r.spine, -0.25 * ext, -0.65 * ext, 0, 0.52);
+                  lerpRot(r.rArm, -2.35 * ext, 0.15, 0.12, 0.56);
+                  lerpRot(r.rForearm, -0.65, 0, 0, 0.52);
+              } else if (beat === 2) {
+                  // Spinning jumping kick!
+                  lerpRot(r.hips, -0.12, 1.15 * ext, 0, 0.46);
+                  lerpRot(r.spine, -0.22, -0.65 * ext, -0.35 * ext, 0.46);
+                  lerpRot(r.rLeg, -1.98 * ext, 0.22, -0.35 * ext, 0.54);
+                  lerpRot(r.rShin, 0.12, 0, 0, 0.54);
+              } else {
+                  // Crushing overhead double-axe spike!
+                  const slam = Math.min(1, phase * 1.4);
+                  lerpRot(r.spine, -0.35 + slam * 1.15, 0, 0, 0.50);
+                  const armX = THREE.MathUtils.lerp(-2.75, -0.52, slam);
+                  lerpRot(r.lArm, armX, 0.18, 0.24, 0.50);
+                  lerpRot(r.rArm, armX, -0.18, -0.24, 0.50);
+                  resetForearms();
+              }
+              resetLower();
+          }
+          break;
+      }
+      // Bespoke Sphere / Orb Prep Poses (Spirit Bomb vs Death Ball vs Big Bang vs Stardust vs Final Explosion vs Hellzone!)
+      case CharacterState.SPECIAL_SPHERE_PREP: {
+          if (runUniqueSpecialPose('PREP')) break;
+          const spStyle = this.activeSpecialStyle || 'SPIRIT_BOMB';
+          if (spStyle === 'DEATH_BALL') {
+              // Frieza / Kid Buu arrogant single-arm raised fingertip supernova!
+              forceUpright(-0.08);
+              lerpRot(r.spine, -0.18, -0.28, 0, 0.26);
+              lerpRot(r.head, -0.36, 0, 0, 0.28);
+              lerpRot(r.rArm, -2.98, 0, 0.16, 0.30);
+              lerpRot(r.rForearm, -0.08, 0, 0, 0.30);
+              lerpRot(r.lArm, 0.28, -0.32, -0.45, 0.26);
+              lerpRot(r.lForearm, -0.95, 0, 0, 0.26);
+              resetLower();
+          } else if (spStyle === 'BIG_BANG') {
+              // Vegeta cool one-handed outstretched palm toss!
+              forceUpright(0.06);
+              lerpRot(r.spine, 0.08, -0.42, 0, 0.30);
+              lerpRot(r.rArm, -1.58, 0.08, 0.10, 0.36);
+              lerpRot(r.rForearm, -0.05, 0, 0, 0.36);
+              lerpRot(r.lArm, 0.38, 0, -0.45, 0.28);
+              resetLower();
+          } else if (spStyle === 'STARDUST_BREAKER') {
+              // Gogeta graceful raised open palm balancing rainbow crystal!
+              forceUpright(-0.04);
+              lerpRot(r.spine, -0.10, -0.22, 0, 0.26);
+              lerpRot(r.rArm, -2.35, 0.15, 0.42, 0.30);
+              lerpRot(r.rForearm, -0.55, 0, 0, 0.30);
+              lerpRot(r.lArm, 0.22, 0, -0.38, 0.26);
+              resetLower();
+          } else if (spStyle === 'FINAL_EXPLOSION') {
+              // Vegeta / Fat Buu arms crossed tight to chest bowing head before self-detonation!
+              forceUpright(0.16);
+              lerpRot(r.spine, 0.38, 0, 0, 0.32);
+              lerpRot(r.head, 0.48, 0, 0, 0.32);
+              lerpRot(r.lArm, -1.25, 0.55, 0.55, 0.34);
+              lerpRot(r.rArm, -1.25, -0.55, -0.55, 0.34);
+              lerpRot(r.lForearm, -1.65, 0, 0, 0.34);
+              lerpRot(r.rForearm, -1.65, 0, 0, 0.34);
+              r.hips.position.x = (Math.random() - 0.5) * 0.12;
+              resetLower();
+          } else if (spStyle === 'HELLZONE_GRENADE') {
+              // Piccolo arms casting wide outward directing hovering ring of ki orbs!
+              forceUpright(0.06);
+              lerpRot(r.spine, -0.06, Math.sin(this.frameTimer * 0.25) * 0.25, 0, 0.30);
+              lerpRot(r.lArm, -0.95, -0.35, -1.18, 0.30);
+              lerpRot(r.rArm, -0.95, 0.35, 1.18, 0.30);
+              resetForearms();
+              resetLower();
+          } else if (spStyle === 'SUPERNOVA_LANCE') {
+              // Bardock Riot Javelin / Broly: coiled javelin arm pulled back behind shoulder!
+              forceUpright(-0.06);
+              lerpRot(r.spine, -0.18, -0.78, 0, 0.30);
+              lerpRot(r.rArm, -2.18, -0.38, 0.85, 0.34);
+              lerpRot(r.rForearm, -0.82, 0, 0, 0.34);
+              lerpRot(r.lArm, -1.18, 0.25, -0.45, 0.28);
+              resetLower();
+          } else {
+              // Iconic Goku Spirit Bomb overhead skyward gather!
+              forceUpright(-0.10);
+              r.hips.position.y = 0.96 + Math.sin(Date.now() * 0.012) * 0.03;
+              lerpRot(r.spine, -0.22, 0, 0, 0.24);
+              lerpRot(r.head, -0.48, 0, 0, 0.28);
+              lerpRot(r.lArm, -2.92, 0.12, -0.42, 0.24);
+              lerpRot(r.rArm, -2.92, -0.12, 0.42, 0.24);
+              lerpRot(r.lForearm, -0.22, 0, 0, 0.24);
+              lerpRot(r.rForearm, -0.22, 0, 0, 0.24);
+              lerpRot(r.lLeg, 0.18, 0, -0.18); lerpRot(r.lShin, 0.24, 0, 0);
+              lerpRot(r.rLeg, -0.18, 0, 0.18); lerpRot(r.rShin, 0.24, 0, 0);
+          }
+          break;
+      }
+      case CharacterState.SPECIAL_SPHERE_FIRE: {
+          if (runUniqueSpecialPose('EXEC')) break;
+          const spStyle = this.activeSpecialStyle || 'SPIRIT_BOMB';
+          if (spStyle === 'FINAL_EXPLOSION') {
+              // Wide erupting chest release!
+              forceUpright(-0.14);
+              lerpRot(r.spine, -0.32, 0, 0, 0.45);
+              lerpRot(r.head, -0.58, 0, 0, 0.45);
+              lerpRot(r.lArm, 0.45, 0, -1.65, 0.45);
+              lerpRot(r.rArm, 0.45, 0, 1.65, 0.45);
+              resetForearms();
+          } else if (spStyle === 'DEATH_BALL' || spStyle === 'BIG_BANG' || spStyle === 'SUPERNOVA_LANCE') {
+              forceUpright(0.22);
+              r.hips.position.z = 0.24;
+              lerpRot(r.spine, 0.34, 0.48, 0, 0.44);
+              lerpRot(r.rArm, -1.52, -0.14, -0.10, 0.50);
+              lerpRot(r.lArm, 0.55, 0, -0.45, 0.40);
+              resetForearms();
+          } else {
+              forceUpright(0.28);
+              r.hips.position.z = 0.26;
+              lerpRot(r.spine, 0.42, 0, 0, 0.42);
+              lerpRot(r.lArm, -1.48, 0.24, 0.22, 0.45);
+              lerpRot(r.rArm, -1.48, -0.24, -0.22, 0.45);
+              resetForearms();
+          }
           lerpRot(r.lLeg, -0.45, 0, 0); lerpRot(r.rLeg, 0.48, 0, 0);
           break;
-      // SSJ3 Dragon Fist: soaring horizontal golden corkscrew punch!
-      case CharacterState.DRAGON_FIST:
-          resetForearms();
-          r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.12, 0.48);
-          r.hips.rotation.z = this.frameTimer * 0.16;
-          lerpRot(r.spine, 0.12, 0, 0, 0.42);
-          lerpRot(r.head, -Math.PI / 2 + 0.22, 0, 0, 0.42);
-          // Leading golden dragon fist piercing straight forward!
-          lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.52);
-          lerpRot(r.lArm, 1.45, 0, -0.35, 0.46);
-          lerpRot(r.lLeg, 0.14, 0, -0.08, 0.42);
-          lerpRot(r.rLeg, -0.22, 0, 0.08, 0.42);
+      }
+      // Dragon Fist OR Spirit Sword / Rosé Scythe 3-Slash Execution!
+      case CharacterState.DRAGON_FIST: {
+          if (runUniqueSpecialPose('EXEC')) break;
+          const spStyle = this.activeSpecialStyle || 'DRAGON_FIST';
+          if (spStyle === 'SPIRIT_SWORD') {
+              // Sweeping 3-hit energy blade / scythe combo!
+              const p = Math.min(1, this.frameTimer / 44);
+              forceUpright(0.16);
+              if (p < 0.34) {
+                  // Slash 1: Wide horizontal cleave!
+                  const u = p / 0.34;
+                  lerpRot(r.hips, 0.12, THREE.MathUtils.lerp(-1.1, 1.1, u), 0, 0.55);
+                  lerpRot(r.spine, 0.18, THREE.MathUtils.lerp(-0.9, 0.9, u), 0, 0.55);
+                  lerpRot(r.rArm, -1.45, THREE.MathUtils.lerp(-1.2, 1.2, u), 0.35, 0.58);
+                  resetForearms();
+              } else if (p < 0.68) {
+                  // Slash 2: Rising diagonal slash!
+                  const u = (p - 0.34) / 0.34;
+                  lerpRot(r.hips, -0.06, THREE.MathUtils.lerp(0.8, -0.8, u), 0, 0.55);
+                  lerpRot(r.spine, -0.18, THREE.MathUtils.lerp(0.7, -0.7, u), 0, 0.55);
+                  lerpRot(r.rArm, THREE.MathUtils.lerp(-0.4, -2.7, u), 0.25, THREE.MathUtils.lerp(1.1, -0.5, u), 0.58);
+                  resetForearms();
+              } else {
+                  // Slash 3: Crushing overhead execution!
+                  const u = (p - 0.68) / 0.32;
+                  lerpRot(r.hips, 0.22 * u, 0, 0, 0.55);
+                  lerpRot(r.spine, -0.35 + u * 1.15, 0, 0, 0.55);
+                  lerpRot(r.rArm, THREE.MathUtils.lerp(-2.85, -0.85, u), 0, 0.12, 0.60);
+                  resetForearms();
+              }
+              resetLower();
+          } else {
+              // SSJ3 / SSB / MUI Dragon Fist: coiled roar -> soaring horizontal golden corkscrew punch!
+              resetForearms();
+              r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.12, 0.48);
+              r.hips.rotation.z = this.frameTimer * 0.16;
+              lerpRot(r.spine, 0.12, 0, 0, 0.42);
+              lerpRot(r.head, -Math.PI / 2 + 0.22, 0, 0, 0.42);
+              lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.52);
+              lerpRot(r.lArm, 1.45, 0, -0.35, 0.46);
+              lerpRot(r.lLeg, 0.14, 0, -0.08, 0.42);
+              lerpRot(r.rLeg, -0.22, 0, 0.08, 0.42);
+          }
           break;
+      }
       case CharacterState.HIT_STUN:
           forceUpright(-0.22);
           r.hips.position.x = (Math.random() - 0.5) * 0.16;

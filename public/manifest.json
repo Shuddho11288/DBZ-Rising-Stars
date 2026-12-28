@@ -1,0 +1,18 @@
+{
+  "name": "Dragon Ball Z Rising Stars (Beta)",
+  "short_name": "DBZ Rising Stars",
+  "description": "3D anime arena fighter with flight, vanish combos, transformations, beam clashes, 249+ unique specials, and 38 fighters.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "/assets/aistudio/image_196c1344.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

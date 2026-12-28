@@ -102,12 +102,32 @@ export const isTouchMobileDevice = (): boolean => {
   return ua || (coarse && Math.min(window.innerWidth, window.innerHeight) <= 900);
 };
 
-export const requestMobileFullscreenLandscape = async () => {
+export const isIOSDevice = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const ua = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const touchMac = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  return ua || touchMac;
+};
+
+export const isStandalonePWA = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return !!nav.standalone || (window.matchMedia?.('(display-mode: fullscreen)').matches ?? false) || (window.matchMedia?.('(display-mode: standalone)').matches ?? false);
+};
+
+export const requestMobileFullscreenLandscape = async (): Promise<'ok' | 'ios-hint'> => {
+  // iPhone Safari/WebKit blocks Element.requestFullscreen() and screen.orientation.lock() by OS policy.
+  if (isIOSDevice()) {
+    try { window.scrollTo(0, 1); } catch {}
+    return 'ios-hint';
+  }
+
   try {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
     const docEl = document.documentElement as HTMLElement & {
       webkitRequestFullscreen?: () => Promise<void> | void;
     };
-    if (!document.fullscreenElement) {
+    if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
       if (docEl.requestFullscreen) {
         await docEl.requestFullscreen().catch(() => {});
       } else if (docEl.webkitRequestFullscreen) {
@@ -115,7 +135,7 @@ export const requestMobileFullscreenLandscape = async () => {
       }
     }
   } catch {
-    // Fullscreen can be blocked by iOS Safari or iframe permissions
+    // Fullscreen can be blocked by iframe permissions
   }
   try {
     const orientation = screen.orientation as ScreenOrientation & {
@@ -127,6 +147,11 @@ export const requestMobileFullscreenLandscape = async () => {
   } catch {
     // Orientation lock is not supported on all browsers
   }
+  try {
+    window.scrollTo(0, 1);
+    window.dispatchEvent(new Event('resize'));
+  } catch {}
+  return 'ok';
 };
 
 export const GameCanvas: React.FC = () => {
@@ -145,6 +170,9 @@ export const GameCanvas: React.FC = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [dismissPortrait, setDismissPortrait] = useState(false);
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
 
   const [selectedP1, setSelectedP1] = useState<CharacterStyle | null>(null);
@@ -156,16 +184,23 @@ export const GameCanvas: React.FC = () => {
   useEffect(() => {
     const syncViewport = () => {
       const mobile = isTouchMobileDevice();
+      const portrait = mobile && window.innerHeight > window.innerWidth;
       setIsMobile(mobile);
+      setIsIOS(isIOSDevice());
+      setIsStandalone(isStandalonePWA());
       setIsCompact(window.innerHeight < 560 || window.innerWidth < 768);
-      setIsPortrait(mobile && window.innerHeight > window.innerWidth);
+      setIsPortrait(portrait);
+      if (!portrait) setDismissPortrait(false);
     };
     syncViewport();
     window.addEventListener('resize', syncViewport);
     window.addEventListener('orientationchange', syncViewport);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncViewport);
     return () => {
       window.removeEventListener('resize', syncViewport);
       window.removeEventListener('orientationchange', syncViewport);
+      vv?.removeEventListener('resize', syncViewport);
     };
   }, []);
 
@@ -469,8 +504,8 @@ export const GameCanvas: React.FC = () => {
       {/* Decorative Overlays */}
       <div className="speed-lines absolute inset-0 opacity-20 pointer-events-none z-10" />
 
-      {/* Mobile Portrait Rotate-to-Landscape Prompt */}
-      {isMobile && isPortrait && (
+      {/* Mobile Portrait Rotate-to-Landscape Prompt (iPhone-safe with non-blocking fallback!) */}
+      {isMobile && isPortrait && !dismissPortrait && (
           <div className="fixed inset-0 z-[10050] bg-black/95 flex flex-col items-center justify-center p-6 text-center pointer-events-auto">
               <div className="w-16 h-10 border-4 border-yellow-400 rounded-md mb-5 animate-pulse flex items-center justify-center">
                   <div className="w-1.5 h-1.5 rounded-full bg-yellow-400 ml-auto mr-1" />
@@ -478,15 +513,48 @@ export const GameCanvas: React.FC = () => {
               <h2 className="text-2xl font-black italic text-yellow-400 tracking-widest mb-2">
                   ROTATE TO LANDSCAPE
               </h2>
-              <p className="text-xs text-gray-300 max-w-xs mb-6">
-                  Dragon Ball Z Rising Stars (Beta) plays best fullscreen in landscape orientation.
-              </p>
-              <button
-                  onClick={() => void requestMobileFullscreenLandscape()}
-                  className="px-8 py-3 bg-yellow-500 active:bg-yellow-400 text-black font-black italic uppercase tracking-wider rounded border-2 border-white shadow-[0_0_24px_rgba(234,179,8,0.6)]"
-              >
-                  Fullscreen &amp; Rotate
-              </button>
+              {isIOS ? (
+                  <div className="max-w-xs space-y-2.5 mb-6 text-xs text-gray-200 leading-relaxed">
+                      <p>
+                          Turn your iPhone sideways to play in landscape (make sure Portrait Orientation Lock is off in Control Center).
+                      </p>
+                      {!isStandalone && (
+                          <p className="text-amber-300/95 bg-amber-500/12 border border-amber-400/35 rounded-lg px-3 py-2 text-[11px]">
+                              iPhone browsers block auto-fullscreen. For true fullscreen without bars, tap{' '}
+                              <span className="font-bold text-white">Share → Add to Home Screen</span> and launch from the icon.
+                          </p>
+                      )}
+                  </div>
+              ) : (
+                  <p className="text-xs text-gray-300 max-w-xs mb-6">
+                      Dragon Ball Z Rising Stars (Beta) plays best fullscreen in landscape orientation.
+                  </p>
+              )}
+              <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-xs">
+                  {!isIOS && (
+                      <button
+                          type="button"
+                          onClick={() => void requestMobileFullscreenLandscape()}
+                          className="w-full px-6 py-3 bg-yellow-500 active:bg-yellow-400 text-black font-black italic uppercase tracking-wider rounded border-2 border-white shadow-[0_0_24px_rgba(234,179,8,0.6)] cursor-pointer"
+                      >
+                          Fullscreen &amp; Rotate
+                      </button>
+                  )}
+                  <button
+                      type="button"
+                      onClick={() => {
+                          setDismissPortrait(true);
+                          if (isIOS) void requestMobileFullscreenLandscape();
+                      }}
+                      className={`w-full px-6 py-2.5 font-bold uppercase tracking-wider rounded border cursor-pointer text-xs ${
+                          isIOS
+                              ? 'bg-amber-400 text-zinc-950 border-white font-black'
+                              : 'bg-zinc-900 text-zinc-200 border-white/25 hover:bg-zinc-800'
+                      }`}
+                  >
+                      {isIOS ? 'Continue' : 'Play in Portrait'}
+                  </button>
+              </div>
           </div>
       )}
 

@@ -192,6 +192,7 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
   const [stickActive, setStickActive] = useState(false);
   const [activeBtns, setActiveBtns] = useState<Record<string, boolean>>({});
   const [lHeld, setLHeld] = useState(false);
+  const [iosTip, setIosTip] = useState(false);
 
   // Track every pressed pointer so dragging outside ANY button immediately releases it (zero stuck keys!)
   const heldPointersRef = useRef<Map<number, { keyCode: string; el: HTMLElement; pad: number }>>(new Map());
@@ -466,7 +467,14 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
         {isMobile && (
           <button
             className="pointer-events-auto bg-gray-900/85 border border-yellow-400/60 text-yellow-300 w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition-transform"
-            onClick={() => void requestMobileFullscreenLandscape()}
+            onClick={() => {
+              void requestMobileFullscreenLandscape().then((res) => {
+                if (res === 'ios-hint') {
+                  setIosTip(true);
+                  window.setTimeout(() => setIosTip(false), 4500);
+                }
+              });
+            }}
             aria-label="Fullscreen Landscape"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -478,6 +486,12 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
           </button>
         )}
       </div>
+
+      {iosTip && (
+        <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 bg-zinc-950/92 border border-amber-400/65 text-amber-200 text-[11px] font-medium px-3.5 py-2 rounded-lg shadow-xl text-center max-w-[85vw] pointer-events-auto" onClick={() => setIosTip(false)}>
+          On iPhone, turn sideways &amp; use <span className="font-bold text-white">Share → Add to Home Screen</span> for true fullscreen.
+        </div>
+      )}
 
       {/* Player Stats (BT3 Style) - TOP LEFT */}
       <div className={`absolute ${isCompact ? 'top-2 left-2.5 w-[37vw] max-w-[260px]' : 'top-8 left-8 w-[38vw] max-w-[400px]'} min-w-[140px] transform -skew-x-12 origin-top-left z-10 pointer-events-none safe-left`}>

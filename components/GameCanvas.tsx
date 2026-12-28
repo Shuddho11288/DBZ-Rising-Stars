@@ -9,7 +9,7 @@ import { setTextureMaxAnisotropy } from '../services/CharacterTextures';
 import { DEFAULT_SETTINGS, DifficultyLevel, GameSettings, GraphicsQuality, loadSettings, MobileControlsMode, saveSettings } from '../services/settings';
 import { MapType } from '../types';
 
-type GameState = 'MENU' | 'CHAR_SELECT' | 'MAP_SELECT' | 'GAME';
+type GameState = 'MENU' | 'CHAR_SELECT' | 'MAP_SELECT' | 'GAME' | 'VIEW_CHARS';
 type SelectionPhase = 'P1' | 'P2';
 type MenuTab = 'HOME' | 'SETTINGS';
 
@@ -149,6 +149,8 @@ export const GameCanvas: React.FC = () => {
   const [selectedP1, setSelectedP1] = useState<CharacterStyle | null>(null);
   const [selectedP2, setSelectedP2] = useState<CharacterStyle | null>(null);
   const [selectedMap, setSelectedMap] = useState<MapType>('PLAINS');
+  const [showcaseStyle, setShowcaseStyle] = useState<CharacterStyle>('GOKU');
+  const [showcaseInfo, setShowcaseInfo] = useState<ReturnType<GameEngine['getShowcaseInfo']>>(null);
 
   useEffect(() => {
     const syncViewport = () => {
@@ -328,6 +330,36 @@ export const GameCanvas: React.FC = () => {
           engineRef.current.setPreviewFocusPhase(selectionPhase);
       }
   }, [gameState, selectionPhase]);
+
+  useEffect(() => {
+      if (gameState !== 'VIEW_CHARS') return;
+      const timer = setInterval(() => {
+          if (engineRef.current) {
+              setShowcaseInfo(engineRef.current.getShowcaseInfo());
+          }
+      }, 150);
+      return () => clearInterval(timer);
+  }, [gameState]);
+
+  const openViewCharacters = () => {
+      engineRef.current?.soundManager.resume();
+      const targetStyle = showcaseStyle || 'GOKU';
+      engineRef.current?.enterShowcase(targetStyle);
+      setShowcaseInfo(engineRef.current?.getShowcaseInfo() ?? null);
+      setGameState('VIEW_CHARS');
+  };
+
+  const closeViewCharacters = () => {
+      engineRef.current?.exitShowcase();
+      setMenuTab('SETTINGS');
+      setGameState('MENU');
+  };
+
+  const selectShowcaseFighter = (style: CharacterStyle) => {
+      setShowcaseStyle(style);
+      engineRef.current?.setShowcaseCharacter(style);
+      setShowcaseInfo(engineRef.current?.getShowcaseInfo() ?? null);
+  };
 
   useEffect(() => {
       saveSettings(settings);
@@ -667,6 +699,21 @@ export const GameCanvas: React.FC = () => {
                                       ))}
                                   </div>
                               </div>
+
+                              {/* Character Animation Showcase */}
+                              <div className="py-3 flex items-center justify-between gap-4">
+                                  <div>
+                                      <div className="font-semibold text-zinc-100">View characters</div>
+                                      <div className="text-xs text-zinc-400">Preview forms, melee, ki charge, and specials</div>
+                                  </div>
+                                  <button
+                                      type="button"
+                                      onClick={openViewCharacters}
+                                      className="px-4 py-1.5 rounded-md text-xs font-bold bg-amber-400/20 border border-amber-400/60 text-amber-200 hover:bg-amber-400 hover:text-zinc-950 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                  >
+                                      Open viewer
+                                  </button>
+                              </div>
                           </div>
 
                           <div className="mt-4 flex justify-end">
@@ -688,6 +735,233 @@ export const GameCanvas: React.FC = () => {
                   </div>
                   <div>{isMobile ? 'Tap Play for fullscreen landscape' : 'Beta release'}</div>
               </footer>
+          </div>
+      )}
+
+      {/* --- VIEW CHARACTERS 3D ANIMATION SHOWCASE --- */}
+      {gameState === 'VIEW_CHARS' && (
+          <div className="absolute inset-0 z-50 pointer-events-auto overflow-hidden">
+              {/* Interactive 360-Degree Horizontal Turntable Drag Zone */}
+              <div
+                  className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing touch-none"
+                  onPointerDown={(e) => {
+                      dragRef.current = { active: true, lastX: e.clientX, pointerId: e.pointerId };
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  }}
+                  onPointerMove={(e) => {
+                      if (!dragRef.current.active) return;
+                      const dx = e.clientX - dragRef.current.lastX;
+                      dragRef.current.lastX = e.clientX;
+                      engineRef.current?.rotateShowcase(dx * 0.0115);
+                  }}
+                  onPointerUp={(e) => {
+                      dragRef.current.active = false;
+                      try {
+                          if (dragRef.current.pointerId !== null) e.currentTarget.releasePointerCapture(dragRef.current.pointerId);
+                      } catch {}
+                      dragRef.current.pointerId = null;
+                  }}
+                  onPointerCancel={() => {
+                      dragRef.current.active = false;
+                      dragRef.current.pointerId = null;
+                  }}
+              />
+
+              {/* Subtle Top/Bottom Contrast Scrim */}
+              <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/65 pointer-events-none z-[11]" />
+
+              {/* Top Bar */}
+              <div className="absolute top-0 left-0 right-0 px-4 md:px-6 py-2.5 md:py-3 flex items-center justify-between gap-4 z-20 pointer-events-none safe-left safe-right">
+                  <button
+                      type="button"
+                      onClick={closeViewCharacters}
+                      className="pointer-events-auto px-4 py-1.5 bg-zinc-950/88 hover:bg-zinc-800 border border-white/20 text-white text-xs md:text-sm font-semibold rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                  >
+                      ← Back to Settings
+                  </button>
+                  <div className="text-right pointer-events-none">
+                      <h2 className="text-base md:text-2xl font-black italic text-white leading-none uppercase">
+                          View Characters
+                      </h2>
+                      <div className="text-[11px] md:text-xs text-amber-300/95 font-medium truncate">
+                          {showcaseStyle.replace(/_/g, ' ')}
+                          {showcaseInfo?.formName ? ` · ${showcaseInfo.formName}` : ''}
+                          {showcaseInfo?.activeLabel ? ` · ${showcaseInfo.activeLabel}` : ''}
+                      </div>
+                  </div>
+              </div>
+
+              {/* Left Roster Selector Panel */}
+              <div className="absolute top-14 md:top-16 bottom-3 left-2.5 md:left-5 w-[160px] sm:w-[200px] md:w-[240px] z-20 pointer-events-auto safe-left safe-bottom flex flex-col">
+                  <div className="bg-zinc-950/88 border border-white/12 rounded-xl p-2.5 flex flex-col h-full min-h-0 backdrop-blur-sm shadow-2xl">
+                      <div className="text-[11px] font-semibold text-zinc-400 px-1 pb-2 flex items-center justify-between">
+                          <span>Roster</span>
+                          <span className="tabular-nums">{characterList.length}</span>
+                      </div>
+                      <div className="flex-1 overflow-y-auto custom-scrollbar pr-1">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                              {characterList.map((ch) => {
+                                  const active = showcaseStyle === ch.id;
+                                  return (
+                                      <button
+                                          key={ch.id}
+                                          type="button"
+                                          onClick={() => selectShowcaseFighter(ch.id)}
+                                          className={`aspect-square rounded-lg border text-[9px] md:text-[10px] font-bold uppercase leading-tight p-1 flex items-center justify-center text-center transition-all cursor-pointer ${
+                                              active
+                                                  ? 'bg-amber-400 border-white text-zinc-950 shadow-md scale-[1.03]'
+                                                  : 'bg-white/5 border-white/12 text-zinc-200 hover:bg-white/15 hover:border-white/30'
+                                          }`}
+                                      >
+                                          {ch.name}
+                                      </button>
+                                  );
+                              })}
+                          </div>
+                      </div>
+                  </div>
+              </div>
+
+              {/* Right Animation Controls Panel */}
+              <div className="absolute top-14 md:top-16 bottom-3 right-2.5 md:right-5 w-[205px] sm:w-[240px] md:w-[272px] z-20 pointer-events-auto safe-right safe-bottom flex flex-col">
+                  <div className="bg-zinc-950/88 border border-white/12 rounded-xl p-3 flex flex-col gap-3 h-full overflow-y-auto custom-scrollbar backdrop-blur-sm shadow-2xl">
+                      {/* Forms / Transformations */}
+                      <div>
+                          <div className="text-[11px] font-semibold text-zinc-400 mb-1.5">
+                              Transformations
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                              {(showcaseInfo?.forms || []).map((f) => {
+                                  const isCurr = showcaseInfo?.formIndex === f.idx;
+                                  return (
+                                      <button
+                                          key={`${showcaseStyle}-${f.name}-${f.idx}`}
+                                          type="button"
+                                          onClick={() => {
+                                              engineRef.current?.setShowcaseForm(f.idx);
+                                              setShowcaseInfo(engineRef.current?.getShowcaseInfo() ?? null);
+                                          }}
+                                          className={`px-2 py-1 rounded-md text-[10px] md:text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                                              isCurr
+                                                  ? 'bg-amber-400 border-amber-200 text-zinc-950'
+                                                  : 'bg-white/5 border-white/12 text-zinc-200 hover:bg-white/15'
+                                          }`}
+                                      >
+                                          {f.name}
+                                      </button>
+                                  );
+                              })}
+                          </div>
+                      </div>
+
+                      {/* Basic Action Animations */}
+                      <div className="border-t border-white/10 pt-2.5">
+                          <div className="text-[11px] font-semibold text-zinc-400 mb-1.5">
+                              Actions
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                              {([
+                                  { id: 'MELEE', label: 'Melee Combo' },
+                                  { id: 'HEAVY', label: 'Heavy Blow' },
+                                  { id: 'KI_CHARGE', label: 'Ki Charge' },
+                                  { id: 'TRANSFORM', label: 'Next Form' },
+                                  { id: 'GUARD', label: 'Guard' },
+                                  { id: 'VANISH', label: 'Vanish Step' },
+                                  { id: 'IDLE', label: 'Idle Stance' },
+                              ] as const).map((act) => (
+                                  <button
+                                      key={act.id}
+                                      type="button"
+                                      onClick={() => {
+                                          engineRef.current?.playShowcaseAction(act.id);
+                                          setShowcaseInfo(engineRef.current?.getShowcaseInfo() ?? null);
+                                      }}
+                                      className={`px-2 py-1.5 rounded-md text-[10px] md:text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                                          act.id === 'IDLE' ? 'col-span-2 bg-white/5 border-white/12 text-zinc-300 hover:bg-white/15' : 'bg-white/8 border-white/15 text-white hover:bg-amber-400/25 hover:border-amber-300/60'
+                                      }`}
+                                  >
+                                      {act.label}
+                                  </button>
+                              ))}
+                          </div>
+                      </div>
+
+                      {/* Unique Special Attacks */}
+                      <div className="border-t border-white/10 pt-2.5">
+                          <div className="text-[11px] font-semibold text-zinc-400 mb-1.5">
+                              Special Attacks
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                              {(showcaseInfo?.specials || []).map((sp) => {
+                                  const accent = `#${sp.colorMain.toString(16).padStart(6, '0')}`;
+                                  return (
+                                      <button
+                                          key={`${showcaseStyle}-${showcaseInfo?.formIndex}-${sp.name}-${sp.idx}`}
+                                          type="button"
+                                          onClick={() => {
+                                              engineRef.current?.playShowcaseSpecial(sp.idx);
+                                              setShowcaseInfo(engineRef.current?.getShowcaseInfo() ?? null);
+                                          }}
+                                          className="w-full text-left px-2.5 py-2 rounded-md border border-white/12 bg-white/6 hover:bg-white/15 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                                      >
+                                          <div className="min-w-0">
+                                              <div className="text-[11px] font-bold text-white truncate">
+                                                  {sp.name}
+                                              </div>
+                                              <div className="text-[9px] text-zinc-400 uppercase tracking-wide">
+                                                  {sp.kind.replace(/_/g, ' ')}
+                                              </div>
+                                          </div>
+                                          <span
+                                              className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/40"
+                                              style={{ backgroundColor: accent }}
+                                          />
+                                      </button>
+                                  );
+                              })}
+                          </div>
+                      </div>
+                  </div>
+              </div>
+
+              {/* Center Bottom Turntable Controls */}
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 pointer-events-auto safe-bottom">
+                  <div className="flex items-center gap-1 bg-zinc-950/88 border border-white/15 rounded-lg p-1 shadow-xl">
+                      <button
+                          type="button"
+                          onClick={() => engineRef.current?.rotateShowcase(-Math.PI / 4)}
+                          className="w-8 h-8 flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 text-base font-bold cursor-pointer"
+                          aria-label="Rotate left"
+                      >
+                          &#8592;
+                      </button>
+                      <button
+                          type="button"
+                          onClick={() => engineRef.current?.setShowcaseYaw(0)}
+                          className="px-2.5 h-8 rounded text-[11px] font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap"
+                      >
+                          Front
+                      </button>
+                      <button
+                          type="button"
+                          onClick={() => engineRef.current?.setShowcaseYaw(Math.PI)}
+                          className="px-2.5 h-8 rounded text-[11px] font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap"
+                      >
+                          Back
+                      </button>
+                      <button
+                          type="button"
+                          onClick={() => engineRef.current?.rotateShowcase(Math.PI / 4)}
+                          className="w-8 h-8 flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 text-base font-bold cursor-pointer"
+                          aria-label="Rotate right"
+                      >
+                          &#8594;
+                      </button>
+                  </div>
+                  <span className="text-[10px] text-zinc-300/90 pointer-events-none hidden sm:block">
+                      Drag fighter to rotate 360°
+                  </span>
+              </div>
           </div>
       )}
 

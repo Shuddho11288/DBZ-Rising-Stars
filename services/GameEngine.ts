@@ -38,6 +38,14 @@ export class GameEngine {
   public previewP1: CharacterController | null = null;
   public previewP2: CharacterController | null = null;
   public previewBases: THREE.Group = new THREE.Group();
+  public showcaseChar: CharacterController | null = null;
+  public isShowcase: boolean = false;
+  public showcaseYaw: number = 0.25;
+  private showcaseComboStep: number = 0;
+  private showcaseComboTimer: number = 0;
+  private showcaseZoomOut: number = 0;
+  private showcaseHoldAction: 'IDLE' | 'KI_CHARGE' | 'GUARD' | 'NONE' = 'IDLE';
+  private showcaseActiveLabel: string = 'Idle';
   
   public soundManager: SoundManager;
   
@@ -106,6 +114,7 @@ export class GameEngine {
   private vanishChainCooldown: number = 0;
   private vanishChainResetTimer: number = 0;
   private pendingVanishHitBoost: number = 0;
+  private lastVanishOrigin: THREE.Vector3 | null = null;
   private pendingVanishSeq: {
     stage: 1 | 2;
     phase: 'DEPART' | 'WAITING' | 'STRIKING';
@@ -126,6 +135,13 @@ export class GameEngine {
   private afterimages: { group: THREE.Group; mat: THREE.MeshBasicMaterial; life: number; maxLife: number }[] = [];
   private afterimageGroup: THREE.Group;
   private specialFxGroup: THREE.Group;
+  private sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  private sharedSphereGeo = new THREE.SphereGeometry(0.24, 8, 6);
+  private sharedRingGeo = new THREE.RingGeometry(0.25, 0.52, 18);
+  private sharedTorusGeo = new THREE.TorusGeometry(0.95, 0.08, 6, 20);
+  private tmpVecA = new THREE.Vector3();
+  private tmpVecB = new THREE.Vector3();
+  private tmpQuat = new THREE.Quaternion();
 
   // Event Listener References for Cleanup
   private handleKeyDown: (e: KeyboardEvent) => void;
@@ -386,6 +402,200 @@ export class GameEngine {
       this.previewFocusPhase = phase;
   }
 
+  // --- VIEW CHARACTERS 3D ANIMATION SHOWCASE ---
+  public enterShowcase(style: CharacterStyle) {
+      this.isMenu = true;
+      this.isShowcase = true;
+      this.paused = false;
+      this.clearCharacters();
+      this.showcaseHoldAction = 'IDLE';
+      this.showcaseComboStep = 0;
+      this.showcaseComboTimer = 0;
+      this.showcaseZoomOut = 0;
+      this.setShowcaseCharacter(style);
+  }
+
+  public exitShowcase() {
+      this.isShowcase = false;
+      this.showcaseChar = null;
+      this.showcaseComboStep = 0;
+      this.showcaseComboTimer = 0;
+      this.showcaseHoldAction = 'IDLE';
+      this.setMenuMode();
+  }
+
+  public setShowcaseCharacter(style: CharacterStyle) {
+      this.clearSpecialState();
+      if (this.showcaseChar) {
+          this.scene.remove(this.showcaseChar.mesh);
+          this.showcaseChar = null;
+      }
+      this.previewBases.clear();
+      const baseGeo = new THREE.CylinderGeometry(1.65, 1.9, 0.55, 24);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x3b404c, roughness: 0.65, metalness: 0.18 });
+      const ped = new THREE.Mesh(baseGeo, baseMat);
+      ped.position.set(0, 11.02, 8);
+      ped.receiveShadow = true;
+      this.previewBases.add(ped);
+
+      const c = new CharacterController(this.getColorForStyle(style), new THREE.Vector3(0, 11.3, 8), style);
+      c.ki = c.maxKi;
+      c.surge = c.maxSurge;
+      this.showcaseChar = c;
+      this.scene.add(c.mesh);
+      this.showcaseYaw = 0.28;
+      c.mesh.rotation.set(0, this.showcaseYaw, 0);
+      c.setState(CharacterState.IDLE);
+      this.showcaseHoldAction = 'IDLE';
+      this.showcaseComboStep = 0;
+      this.showcaseZoomOut = 0;
+      this.showcaseActiveLabel = 'Idle';
+      this.soundManager.playDash();
+  }
+
+  public rotateShowcase(deltaRadians: number) {
+      this.showcaseYaw += deltaRadians;
+  }
+
+  public setShowcaseYaw(yawRadians: number) {
+      this.showcaseYaw = yawRadians;
+  }
+
+  public setShowcaseForm(formIndex: number) {
+      const c = this.showcaseChar;
+      if (!c) return;
+      const clamped = Math.max(0, Math.min(c.forms.length - 1, formIndex));
+      this.clearSpecialState();
+      this.showcaseComboStep = 0;
+      this.showcaseHoldAction = 'NONE';
+      c.position.set(0, 11.3, 8);
+      c.velocity.set(0, 0, 0);
+      c.currentFormIndex = clamped;
+      c.isTransformed = clamped > 0;
+      c.setState(CharacterState.TRANSFORM);
+      (c as any).applyForm(clamped);
+      c.ki = c.maxKi;
+      c.surge = c.maxSurge;
+      this.showcaseZoomOut = 0.45;
+      this.showcaseActiveLabel = `Transform: ${c.getCurrentForm().name}`;
+      this.soundManager.playCharge();
+      this.createSonicBoomRing(
+          new THREE.Vector3(0, 12.4, 8),
+          new THREE.Vector3(0, 1, 0),
+          c.getCurrentForm().auraColor,
+          1.9
+      );
+  }
+
+  public playShowcaseAction(action: 'IDLE' | 'MELEE' | 'HEAVY' | 'KI_CHARGE' | 'GUARD' | 'VANISH' | 'TRANSFORM') {
+      const c = this.showcaseChar;
+      if (!c) return;
+      this.clearSpecialState();
+      c.position.set(0, 11.3, 8);
+      c.velocity.set(0, 0, 0);
+      c.ki = c.maxKi;
+      this.showcaseComboStep = 0;
+      this.showcaseComboTimer = 0;
+
+      if (action === 'IDLE') {
+          this.showcaseHoldAction = 'IDLE';
+          this.showcaseZoomOut = 0;
+          c.setState(CharacterState.IDLE);
+          this.showcaseActiveLabel = 'Idle';
+      } else if (action === 'KI_CHARGE') {
+          this.showcaseHoldAction = 'KI_CHARGE';
+          this.showcaseZoomOut = 0.35;
+          c.setState(CharacterState.KI_CHARGE);
+          this.showcaseActiveLabel = 'Ki Charge';
+          this.soundManager.playCharge();
+      } else if (action === 'GUARD') {
+          this.showcaseHoldAction = 'GUARD';
+          this.showcaseZoomOut = 0;
+          c.setState(CharacterState.GUARD);
+          this.showcaseActiveLabel = 'Guard';
+          this.soundManager.playGuard();
+      } else if (action === 'HEAVY') {
+          this.showcaseHoldAction = 'NONE';
+          this.showcaseZoomOut = 0.25;
+          c.setState(CharacterState.ATTACK_HEAVY);
+          this.showcaseActiveLabel = 'Heavy Blow';
+          this.soundManager.playHeavyAttack();
+      } else if (action === 'VANISH') {
+          this.showcaseHoldAction = 'NONE';
+          this.showcaseZoomOut = 0.25;
+          this.spawnSubtleVanishGhost(c, c.position.clone());
+          c.vanishHideTimer = 0.08;
+          this.soundManager.playVanish();
+          this.showcaseActiveLabel = 'Vanishing Step';
+      } else if (action === 'MELEE') {
+          this.showcaseHoldAction = 'NONE';
+          this.showcaseZoomOut = 0.28;
+          this.showcaseComboStep = 1;
+          this.showcaseComboTimer = 0.28;
+          c.setState(CharacterState.ATTACK_LIGHT_1);
+          this.showcaseActiveLabel = 'Melee Combo';
+          this.soundManager.playLightAttack();
+      } else if (action === 'TRANSFORM') {
+          const nextIdx = c.currentFormIndex < c.forms.length - 1 ? c.currentFormIndex + 1 : 0;
+          this.setShowcaseForm(nextIdx);
+      }
+  }
+
+  public playShowcaseSpecial(slotIndex: number) {
+      const c = this.showcaseChar;
+      if (!c) return;
+      const form = c.getCurrentForm();
+      const spec = form.specials[slotIndex] || form.special;
+      if (!spec) return;
+      this.clearSpecialState();
+      c.position.set(0, 11.3, 8);
+      c.velocity.set(0, 0, 0);
+      c.mesh.rotation.set(0, this.showcaseYaw, 0);
+      c.ki = c.maxKi;
+      this.showcaseComboStep = 0;
+      this.showcaseHoldAction = 'NONE';
+      this.showcaseZoomOut = 1.0;
+      this.showcaseActiveLabel = spec.name;
+      this.performSpecialBySpec(c, null, spec, 0);
+  }
+
+  public getShowcaseInfo() {
+      const c = this.showcaseChar;
+      if (!c) return null;
+      const form = c.getCurrentForm();
+      return {
+          style: c.style,
+          formIndex: c.currentFormIndex,
+          formName: form.name,
+          forms: c.forms.map((f, idx) => ({ idx, name: f.name, auraColor: f.auraColor })),
+          specials: (form.specials || [form.special]).slice(0, 4).map((s, idx) => ({
+              idx,
+              name: s.name,
+              kind: s.kind,
+              colorMain: s.colorMain,
+          })),
+          activeLabel: this.showcaseActiveLabel,
+      };
+  }
+
+  private clearSpecialState() {
+      this.activeSpecialTimeout.forEach(id => clearTimeout(id));
+      this.activeSpecialTimeout = [];
+      this.activeSpecialIntervals.forEach(id => clearInterval(id));
+      this.activeSpecialIntervals = [];
+      this.activeDragonFX = [];
+      this.chargingSpheres = [];
+      this.customFX = [];
+      this.specialFxGroup.clear();
+      this.projectiles = [];
+      this.projectileGroup.clear();
+      if (this.showcaseChar?.beamMesh) {
+          this.showcaseChar.mesh.remove(this.showcaseChar.beamMesh);
+          this.showcaseChar.beamMesh = null;
+      }
+      this.showcaseChar?.attachEnergyWeapon(null);
+  }
+
   public setDifficulty(level: 'EASY' | 'NORMAL' | 'HARD') {
       this.difficulty = level;
   }
@@ -495,6 +705,7 @@ export class GameEngine {
       if (this.enemyShadow) { this.scene.remove(this.enemyShadow); this.enemyShadow = null; }
       if (this.previewP1) { this.scene.remove(this.previewP1.mesh); this.previewP1 = null; }
       if (this.previewP2) { this.scene.remove(this.previewP2.mesh); this.previewP2 = null; }
+      if (this.showcaseChar && !this.isShowcase) { this.scene.remove(this.showcaseChar.mesh); this.showcaseChar = null; }
       this.previewBases.clear();
       this.projectiles = [];
       this.projectileGroup.clear();
@@ -512,6 +723,7 @@ export class GameEngine {
       this.vanishChainCooldown = 0;
       this.vanishChainResetTimer = 0;
       this.pendingVanishHitBoost = 0;
+      this.lastVanishOrigin = null;
       this.pendingVanishSeq = null;
       this.aiPursuitCooldown = 0;
       this.aiGuardHoldTimer = 0;
@@ -644,6 +856,89 @@ export class GameEngine {
     }
 
     if (this.isMenu) {
+        if (this.isShowcase && this.showcaseChar) {
+            const sc = this.showcaseChar;
+            // Drive chained 8-hit melee preview combo cleanly
+            if (this.showcaseComboStep > 0) {
+                this.showcaseComboTimer -= rawDt;
+                if (this.showcaseComboTimer <= 0) {
+                    const seq: CharacterState[] = [
+                        CharacterState.ATTACK_LIGHT_1,
+                        CharacterState.ATTACK_LIGHT_2,
+                        CharacterState.ATTACK_LIGHT_3,
+                        CharacterState.ATTACK_LIGHT_4,
+                        CharacterState.ATTACK_LIGHT_5,
+                        CharacterState.ATTACK_LIGHT_6,
+                        CharacterState.ATTACK_LIGHT_7,
+                        CharacterState.ATTACK_FINISHER,
+                    ];
+                    if (this.showcaseComboStep < seq.length) {
+                        sc.setState(seq[this.showcaseComboStep]);
+                        this.showcaseComboStep === seq.length - 1 ? this.soundManager.playHeavyAttack() : this.soundManager.playLightAttack();
+                        this.showcaseComboStep++;
+                        this.showcaseComboTimer = this.showcaseComboStep === 6 ? 0.34 : 0.27;
+                    } else {
+                        this.showcaseComboStep = 0;
+                    }
+                }
+            }
+
+            // Re-pin gently on pedestal when returning to idle/held state
+            const inSpecial =
+                sc.state === CharacterState.BEAM_PREP ||
+                sc.state === CharacterState.BEAM_FIRE ||
+                sc.state === CharacterState.SPECIAL_RUSH ||
+                sc.state === CharacterState.SPECIAL_SPHERE_PREP ||
+                sc.state === CharacterState.SPECIAL_SPHERE_FIRE ||
+                sc.state === CharacterState.DRAGON_FIST;
+
+            if (sc.state === CharacterState.IDLE && this.showcaseHoldAction !== 'NONE') {
+                if (this.showcaseHoldAction === 'KI_CHARGE') sc.setState(CharacterState.KI_CHARGE);
+                else if (this.showcaseHoldAction === 'GUARD') sc.setState(CharacterState.GUARD);
+                else this.showcaseActiveLabel = 'Idle';
+            } else if (sc.state === CharacterState.IDLE && this.showcaseHoldAction === 'NONE' && this.showcaseComboStep === 0) {
+                this.showcaseActiveLabel = 'Idle';
+            }
+
+            sc.position.set(0, 11.3, 8);
+            sc.velocity.set(0, 0, 0);
+            sc.mesh.rotation.set(0, this.showcaseYaw, 0);
+            sc.update(dt, 11.3);
+            // Keep yaw locked to user turntable even after CharacterController.update()
+            sc.mesh.rotation.set(0, this.showcaseYaw, 0);
+
+            // Live showcase projectile flight (beams, spheres, orbs, bolts!)
+            for (let i = this.projectiles.length - 1; i >= 0; i--) {
+                const proj = this.projectiles[i];
+                proj.mesh.position.addScaledVector(proj.velocity, dt);
+                if (proj.isSphereSpecial) {
+                    proj.mesh.rotation.y += dt * 4.5;
+                    proj.mesh.rotation.x += dt * 2.1;
+                }
+                proj.life -= dt;
+                if (proj.life <= 0) {
+                    if (proj.isSphereSpecial) this.createMassiveExplosion(proj.mesh.position, proj.colorMain ?? 0x38bdf8);
+                    this.projectileGroup.remove(proj.mesh);
+                    this.projectiles.splice(i, 1);
+                }
+            }
+
+            this.updateBeams(dt);
+            this.updateSpecialFX(dt);
+            this.updateParticles(dt);
+            this.updateAfterimages(dt);
+
+            // Smooth cinematic studio framing — gently pulls back for giant beams/auras!
+            const targetZoom = inSpecial ? 1.0 : sc.state === CharacterState.KI_CHARGE || sc.state === CharacterState.TRANSFORM ? 0.42 : 0.0;
+            this.showcaseZoomOut = THREE.MathUtils.lerp(this.showcaseZoomOut, targetZoom, 0.08);
+            const camZ = 12.1 + this.showcaseZoomOut * 2.8;
+            const camY = 12.55 + this.showcaseZoomOut * 0.7;
+            this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, 0.0, 0.12);
+            this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, camY, 0.12);
+            this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, camZ, 0.12);
+            this.camera.lookAt(0, 12.25 + this.showcaseZoomOut * 0.25, 8);
+            return;
+        }
         if (this.player) {
             if (this.player.state !== CharacterState.KI_CHARGE) this.player.setState(CharacterState.KI_CHARGE);
             this.player.update(dt, this.calculateTerrainHeight(this.player.position.x, this.player.position.z));
@@ -748,10 +1043,21 @@ export class GameEngine {
                 seq.approachDir.copy(flightDir);
                 seq.departOrigin.copy(origin);
 
-                // Teleport well AHEAD along enemy flight path so you visibly stand waiting as they hurtle toward you
-                const interceptLead = isFinal ? 12.0 : 10.5;
-                const dest = e.position.clone().addScaledVector(flightDir, interceptLead);
-                if (isFinal) dest.y += 0.5;
+                // Teleport well AHEAD along enemy flight path so you visibly stand waiting as they hurtle toward you.
+                // On Stage 2 (Final Blow), prevent ping-ponging back to the Stage 1 starting spot!
+                const interceptLead = isFinal ? 11.5 : 10.5;
+                let dest = e.position.clone().addScaledVector(flightDir, interceptLead);
+                if (isFinal) {
+                    if (this.lastVanishOrigin && dest.distanceTo(this.lastVanishOrigin) < 12.0) {
+                        // Pivot cleanly to a fresh forward-diagonal high aerial angle away from Stage 1's start!
+                        const sideAxis = new THREE.Vector3(0, 1, 0);
+                        const rotatedDir = flightDir.clone().applyAxisAngle(sideAxis, seq.camSideSign * 1.9);
+                        dest = e.position.clone().addScaledVector(rotatedDir, interceptLead);
+                    }
+                    dest.y += 2.2;
+                } else {
+                    this.lastVanishOrigin = origin.clone();
+                }
 
                 const MAP_LIMIT = 368;
                 const dSq = dest.x * dest.x + dest.z * dest.z;
@@ -1146,18 +1452,14 @@ export class GameEngine {
             const vanishDir = enemyDanger ? null : isMoving ? moveVector.clone().normalize() : null;
             this.performVanish(this.player, vanishDir, this.enemy);
             if (enemyDanger) {
-                // PERFECT VANISH! Brief slow-mo, Surge boost & crisp counter behind opponent!
-                this.slowMoFactor = 0.38;
-                this.slowMoTimer = 0.30;
+                // PERFECT VANISH! Brief slow-mo, Surge boost & crisp counter behind opponent (subtle, no aura bloat!)
+                this.slowMoFactor = 0.42;
+                this.slowMoTimer = 0.24;
                 this.player.surge = Math.min(this.player.maxSurge, this.player.surge + 18);
                 this.player.ki = Math.min(this.player.maxKi, this.player.ki + 8);
-                this.showCallout('PERFECT VANISH!', '#38bdf8', 0.9);
-                this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), 0x38bdf8, 1.8);
-                this.cameraFovTarget = 70;
-                this.cameraShake = Math.max(this.cameraShake, 0.5);
-            } else {
-                this.cameraFovTarget = 67;
-                this.cameraShake = Math.max(this.cameraShake, 0.24);
+                this.showCallout('PERFECT VANISH!', '#38bdf8', 0.85);
+                this.cameraFovTarget = 64;
+                this.cameraShake = Math.max(this.cameraShake, 0.16);
             }
             return;
         }
@@ -1392,22 +1694,22 @@ export class GameEngine {
       const dest = origin.clone();
 
       if (dir && dir.lengthSq() > 0.01) {
-          // Directional DBZ Kakarot step-vanish dodge!
-          dest.addScaledVector(dir.clone().normalize(), 9.5);
+          // Crisp tight step-vanish dodge distance (no excessive teleporting!)
+          dest.addScaledVector(dir.clone().normalize(), 5.0);
       } else if (target) {
-          // Neutral X: Snap-vanish directly behind the opponent (or blink closer if far away!)
+          // Neutral X: tight blink behind opponent if close, otherwise modest step closer
           const toTarget = new THREE.Vector3().subVectors(target.position, origin);
           const dist = toTarget.length();
-          if (dist <= 24) {
+          if (dist <= 15) {
               const targetFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(target.mesh.quaternion).normalize();
-              dest.copy(target.position).addScaledVector(targetFwd, -3.2);
+              dest.copy(target.position).addScaledVector(targetFwd, -2.6);
               dest.y = Math.max(dest.y, target.position.y);
           } else {
-              dest.addScaledVector(toTarget.normalize(), 15.0);
+              dest.addScaledVector(toTarget.normalize(), 6.5);
           }
       } else {
           const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(char.mesh.quaternion).normalize();
-          dest.addScaledVector(fwd, 9.5);
+          dest.addScaledVector(fwd, 5.0);
       }
 
       // Clamp to arena bounds & keep above terrain
@@ -1421,35 +1723,54 @@ export class GameEngine {
       const gY = this.calculateTerrainHeight(dest.x, dest.z);
       if (dest.y < gY) dest.y = gY;
 
-      // Spawn chain of fading ghost afterimages bridging origin -> destination
-      const steps = 5;
-      const auraCol = char.getCurrentForm().auraColor;
-      const travelDir = new THREE.Vector3().subVectors(dest, origin);
-      const travelNorm = travelDir.lengthSq() > 0.001 ? travelDir.clone().normalize() : new THREE.Vector3(0, 0, 1);
+      // Clean, minimal DBZ vanishing step: single subtle faded silhouette at departure, zero aura explosion/rings
+      this.spawnSubtleVanishGhost(char, origin);
 
-      for (let i = 0; i < steps; i++) {
-          const frac = i / steps;
-          const ghostPos = origin.clone().lerp(dest, frac);
-          this.spawnAfterimageAt(char, ghostPos, i === 0 ? 0.58 : 0.34 - frac * 0.05);
-      }
-
-      // Crisp vanish burst rings & vertical warp streak at departure and arrival
-      this.createVanishBurst(origin.clone().add(new THREE.Vector3(0, 1.0, 0)), travelNorm, auraCol);
-      this.createVanishBurst(dest.clone().add(new THREE.Vector3(0, 1.0, 0)), travelNorm, auraCol);
-
-      // Teleport fighter, blink briefly invisible, grant brief dodge i-frames, face opponent
+      // Teleport fighter, brief blink hide, dodge i-frames, face opponent upright
       char.position.copy(dest);
       char.velocity.set(0, 0, 0);
       char.setState(CharacterState.IDLE);
-      char.vanishHideTimer = 0.075;
+      char.vanishHideTimer = 0.055;
       char.invulnTimer = 0.22;
       char.mesh.position.copy(dest);
       if (target) {
-          const look = target.position.clone();
-          look.y = dest.y;
-          char.mesh.lookAt(look);
+          this.setYawFacing(char, target.position.x, target.position.z);
       }
       this.soundManager.playVanish();
+  }
+
+  private setYawFacing(char: CharacterController, toX: number, toZ: number) {
+      const dx = toX - char.position.x;
+      const dz = toZ - char.position.z;
+      if (dx * dx + dz * dz > 0.0001) {
+          char.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+      }
+  }
+
+  private spawnSubtleVanishGhost(char: CharacterController, pos: THREE.Vector3) {
+      if (this.afterimages.length >= 12) {
+          const oldest = this.afterimages.shift()!;
+          this.afterimageGroup.remove(oldest.group);
+          oldest.mat.dispose();
+      }
+      const mat = new THREE.MeshBasicMaterial({
+          color: 0xe2e8f0,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+      });
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(this.sharedBoxGeo, mat);
+      body.scale.set(0.48, 0.85, 0.28);
+      body.position.y = 1.15;
+      g.add(body);
+      const head = new THREE.Mesh(this.sharedSphereGeo, mat);
+      head.position.y = 1.76;
+      g.add(head);
+      g.position.copy(pos);
+      g.quaternion.copy(char.mesh.quaternion);
+      this.afterimageGroup.add(g);
+      this.afterimages.push({ group: g, mat, life: 0.14, maxLife: 0.14 });
   }
 
   // Smart, Reactive DBZ Rival AI (anti-spam vanish escapes, held guard, Ki-charge punish, knockback chase & difficulty scaling!)
@@ -1928,13 +2249,8 @@ export class GameEngine {
                       char.mesh.remove(char.beamMesh);
                       char.beamMesh = null;
                   }
-                  if (target && !target.isDead) {
-                      const flat = target.position.clone();
-                      flat.y = char.position.y;
-                      char.mesh.lookAt(flat);
-                  }
+                  this.aimBeamGroupAtTarget(group, char, target, yOffset, zOffset);
                   group.userData.isCustomBeam = true;
-                  group.position.set(0, yOffset, zOffset);
                   char.mesh.add(group);
                   char.beamMesh = group;
                   char.setState(CharacterState.BEAM_FIRE);
@@ -2153,9 +2469,10 @@ export class GameEngine {
               animStyle === 'MOUTH_WAVE' ? buildWideFlashBeam(special, 1.45) :
               buildStandardBeam(special);
 
+          const legacyYOffset = animStyle === 'SPECIAL_BEAM_CANNON' ? 1.46 : animStyle === 'MOUTH_WAVE' ? 1.52 : 1.28;
+          this.aimBeamGroupAtTarget(beamGroup, char, target, legacyYOffset, 0.55);
           char.mesh.add(beamGroup);
           char.beamMesh = beamGroup;
-          beamGroup.position.y = animStyle === 'SPECIAL_BEAM_CANNON' ? 1.46 : animStyle === 'MOUTH_WAVE' ? 1.52 : 1.28;
 
           this.scheduleSpecial(() => {
               if (char.beamMesh === beamGroup) {
@@ -2671,8 +2988,37 @@ export class GameEngine {
       }
   }
 
+  private aimBeamGroupAtTarget(group: THREE.Group, char: CharacterController, target: CharacterController | null, yOffset: number, zOffset: number) {
+      group.position.set(0, yOffset, zOffset);
+      group.userData.yOffset = yOffset;
+      group.userData.zOffset = zOffset;
+      group.userData.target = target;
+      if (target && !target.isDead) {
+          this.setYawFacing(char, target.position.x, target.position.z);
+          const dx = target.position.x - char.position.x;
+          const dz = target.position.z - char.position.z;
+          const dy = (target.position.y + 1.15) - (char.position.y + yOffset);
+          const horiz = Math.max(0.01, Math.hypot(dx, dz));
+          const pitch = THREE.MathUtils.clamp(-Math.atan2(dy, horiz), -1.25, 1.25);
+          group.rotation.set(pitch, 0, 0);
+      } else {
+          group.rotation.set(0, 0, 0);
+      }
+  }
+
   private updateBeams(dt: number) {
-     const animateBeam = (beam: THREE.Group) => {
+     const animateBeam = (beam: THREE.Group, owner: CharacterController) => {
+         // Smoothly track vertical elevation difference so beams never miss above/below targets
+         const tgt: CharacterController | null | undefined = beam.userData?.target;
+         if (tgt && !tgt.isDead && owner.state === CharacterState.BEAM_FIRE && !this.beamClash) {
+             const yOff = beam.userData?.yOffset ?? 1.28;
+             const dx = tgt.position.x - owner.position.x;
+             const dz = tgt.position.z - owner.position.z;
+             const dy = (tgt.position.y + 1.15) - (owner.position.y + yOff);
+             const horiz = Math.max(0.01, Math.hypot(dx, dz));
+             const desiredPitch = THREE.MathUtils.clamp(-Math.atan2(dy, horiz), -1.25, 1.25);
+             beam.rotation.x = THREE.MathUtils.lerp(beam.rotation.x, desiredPitch, Math.min(1, dt * 8.5));
+         }
          if (beam.userData?.isCustomBeam) {
              const pulse = 1.0 + Math.sin(Date.now() * 0.055) * 0.24;
              beam.children.forEach((child, idx) => {
@@ -2712,8 +3058,8 @@ export class GameEngine {
              spirals.children.forEach((r, i) => { r.rotation.z += 2 * dt * (i%2===0 ? 1 : -1); r.position.z += 5 * dt; if (r.position.z > 40) r.position.z = 0; });
          }
      };
-     if (this.player?.beamMesh) animateBeam(this.player.beamMesh);
-     if (this.enemy?.beamMesh) animateBeam(this.enemy.beamMesh);
+     if (this.player?.beamMesh) animateBeam(this.player.beamMesh, this.player);
+     if (this.enemy?.beamMesh) animateBeam(this.enemy.beamMesh, this.enemy);
   }
 
   private resolveCombat() {
@@ -2792,9 +3138,19 @@ export class GameEngine {
           if (knockbackDir.lengthSq() > 0.001) knockbackDir.normalize();
           else knockbackDir.set(0, 0, -1);
 
+          // On Stage 1 vanish blow, launch opponent FORWARD along a fresh aerial diagonal rather than straight back to start!
+          if (vanishBoost === 1 && this.lastVanishOrigin && attacker === this.player) {
+              const fwdFromOrigin = defender.position.clone().sub(this.lastVanishOrigin);
+              fwdFromOrigin.y = 0;
+              if (fwdFromOrigin.lengthSq() > 0.5) {
+                  fwdFromOrigin.normalize();
+                  knockbackDir.lerp(fwdFromOrigin, 0.72).normalize();
+              }
+          }
+
           const kbMult = vanishBoost === 2 ? 1.42 : vanishBoost === 1 ? 1.18 : 1.0;
           const kVel = knockbackDir.multiplyScalar(attackData.knockbackForce * kbMult);
-          kVel.y += vanishBoost === 2 ? Math.max(7.5, attackData.knockbackUp * 1.25) : attackData.knockbackUp;
+          kVel.y += vanishBoost === 2 ? Math.max(7.5, attackData.knockbackUp * 1.25) : vanishBoost === 1 ? Math.max(4.5, attackData.knockbackUp) : attackData.knockbackUp;
           const aiScale = attacker === this.enemy ? this.getAiDamageScale() : 1.0;
           const dmgMult = vanishBoost === 2 ? 1.45 : vanishBoost === 1 ? 1.20 : 1.0;
           const dmg = attackData.damage * attacker.getCurrentForm().damageMult * aiScale * dmgMult;
@@ -2816,31 +3172,46 @@ export class GameEngine {
           applyMeleeHit(e, p, eHit.data, eHit.isVanishFollowUp, eHit.vanishBoost);
       }
 
+      const getBeamWorldDir = (char: CharacterController, out: THREE.Vector3): THREE.Vector3 => {
+          out.set(0, 0, 1);
+          if (char.beamMesh) {
+              char.beamMesh.getWorldQuaternion(this.tmpQuat);
+              return out.applyQuaternion(this.tmpQuat).normalize();
+          }
+          return out.applyQuaternion(char.mesh.quaternion).normalize();
+      };
+
       if (p.state === CharacterState.BEAM_FIRE && e.state === CharacterState.BEAM_FIRE && !this.beamClash) {
-          const pDir = new THREE.Vector3(0,0,1).applyQuaternion(p.mesh.quaternion);
-          const eDir = new THREE.Vector3(0,0,1).applyQuaternion(e.mesh.quaternion);
-          if (pDir.dot(eDir) < -0.8) this.initiateBeamClash();
+          const pDir = getBeamWorldDir(p, this.tmpVecA);
+          const eDir = getBeamWorldDir(e, this.tmpVecB);
+          if (pDir.dot(eDir) < -0.78) this.initiateBeamClash();
       }
       
       const checkBeamHit = (attacker: CharacterController, defender: CharacterController) => {
           if (attacker.state === CharacterState.BEAM_FIRE && !this.beamClash && this.beamHitCooldown <= 0) {
-              const dir = new THREE.Vector3(0,0,1).applyQuaternion(attacker.mesh.quaternion);
-              const toDef = defender.position.clone().sub(attacker.position);
-              const dist = toDef.length();
-              toDef.normalize();
-              if (dir.dot(toDef) > 0.93 && dist < 44 && defender.invulnTimer <= 0) {
+              const dir = getBeamWorldDir(attacker, this.tmpVecA);
+              const origin = this.tmpVecB;
+              if (attacker.beamMesh) attacker.beamMesh.getWorldPosition(origin);
+              else origin.copy(attacker.position).add(new THREE.Vector3(0, 1.28, 0));
+              const tx = defender.position.x - origin.x;
+              const ty = (defender.position.y + 1.15) - origin.y;
+              const tz = defender.position.z - origin.z;
+              const along = tx * dir.x + ty * dir.y + tz * dir.z;
+              const perpDistSq = (tx * tx + ty * ty + tz * tz) - along * along;
+              const hitRadius = 3.1;
+              if (along >= -0.5 && along < 48 && perpDistSq <= hitRadius * hitRadius && defender.invulnTimer <= 0) {
                   this.beamHitCooldown = 0.24; // Fair rhythmic beam damage ticks!
                   const aiScale = attacker === this.enemy ? this.getAiDamageScale() : 1.0;
                   const specDmg = attacker.activeSpecial?.damage ?? attacker.getCurrentForm().special.damage;
                   const dmg = specDmg * 0.16 * attacker.getCurrentForm().damageMult * aiScale;
-                  defender.takeDamage(dmg, dir.multiplyScalar(2.6), 20);
+                  defender.takeDamage(dmg, dir.clone().multiplyScalar(2.6), 20);
                   if (defender.state === CharacterState.GUARD) {
                       this.soundManager.playGuard(); this.createBlockEffect(defender.position.clone().add(new THREE.Vector3(0,1,0)));
                       defender.surge = Math.min(defender.maxSurge, defender.surge + 5);
                   } else {
                       this.soundManager.playHit(true);
                       this.createImpactEffect(defender.position.clone().add(new THREE.Vector3(0,1.1,0)), attacker.activeSpecial?.colorMain ?? attacker.getCurrentForm().auraColor, false);
-                      this.cameraShake = Math.max(this.cameraShake, 0.5);
+                      this.cameraShake = Math.max(this.cameraShake, 0.45);
                   }
               }
           }
@@ -2930,49 +3301,56 @@ export class GameEngine {
           const isCharging = this.player.state === CharacterState.KI_CHARGE || this.player.state === CharacterState.TRANSFORM;
           const isDramatic = this.player.state === CharacterState.DRAGON_FIST || this.player.state === CharacterState.SPECIAL_SPHERE_PREP || this.player.state === CharacterState.BEAM_PREP;
           const isCloseMelee = this.player.state >= CharacterState.ATTACK_LIGHT_1 && this.player.state <= CharacterState.ATTACK_HEAVY;
+          const isPlayerHit = this.player.state === CharacterState.HIT_STUN || this.player.state === CharacterState.KNOCKBACK;
 
           const toPlayer = this.player.position.clone().sub(this.enemy.position);
           const dist = Math.max(0.01, toPlayer.length());
           const dirBack = toPlayer.divideScalar(dist); // Vector pointing from enemy through player behind camera
           const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dirBack).normalize();
 
-          // Closer tight combat pull-in; slightly wider during knockbacks/dashing so arena horizon & aura shine!
-          const camDist = isDramatic
-              ? 6.6
-              : isCharging
-                  ? 5.8
-                  : isCloseMelee
-                      ? 4.7
-                      : Math.max(4.8, Math.min(10.2, dist * 0.56 + 3.2));
+          // Pull back comfortably whenever player is getting hit so camera never slams into shoulders/back!
+          const camDist = isPlayerHit
+              ? Math.max(8.4, Math.min(12.2, dist * 0.60 + 5.6))
+              : isDramatic
+                  ? 7.0
+                  : isCharging
+                      ? 6.2
+                      : isCloseMelee
+                          ? 5.6
+                          : Math.max(5.8, Math.min(10.8, dist * 0.56 + 3.6));
 
           // Over-the-shoulder lateral bias so player's sculpted baggy gi + flame crown anchor lower-left
-          // and opponent hovers clearly ahead in upper-right third (matching Kakarot reference!)
+          // and opponent hovers clearly ahead in upper-right third
           const sideBias = isDramatic && this.player.state === CharacterState.SPECIAL_SPHERE_PREP
               ? 3.4
-              : isCharging
-                  ? 0.95
-                  : isCloseMelee
-                      ? 0.85
-                      : 1.15;
+              : isPlayerHit
+                  ? 1.75
+                  : isCharging
+                      ? 0.95
+                      : isCloseMelee
+                          ? 0.95
+                          : 1.15;
 
-          const heightOffset = isDramatic
-              ? 2.8
-              : isCharging
-                  ? 2.95
-                  : isCloseMelee
-                      ? 1.95
-                      : 2.35;
+          const heightOffset = isPlayerHit
+              ? 2.85
+              : isDramatic
+                  ? 2.8
+                  : isCharging
+                      ? 2.95
+                      : isCloseMelee
+                          ? 2.05
+                          : 2.35;
 
           const targetPos = this.player.position.clone()
               .addScaledVector(dirBack, camDist)
               .addScaledVector(right, sideBias);
           targetPos.y += heightOffset;
 
-          const lerpAmt = isDramatic ? 0.16 : isCloseMelee ? 0.20 : 0.14;
+          const lerpAmt = isPlayerHit ? 0.12 : isDramatic ? 0.16 : isCloseMelee ? 0.18 : 0.14;
           this.camera.position.lerp(targetPos, lerpAmt);
 
           // Blend look target gently toward enemy while keeping player's shoulders & aura crown framed prominently
-          const lookTarget = this.player.position.clone().lerp(this.enemy.position, isCharging ? 0.34 : isCloseMelee ? 0.55 : 0.48);
+          const lookTarget = this.player.position.clone().lerp(this.enemy.position, isPlayerHit ? 0.42 : isCharging ? 0.34 : isCloseMelee ? 0.55 : 0.48);
           lookTarget.y += isCharging ? 1.55 : this.player.state === CharacterState.SPECIAL_SPHERE_PREP ? 1.75 : 1.15;
           this.camera.lookAt(lookTarget);
       }
@@ -2992,50 +3370,51 @@ export class GameEngine {
   }
 
   private createSonicBoomRing(pos: THREE.Vector3, dir: THREE.Vector3, colorHex: number, scale = 1.0) {
-      const geo = new THREE.TorusGeometry(0.95 * scale, 0.09 * scale, 6, 24);
+      if (this.particles.children.length > 90) return;
       const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-      const ring = new THREE.Mesh(geo, mat);
+      const ring = new THREE.Mesh(this.sharedTorusGeo, mat);
+      ring.scale.setScalar(scale);
       ring.position.copy(pos);
       const target = pos.clone().add(dir.lengthSq() > 0.001 ? dir : new THREE.Vector3(0, 0, 1));
       ring.lookAt(target);
-      ring.userData = { life: 0.28, maxLife: 0.28, scaleSpeed: 9.5, isRing: true };
+      ring.userData = { life: 0.28, maxLife: 0.28, scaleSpeed: 9.5, isRing: true, sharedGeo: true };
       this.particles.add(ring);
 
-      const whiteGeo = new THREE.TorusGeometry(0.65 * scale, 0.06 * scale, 6, 20);
       const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-      const whiteRing = new THREE.Mesh(whiteGeo, whiteMat);
+      const whiteRing = new THREE.Mesh(this.sharedTorusGeo, whiteMat);
+      whiteRing.scale.setScalar(scale * 0.68);
       whiteRing.position.copy(pos);
       whiteRing.lookAt(target);
-      whiteRing.userData = { life: 0.22, maxLife: 0.22, scaleSpeed: 12.0, isRing: true };
+      whiteRing.userData = { life: 0.22, maxLife: 0.22, scaleSpeed: 12.0, isRing: true, sharedGeo: true };
       this.particles.add(whiteRing);
   }
 
   private createVanishBurst(pos: THREE.Vector3, dir: THREE.Vector3, colorHex: number) {
-      // Expanding white/aura snap ring + thin horizontal anime speed lines
-      const geo = new THREE.RingGeometry(0.18, 0.42, 20);
+      if (this.particles.children.length > 90) return;
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const ring = new THREE.Mesh(geo, mat);
+      const ring = new THREE.Mesh(this.sharedRingGeo, mat);
+      ring.scale.setScalar(0.8);
       ring.position.copy(pos);
       ring.lookAt(this.camera.position);
-      ring.userData = { life: 0.18, maxLife: 0.18, scaleSpeed: 13.0, isRing: true };
+      ring.userData = { life: 0.18, maxLife: 0.18, scaleSpeed: 13.0, isRing: true, sharedGeo: true };
       this.particles.add(ring);
 
-      const tintGeo = new THREE.TorusGeometry(0.75, 0.055, 6, 20);
       const tintMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-      const tintRing = new THREE.Mesh(tintGeo, tintMat);
+      const tintRing = new THREE.Mesh(this.sharedTorusGeo, tintMat);
+      tintRing.scale.setScalar(0.78);
       tintRing.position.copy(pos);
       tintRing.lookAt(pos.clone().add(dir));
-      tintRing.userData = { life: 0.22, maxLife: 0.22, scaleSpeed: 10.5, isRing: true };
+      tintRing.userData = { life: 0.22, maxLife: 0.22, scaleSpeed: 10.5, isRing: true, sharedGeo: true };
       this.particles.add(tintRing);
 
       // Sharp anime blink warp streaks
-      for (let i = 0; i < 6; i++) {
-          const sGeo = new THREE.BoxGeometry(0.05, 0.05, 2.8);
+      for (let i = 0; i < 4; i++) {
           const sMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffffff : colorHex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-          const streak = new THREE.Mesh(sGeo, sMat);
+          const streak = new THREE.Mesh(this.sharedBoxGeo, sMat);
+          streak.scale.set(0.05, 0.05, 2.6);
           streak.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 0.9));
           streak.lookAt(streak.position.clone().add(dir));
-          streak.userData = { life: 0.16, maxLife: 0.16, scaleSpeed: 3.5, isRing: true };
+          streak.userData = { life: 0.16, maxLife: 0.16, scaleSpeed: 3.5, isRing: true, sharedGeo: true };
           this.particles.add(streak);
       }
   }
@@ -3045,6 +3424,11 @@ export class GameEngine {
   }
 
   private spawnAfterimageAt(char: CharacterController, pos: THREE.Vector3, startOpacity = 0.42) {
+      if (this.afterimages.length >= 12) {
+          const oldest = this.afterimages.shift()!;
+          this.afterimageGroup.remove(oldest.group);
+          oldest.mat.dispose();
+      }
       const col = new THREE.Color(char.getCurrentForm().auraColor);
       const mat = new THREE.MeshBasicMaterial({
           color: col,
@@ -3054,16 +3438,19 @@ export class GameEngine {
           depthWrite: false,
       });
       const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, 0.35), mat);
+      const body = new THREE.Mesh(this.sharedBoxGeo, mat);
+      body.scale.set(0.55, 0.9, 0.35);
       body.position.y = 1.15;
       g.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), mat);
+      const head = new THREE.Mesh(this.sharedSphereGeo, mat);
       head.position.y = 1.78;
       g.add(head);
-      const lLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.22), mat);
+      const lLeg = new THREE.Mesh(this.sharedBoxGeo, mat);
+      lLeg.scale.set(0.22, 0.72, 0.22);
       lLeg.position.set(0.16, 0.4, 0);
       g.add(lLeg);
-      const rLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.22), mat);
+      const rLeg = new THREE.Mesh(this.sharedBoxGeo, mat);
+      rLeg.scale.set(0.22, 0.72, 0.22);
       rLeg.position.set(-0.16, 0.4, 0);
       g.add(rLeg);
       g.position.copy(pos);
@@ -3072,8 +3459,13 @@ export class GameEngine {
       if (char.state === CharacterState.DASH) {
           g.rotateX(Math.PI * 0.42);
       }
+      if (this.afterimages.length >= 12) {
+          const oldest = this.afterimages.shift()!;
+          this.afterimageGroup.remove(oldest.group);
+          oldest.mat.dispose();
+      }
       this.afterimageGroup.add(g);
-      this.afterimages.push({ group: g, mat, life: 0.28, maxLife: 0.28 });
+      this.afterimages.push({ group: g, mat, life: 0.24, maxLife: 0.24 });
   }
 
   private updateAfterimages(dt: number) {
@@ -3082,66 +3474,67 @@ export class GameEngine {
           a.life -= dt;
           if (a.life <= 0) {
               this.afterimageGroup.remove(a.group);
-              a.group.children.forEach(ch => (ch as THREE.Mesh).geometry.dispose());
               a.mat.dispose();
               this.afterimages.splice(i, 1);
           } else {
-              a.mat.opacity = (a.life / a.maxLife) * 0.42;
+              a.mat.opacity = (a.life / a.maxLife) * 0.38;
           }
       }
   }
 
   private createImpactEffect(pos: THREE.Vector3, colorHex = 0xffff55, isHeavy = false) {
-      const sc = isHeavy ? 2.1 : 1.15;
+      if (this.particles.children.length > 90) return;
+      const sc = isHeavy ? 2.0 : 1.15;
 
-      // 1. Sharp 3D anime starburst flash cross
+      // 1. Sharp 3D anime starburst flash cross (shared geometry — zero GC thrash!)
       for (let i = 0; i < 3; i++) {
           const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
-          const spikeGeo = new THREE.BoxGeometry(0.12 * sc, 2.2 * sc, 0.12 * sc);
-          const spike = new THREE.Mesh(spikeGeo, flashMat);
+          const spike = new THREE.Mesh(this.sharedBoxGeo, flashMat);
+          spike.scale.set(0.12 * sc, 2.1 * sc, 0.12 * sc);
           spike.position.copy(pos);
           spike.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
-          spike.userData = { life: 0.12, maxLife: 0.12, scaleSpeed: 6.5, isRing: true };
+          spike.userData = { life: 0.12, maxLife: 0.12, scaleSpeed: 6.5, isRing: true, sharedGeo: true };
           this.particles.add(spike);
       }
 
       // 2. Expanding additive shockwave ring facing camera
-      const ringGeo = new THREE.RingGeometry(0.25 * sc, 0.52 * sc, 20);
       const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
+      const ring = new THREE.Mesh(this.sharedRingGeo, ringMat);
+      ring.scale.setScalar(sc);
       ring.position.copy(pos);
       ring.lookAt(this.camera.position);
-      ring.userData = { life: isHeavy ? 0.34 : 0.2, maxLife: isHeavy ? 0.34 : 0.2, scaleSpeed: isHeavy ? 14.0 : 10.0, isRing: true };
+      ring.userData = { life: isHeavy ? 0.32 : 0.2, maxLife: isHeavy ? 0.32 : 0.2, scaleSpeed: isHeavy ? 13.0 : 9.5, isRing: true, sharedGeo: true };
       this.particles.add(ring);
 
       // 3. Fast elongated flying hit sparks
-      const sparkCount = isHeavy ? 16 : 8;
+      const sparkCount = isHeavy ? 10 : 6;
       for (let i = 0; i < sparkCount; i++) {
-          const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.85 * sc);
           const mat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffffff : colorHex, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
-          const mesh = new THREE.Mesh(sparkGeo, mat);
+          const mesh = new THREE.Mesh(this.sharedBoxGeo, mat);
+          mesh.scale.set(0.08, 0.08, 0.85 * sc);
           mesh.position.copy(pos);
           const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
           mesh.lookAt(pos.clone().add(dir));
-          mesh.userData = { vel: dir.multiplyScalar((isHeavy ? 1.15 : 0.72) + Math.random() * 0.45), life: 0.22 + Math.random() * 0.16, maxLife: 0.38 };
+          mesh.userData = { vel: dir.multiplyScalar((isHeavy ? 1.15 : 0.72) + Math.random() * 0.45), life: 0.20 + Math.random() * 0.14, maxLife: 0.34, sharedGeo: true };
           this.particles.add(mesh);
       }
   }
   private createBlockEffect(pos: THREE.Vector3) {
-      for (let i=0; i<8; i++) {
-          const geo = new THREE.BoxGeometry(0.1, 0.1, 0.55);
+      if (this.particles.children.length > 90) return;
+      for (let i = 0; i < 6; i++) {
           const mat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-          const mesh = new THREE.Mesh(geo, mat);
+          const mesh = new THREE.Mesh(this.sharedBoxGeo, mat);
+          mesh.scale.set(0.1, 0.1, 0.55);
           mesh.position.copy(pos);
           const dir = new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).normalize();
           mesh.lookAt(pos.clone().add(dir));
-          mesh.userData = { vel: dir.multiplyScalar(0.75), life: 0.26, maxLife: 0.26 };
+          mesh.userData = { vel: dir.multiplyScalar(0.75), life: 0.24, maxLife: 0.24, sharedGeo: true };
           this.particles.add(mesh);
       }
-      const ringGeo = new THREE.RingGeometry(0.25, 0.42, 16);
       const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.copy(pos); ring.lookAt(this.camera.position); ring.userData = { life: 0.25, maxLife: 0.25, scaleSpeed: 8.0, isRing: true };
+      const ring = new THREE.Mesh(this.sharedRingGeo, ringMat);
+      ring.scale.setScalar(0.85);
+      ring.position.copy(pos); ring.lookAt(this.camera.position); ring.userData = { life: 0.24, maxLife: 0.24, scaleSpeed: 8.0, isRing: true, sharedGeo: true };
       this.particles.add(ring);
   }
   private updateParticles(dt: number) {
@@ -3167,7 +3560,7 @@ export class GameEngine {
           }
           
           if (p.userData.life <= 0 && p.userData.baseY === undefined) {
-              p.geometry.dispose();
+              if (!p.userData.sharedGeo) p.geometry.dispose();
               (p.material as THREE.Material).dispose();
               this.particles.remove(p);
           }

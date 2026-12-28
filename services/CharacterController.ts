@@ -247,25 +247,40 @@ export class CharacterController {
         this.isGrounded = false;
     }
 
+    const faceYaw = (toX: number, toZ: number) => {
+        const dx = toX - this.position.x;
+        const dz = toZ - this.position.z;
+        if (dx * dx + dz * dz > 0.0001) {
+            this.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+        }
+    };
+
     if (this.state === CharacterState.DASH && this.velocity.lengthSq() > 1.0) {
-        const targetPos = this.position.clone().add(this.velocity);
-        this.mesh.lookAt(targetPos);
+        const horizVel = this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z;
+        if (horizVel > 0.25) {
+            faceYaw(this.position.x + this.velocity.x, this.position.z + this.velocity.z);
+        }
+    }
+    else if (this.state === CharacterState.HIT_STUN && this.target) {
+        faceYaw(this.target.position.x, this.target.position.z);
+    }
+    else if (this.state === CharacterState.KNOCKBACK) {
+        const horizVel = this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z;
+        if (horizVel > 1.5) {
+            // Face back toward the source of the blow so knockback recoil reads naturally
+            faceYaw(this.position.x - this.velocity.x, this.position.z - this.velocity.z);
+        } else if (this.target) {
+            faceYaw(this.target.position.x, this.target.position.z);
+        }
     }
     else if (this.target && 
-        this.state !== CharacterState.KNOCKBACK && 
-        this.state !== CharacterState.HIT_STUN && 
         this.state !== CharacterState.DEFEATED && 
         this.state !== CharacterState.VICTORY && 
         this.state !== CharacterState.LANDING_POSE) {
-        
-        const tPos = this.target.position.clone();
-        tPos.y = this.position.y;
-        this.mesh.lookAt(tPos);
+        faceYaw(this.target.position.x, this.target.position.z);
     }
     else if (!this.target && this.velocity.lengthSq() > 0.5) {
-        const targetPos = this.position.clone().add(this.velocity);
-        targetPos.y = this.position.y;
-        this.mesh.lookAt(targetPos);
+        faceYaw(this.position.x + this.velocity.x, this.position.z + this.velocity.z);
     }
 
     this.mesh.position.copy(this.position);
@@ -923,8 +938,29 @@ export class CharacterController {
           this.lastAttackHitCount = 0;
           this.unblockableTelegraph = 0;
           this.isZBurstDashing = false;
-          if (knockback.length() > 5.0) this.state = CharacterState.KNOCKBACK;
-          else this.state = CharacterState.HIT_STUN;
+          this.activeSpecialStyle = null;
+          this.activeSpecialElapsedMs = 0;
+          this.activeSpecialPhase = 'PREP';
+          this.attachEnergyWeapon(null);
+          this.squashY = 0.88;
+          this.rig.hips.rotation.z = 0;
+          this.rig.hips.position.x = 0;
+          this.rig.hips.position.z = 0;
+          if (knockback.length() > 5.0) {
+              this.state = CharacterState.KNOCKBACK;
+              if (Math.hypot(knockback.x, knockback.z) > 0.5) {
+                  this.mesh.rotation.set(0, Math.atan2(-knockback.x, -knockback.z), 0);
+              }
+          } else {
+              this.state = CharacterState.HIT_STUN;
+              if (this.target) {
+                  const dx = this.target.position.x - this.position.x;
+                  const dz = this.target.position.z - this.position.z;
+                  if (dx * dx + dz * dz > 0.0001) {
+                      this.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+                  }
+              }
+          }
           
           if (this.beamMesh) { this.mesh.remove(this.beamMesh); this.beamMesh = null; }
       }
@@ -1925,23 +1961,40 @@ export class CharacterController {
           }
           break;
       }
-      case CharacterState.HIT_STUN:
-          forceUpright(-0.22);
-          r.hips.position.x = (Math.random() - 0.5) * 0.16;
-          r.hips.position.z = -0.22;
-          resetForearms();
-          lerpRot(r.spine, -0.68, Math.sin(this.frameTimer * 1.9) * 0.42, 0.30);
-          lerpRot(r.head, -0.64, 0, 0.22);
-          lerpRot(r.lArm, -0.85, 0, -0.92);
-          lerpRot(r.rArm, -0.85, 0, 0.92);
+      case CharacterState.HIT_STUN: {
+          // Crisp upright DBZ recoil stagger with natural decay & protective bent elbows (never bent flat backwards!)
+          const recoil = Math.max(0.25, 1.0 - this.frameTimer / Math.max(12, this.hitStunDuration));
+          const side = this.currentAttackId % 2 === 0 ? 1 : -1;
+          const jitter = Math.sin(this.frameTimer * 1.1) * 0.04 * recoil;
+          r.hips.position.y = THREE.MathUtils.lerp(r.hips.position.y, 0.86, 0.3);
+          r.hips.position.x = jitter;
+          r.hips.position.z = THREE.MathUtils.lerp(r.hips.position.z, -0.10 * recoil, 0.35);
+          lerpRot(r.hips, -0.08 * recoil, side * 0.14 * recoil, 0, 0.42);
+          lerpRot(r.spine, -0.26 * recoil, side * 0.22 * recoil, side * 0.08 * recoil, 0.42);
+          lerpRot(r.chest, -0.12 * recoil, 0, 0, 0.42);
+          lerpRot(r.head, -0.24 * recoil, -side * 0.16 * recoil, 0, 0.42);
+          lerpRot(r.lArm, -0.62, 0.25, -0.42, 0.38);
+          lerpRot(r.rArm, -0.58, -0.25, 0.42, 0.38);
+          lerpRot(r.lForearm, -1.05, 0.22, 0, 0.40);
+          lerpRot(r.rForearm, -0.95, -0.22, 0, 0.40);
+          lerpRot(r.lLeg, -0.28, 0, 0.16, 0.35); lerpRot(r.lShin, 0.46, 0, 0, 0.35);
+          lerpRot(r.rLeg, 0.22, 0, -0.16, 0.35); lerpRot(r.rShin, 0.30, 0, 0, 0.35);
           break;
+      }
       case CharacterState.KNOCKBACK:
-          resetForearms();
-          lerpRot(r.hips, -0.52, 0, 0);
-          lerpRot(r.spine, -1.12, 0, 0);
-          lerpRot(r.lArm, -2.05, 0, -0.55);
-          lerpRot(r.rArm, -2.05, 0, 0.55);
-          lerpRot(r.lLeg, 0.48, 0, 0); lerpRot(r.rLeg, -0.48, 0, 0);
+          // Clean dynamic airborne blowback arc (upright silhouette, tucked knees, bent guarding arms)
+          r.hips.position.x = THREE.MathUtils.lerp(r.hips.position.x, 0, 0.3);
+          r.hips.position.z = THREE.MathUtils.lerp(r.hips.position.z, 0, 0.3);
+          lerpRot(r.hips, -0.28, 0, 0, 0.30);
+          lerpRot(r.spine, -0.42, 0, 0, 0.30);
+          lerpRot(r.chest, -0.18, 0, 0, 0.30);
+          lerpRot(r.head, -0.22, 0, 0, 0.30);
+          lerpRot(r.lArm, -1.18, 0.18, -0.52, 0.32);
+          lerpRot(r.rArm, -1.12, -0.18, 0.52, 0.32);
+          lerpRot(r.lForearm, -0.78, 0, 0, 0.32);
+          lerpRot(r.rForearm, -0.72, 0, 0, 0.32);
+          lerpRot(r.lLeg, -0.52, 0, 0.16, 0.30); lerpRot(r.lShin, 0.78, 0, 0, 0.30);
+          lerpRot(r.rLeg, -0.24, 0, -0.16, 0.30); lerpRot(r.rShin, 0.48, 0, 0, 0.30);
           break;
       case CharacterState.VICTORY:
           // Proud grounded DBZ: Kakarot arms-crossed victory stance

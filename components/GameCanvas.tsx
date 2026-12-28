@@ -135,6 +135,7 @@ export const GameCanvas: React.FC = () => {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const isSoftwareGlRef = useRef<boolean>(false);
   const dragRef = useRef<{ active: boolean; lastX: number; pointerId: number | null }>({ active: false, lastX: 0, pointerId: null });
+  const showcaseOriginRef = useRef<MenuTab>('HOME');
 
   const [gameState, setGameState] = useState<GameState>('MENU');
   const [menuTab, setMenuTab] = useState<MenuTab>('HOME');
@@ -342,7 +343,8 @@ export const GameCanvas: React.FC = () => {
       return () => clearInterval(timer);
   }, [gameState]);
 
-  const openViewCharacters = () => {
+  const openViewCharacters = (origin: MenuTab = 'HOME') => {
+      showcaseOriginRef.current = origin;
       engineRef.current?.soundManager.resume();
       const targetStyle = showcaseStyle || 'GOKU';
       engineRef.current?.enterShowcase(targetStyle);
@@ -352,7 +354,7 @@ export const GameCanvas: React.FC = () => {
 
   const closeViewCharacters = () => {
       engineRef.current?.exitShowcase();
-      setMenuTab('SETTINGS');
+      setMenuTab(showcaseOriginRef.current);
       setGameState('MENU');
   };
 
@@ -562,7 +564,7 @@ export const GameCanvas: React.FC = () => {
                                   type="button"
                                   onClick={() => {
                                       engineRef.current?.soundManager.resume();
-                                      openViewCharacters();
+                                      openViewCharacters('HOME');
                                   }}
                                   className={`${isCompact ? 'px-4 py-2.5 text-xs' : 'px-6 py-4 text-base'} border border-amber-400/55 hover:border-amber-300 text-amber-200 hover:text-zinc-950 hover:bg-amber-300 font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-amber-400/12`}
                               >
@@ -722,7 +724,7 @@ export const GameCanvas: React.FC = () => {
                                   </div>
                                   <button
                                       type="button"
-                                      onClick={openViewCharacters}
+                                      onClick={() => openViewCharacters('SETTINGS')}
                                       className="px-4 py-1.5 rounded-md text-xs font-bold bg-amber-400/20 border border-amber-400/60 text-amber-200 hover:bg-amber-400 hover:text-zinc-950 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                                   >
                                       Open viewer
@@ -852,7 +854,7 @@ export const GameCanvas: React.FC = () => {
                       onClick={closeViewCharacters}
                       className="pointer-events-auto px-4 py-1.5 bg-zinc-950/88 hover:bg-zinc-800 border border-white/20 text-white text-xs md:text-sm font-semibold rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                   >
-                      ← Back to Settings
+                      {showcaseOriginRef.current === 'SETTINGS' ? '← Back to Settings' : '← Back to Home'}
                   </button>
                   <div className="text-right pointer-events-none">
                       <h2 className={`${isCompact ? 'text-sm' : 'text-2xl'} font-black italic text-white leading-none uppercase`}>

@@ -407,6 +407,11 @@ export class GameEngine {
       this.isMenu = true;
       this.isShowcase = true;
       this.paused = false;
+      this.clearSpecialState();
+      if (this.showcaseChar) {
+          this.scene.remove(this.showcaseChar.mesh);
+          this.showcaseChar = null;
+      }
       this.clearCharacters();
       this.showcaseHoldAction = 'IDLE';
       this.showcaseComboStep = 0;
@@ -416,8 +421,13 @@ export class GameEngine {
   }
 
   public exitShowcase() {
+      this.clearSpecialState();
+      if (this.showcaseChar) {
+          this.scene.remove(this.showcaseChar.mesh);
+          this.showcaseChar = null;
+      }
+      this.previewBases.clear();
       this.isShowcase = false;
-      this.showcaseChar = null;
       this.showcaseComboStep = 0;
       this.showcaseComboTimer = 0;
       this.showcaseHoldAction = 'IDLE';

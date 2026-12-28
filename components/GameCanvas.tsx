@@ -68,18 +68,17 @@ const CharButton: React.FC<CharButtonProps> = ({ style: _style, label, color, se
     const hoverBorder = borderColor === 'blue-400' ? 'hover:border-blue-400' : 'hover:border-red-400';
     return (
         <button
+            type="button"
             onClick={onClick}
             className={`
-                relative w-full aspect-square border-2 rounded-lg transition-all duration-150 group overflow-hidden cursor-pointer
-                ${selected ? `bg-white ${selectedBorder} shadow-[0_0_15px_rgba(255,255,255,0.8)] z-10 scale-105` : `bg-black/60 border-gray-700 ${hoverBorder} hover:bg-gray-800`}
+                relative w-full min-h-[34px] sm:min-h-[42px] px-1 py-1.5 border rounded-lg transition-all duration-150 group overflow-hidden cursor-pointer flex items-center justify-center
+                ${selected ? `bg-white ${selectedBorder} shadow-[0_0_12px_rgba(255,255,255,0.75)] z-10 scale-[1.03]` : `bg-zinc-950/85 border-zinc-700 ${hoverBorder} hover:bg-zinc-800`}
             `}
         >
             <div className={`absolute inset-0 opacity-0 group-hover:opacity-30 transition-opacity ${color}`} />
-            <div className="absolute inset-0 flex items-center justify-center p-0.5">
-                <span className={`text-[9px] md:text-xs font-bold leading-none uppercase tracking-tight text-center ${selected ? 'text-black' : 'text-gray-300 group-hover:text-white'}`}>
-                    {label}
-                </span>
-            </div>
+            <span className={`relative z-10 text-[9px] sm:text-[10px] font-extrabold leading-[1.05] uppercase tracking-tight text-center break-words ${selected ? 'text-black' : 'text-zinc-100 group-hover:text-white'}`}>
+                {label}
+            </span>
         </button>
     );
 };
@@ -143,6 +142,7 @@ export const GameCanvas: React.FC = () => {
   const [isGameOver, setIsGameOver] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [isMobile, setIsMobile] = useState(false);
+  const [isCompact, setIsCompact] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
 
@@ -156,6 +156,7 @@ export const GameCanvas: React.FC = () => {
     const syncViewport = () => {
       const mobile = isTouchMobileDevice();
       setIsMobile(mobile);
+      setIsCompact(window.innerHeight < 560 || window.innerWidth < 768);
       setIsPortrait(mobile && window.innerHeight > window.innerWidth);
     };
     syncViewport();
@@ -444,16 +445,17 @@ export const GameCanvas: React.FC = () => {
 
   const MapButton = ({ type, label, bg, selected }: { type: MapType, label: string, bg: string, selected: boolean }) => (
       <button 
+          type="button"
           onMouseEnter={() => previewMap(type)}
           onClick={() => confirmMapSelection(type)}
           className={`
-              w-full h-24 border-2 rounded-xl flex items-center justify-center relative overflow-hidden transition-all duration-200
-              ${selected ? 'border-yellow-400 scale-105 shadow-[0_0_20px_#eab308]' : 'border-gray-600 hover:border-white'}
+              w-full ${isCompact ? 'h-14 rounded-lg' : 'h-24 rounded-xl'} border-2 flex items-center justify-center relative overflow-hidden transition-all duration-200 cursor-pointer
+              ${selected ? 'border-yellow-400 scale-[1.03] shadow-[0_0_20px_#eab308]' : 'border-gray-600 hover:border-white'}
               bg-gray-900
           `}
       >
           <div className={`absolute inset-0 opacity-40 ${bg}`} />
-          <span className="relative z-10 text-xl font-black italic text-white tracking-widest drop-shadow-lg text-center leading-none px-2">{label}</span>
+          <span className={`relative z-10 ${isCompact ? 'text-xs' : 'text-lg'} font-black italic text-white tracking-wider drop-shadow-lg text-center leading-tight px-2`}>{label}</span>
       </button>
   );
 
@@ -535,29 +537,29 @@ export const GameCanvas: React.FC = () => {
                           <div className="text-xs md:text-sm font-semibold text-amber-300/95 tracking-widest uppercase mb-2">
                               Dragon Ball Z
                           </div>
-                          <h1 className="text-4xl sm:text-5xl md:text-7xl font-black italic text-white leading-[0.95] tracking-tight text-balance">
+                          <h1 className={`${isCompact ? 'text-3xl' : 'text-7xl'} font-black italic text-white leading-[0.95] tracking-tight text-balance`}>
                               Rising Stars{' '}
-                              <span className="text-xl sm:text-2xl md:text-3xl font-bold not-italic text-amber-400 tracking-normal align-top">
+                              <span className={`${isCompact ? 'text-base' : 'text-3xl'} font-bold not-italic text-amber-400 tracking-normal align-top`}>
                                   (Beta)
                               </span>
                           </h1>
-                          <p className="mt-3 md:mt-5 text-sm md:text-base text-zinc-300 max-w-md leading-relaxed">
+                          <p className={`${isCompact ? 'mt-2 text-xs' : 'mt-5 text-base'} text-zinc-300 max-w-md leading-relaxed`}>
                               3D arena combat with high-speed flight, instant vanish follow-up chains, transformations, and evolving specials.
                           </p>
 
-                          <div className="mt-5 md:mt-8 flex items-center gap-4">
+                          <div className={`${isCompact ? 'mt-4 gap-3' : 'mt-8 gap-4'} flex items-center`}>
                               <button
                                   onClick={() => {
                                       engineRef.current?.soundManager.resume();
                                       handlePlayClick();
                                   }}
-                                  className="px-10 md:px-14 py-3 md:py-4 bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-zinc-950 text-lg md:text-2xl font-black italic tracking-wide rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 shadow-[0_8px_28px_rgba(245,158,11,0.35)]"
+                                  className={`${isCompact ? 'px-8 py-2.5 text-base' : 'px-14 py-4 text-2xl'} bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-zinc-950 font-black italic tracking-wide rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 shadow-[0_8px_28px_rgba(245,158,11,0.35)]`}
                               >
                                   Play
                               </button>
                               <button
                                   onClick={() => setMenuTab('SETTINGS')}
-                                  className="px-5 md:px-6 py-3 md:py-4 border border-white/20 hover:border-white/50 text-white text-sm md:text-base font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-white/5 hover:bg-white/10"
+                                  className={`${isCompact ? 'px-4 py-2.5 text-xs' : 'px-6 py-4 text-base'} border border-white/20 hover:border-white/50 text-white font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-white/5 hover:bg-white/10`}
                               >
                                   Settings
                               </button>
@@ -780,10 +782,10 @@ export const GameCanvas: React.FC = () => {
                       ← Back to Settings
                   </button>
                   <div className="text-right pointer-events-none">
-                      <h2 className="text-base md:text-2xl font-black italic text-white leading-none uppercase">
+                      <h2 className={`${isCompact ? 'text-sm' : 'text-2xl'} font-black italic text-white leading-none uppercase`}>
                           View Characters
                       </h2>
-                      <div className="text-[11px] md:text-xs text-amber-300/95 font-medium truncate">
+                      <div className={`${isCompact ? 'text-[10px]' : 'text-xs'} text-amber-300/95 font-medium truncate`}>
                           {showcaseStyle.replace(/_/g, ' ')}
                           {showcaseInfo?.formName ? ` · ${showcaseInfo.formName}` : ''}
                           {showcaseInfo?.activeLabel ? ` · ${showcaseInfo.activeLabel}` : ''}
@@ -999,9 +1001,9 @@ export const GameCanvas: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-black/70 pointer-events-none z-[11]" />
 
               {/* TOP HEADER */}
-              <div className="absolute top-0 left-0 right-0 p-2 md:p-4 flex justify-center items-start pointer-events-none z-20">
-                  <div className="bg-black/80 px-6 md:px-12 py-1 md:py-2 border-b-2 border-yellow-500 rounded-b-xl shadow-lg">
-                      <h2 className="text-lg md:text-4xl font-black text-white italic tracking-widest drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+              <div className={`absolute top-0 left-0 right-0 ${isCompact ? 'px-2 pt-1' : 'p-4'} flex justify-center items-start pointer-events-none z-20`}>
+                  <div className={`bg-black/82 ${isCompact ? 'px-4 py-1' : 'px-12 py-2'} border-b-2 border-yellow-500 rounded-b-xl shadow-lg`}>
+                      <h2 className={`${isCompact ? 'text-sm tracking-wider' : 'text-3xl tracking-widest'} font-black text-white italic drop-shadow-[0_0_10px_rgba(255,255,255,0.5)] leading-tight whitespace-nowrap`}>
                           {selectionPhase === 'P1' ? "SELECT YOUR FIGHTER" : "SELECT OPPONENT"}
                       </h2>
                   </div>
@@ -1009,14 +1011,16 @@ export const GameCanvas: React.FC = () => {
 
               {/* 360° Turntable Controls on the Open Fighter Side */}
               {((selectionPhase === 'P1' && selectedP1) || (selectionPhase === 'P2' && selectedP2)) && (
-                  <div className={`absolute bottom-3 md:bottom-7 z-30 safe-bottom flex flex-col items-center gap-1.5 pointer-events-auto ${
-                      selectionPhase === 'P1' ? 'right-4 md:right-14 safe-right' : 'left-4 md:left-14 safe-left'
+                  <div className={`absolute ${isCompact ? 'bottom-2' : 'bottom-7'} z-30 safe-bottom flex flex-col items-center gap-1 pointer-events-auto ${
+                      selectionPhase === 'P1'
+                        ? isCompact ? 'right-3 safe-right' : 'right-14 safe-right'
+                        : isCompact ? 'left-3 safe-left' : 'left-14 safe-left'
                   }`}>
-                      <div className="flex items-center gap-1.5 bg-zinc-950/85 border border-white/15 rounded-lg p-1 shadow-xl">
+                      <div className="flex items-center gap-1 bg-zinc-950/88 border border-white/15 rounded-lg p-1 shadow-xl">
                           <button
                               type="button"
                               onClick={() => engineRef.current?.rotatePreview(selectionPhase === 'P1', -Math.PI / 4)}
-                              className="w-9 h-8 md:w-10 md:h-9 flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 text-base font-bold cursor-pointer"
+                              className={`${isCompact ? 'w-7 h-7 text-sm' : 'w-10 h-9 text-base'} flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 font-bold cursor-pointer`}
                               aria-label="Rotate left"
                           >
                               &#8592;
@@ -1024,27 +1028,27 @@ export const GameCanvas: React.FC = () => {
                           <button
                               type="button"
                               onClick={() => engineRef.current?.setPreviewYaw(selectionPhase === 'P1', 0)}
-                              className="px-2.5 h-8 md:h-9 rounded text-xs font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap shrink-0"
+                              className={`${isCompact ? 'px-2 h-7 text-[10px]' : 'px-2.5 h-9 text-xs'} rounded font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap shrink-0`}
                           >
                               Front
                           </button>
                           <button
                               type="button"
                               onClick={() => engineRef.current?.setPreviewYaw(selectionPhase === 'P1', Math.PI)}
-                              className="px-2.5 h-8 md:h-9 rounded text-xs font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap shrink-0"
+                              className={`${isCompact ? 'px-2 h-7 text-[10px]' : 'px-2.5 h-9 text-xs'} rounded font-semibold text-zinc-200 hover:bg-white/15 active:bg-white/25 cursor-pointer whitespace-nowrap shrink-0`}
                           >
                               Back
                           </button>
                           <button
                               type="button"
                               onClick={() => engineRef.current?.rotatePreview(selectionPhase === 'P1', Math.PI / 4)}
-                              className="w-9 h-8 md:w-10 md:h-9 flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 text-base font-bold cursor-pointer"
+                              className={`${isCompact ? 'w-7 h-7 text-sm' : 'w-10 h-9 text-base'} flex items-center justify-center rounded text-white hover:bg-white/15 active:bg-white/25 font-bold cursor-pointer`}
                               aria-label="Rotate right"
                           >
                               &#8594;
                           </button>
                       </div>
-                      <span className="text-[10px] md:text-xs text-zinc-300/90 tracking-wide pointer-events-none">
+                      <span className={`${isCompact ? 'text-[9px]' : 'text-xs'} text-zinc-300/90 tracking-wide pointer-events-none`}>
                           Drag fighter to rotate 360°
                       </span>
                   </div>
@@ -1053,32 +1057,38 @@ export const GameCanvas: React.FC = () => {
               {/* SELECTION UI - SEQUENTIAL */}
               
               {/* PLAYER 1 SELECTION (LEFT) */}
-              <div className={`absolute top-0 bottom-0 left-0 w-[62vw] max-w-[420px] min-w-[260px] flex flex-col justify-end p-2.5 md:p-6 safe-left safe-bottom z-20 transition-all duration-500 ease-out ${selectionPhase === 'P1' ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-full pointer-events-none'}`}>
-                  {/* P1 Badge */}
-                  <div className="hidden md:block absolute top-24 left-6 bg-gradient-to-r from-blue-600 to-transparent px-4 py-1 border-l-4 border-blue-400 rounded-r-lg">
-                       <span className="text-2xl font-black text-white italic tracking-widest block">PLAYER 1</span>
-                  </div>
+              <div className={`absolute ${isCompact ? 'top-8 bottom-1 p-1.5 w-[56vw] max-w-[410px] min-w-[235px]' : 'top-0 bottom-0 p-6 w-[44vw] max-w-[440px] min-w-[320px]'} left-0 flex flex-col justify-end safe-left safe-bottom z-20 transition-all duration-400 ease-out ${selectionPhase === 'P1' ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-full pointer-events-none'}`}>
+                  {/* P1 Badge (Desktop only) */}
+                  {!isCompact && (
+                      <div className="absolute top-24 left-6 bg-gradient-to-r from-blue-600 to-transparent px-4 py-1 border-l-4 border-blue-400 rounded-r-lg">
+                          <span className="text-xl font-black text-white italic tracking-widest block">PLAYER 1</span>
+                      </div>
+                  )}
 
                   {/* Character Info Card */}
-                  <div className="bg-gray-900/92 border-2 border-gray-700 rounded-xl md:rounded-2xl p-2.5 md:p-6 relative flex flex-col max-h-[82dvh] md:max-h-[75vh] shadow-[0_0_40px_rgba(0,0,0,0.8)]">
+                  <div className={`bg-gray-900/92 border border-gray-600/80 ${isCompact ? 'rounded-xl p-2 h-full' : 'rounded-2xl p-5 max-h-[75vh]'} relative flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.85)] min-h-0`}>
                       <div className="flex flex-col h-full min-h-0">
-                           <h2 className="text-xl md:text-5xl font-black text-white italic uppercase leading-none mb-0.5 md:mb-1 drop-shadow-md truncate">
-                               {selectedP1 || "SELECT"}
-                           </h2>
-                           <div className="text-blue-400 font-bold tracking-widest text-[10px] md:text-sm mb-1.5 md:mb-4">
-                               {selectedP1 ? "PLAYER 1 • READY" : "TAP A FIGHTER"}
+                           <div className="flex items-baseline justify-between gap-2 mb-1">
+                               <h2 className={`${isCompact ? 'text-base' : 'text-4xl'} font-black text-white italic uppercase leading-none drop-shadow-md truncate`}>
+                                   {selectedP1 ? selectedP1.replace(/_/g, ' ') : "SELECT"}
+                               </h2>
+                               <span className={`${isCompact ? 'text-[9px]' : 'text-xs'} text-blue-400 font-bold tracking-wider uppercase whitespace-nowrap shrink-0`}>
+                                   {selectedP1 ? "P1 READY" : "TAP FIGHTER"}
+                               </span>
                            </div>
 
-                           {/* P1 Stats */}
-                           <div className="hidden md:block mb-4 opacity-90">
-                               <ScouterStat label="ATK" value={selectedP1 ? 8 : 0} color="bg-red-500" />
-                               <ScouterStat label="SPD" value={selectedP1 ? 7 : 0} color="bg-green-500" />
-                               <ScouterStat label="KI" value={selectedP1 ? 9 : 0} color="bg-yellow-500" />
-                           </div>
+                           {/* P1 Stats (Desktop only) */}
+                           {!isCompact && (
+                               <div className="mb-3 opacity-90">
+                                   <ScouterStat label="ATK" value={selectedP1 ? 8 : 0} color="bg-red-500" />
+                                   <ScouterStat label="SPD" value={selectedP1 ? 7 : 0} color="bg-green-500" />
+                                   <ScouterStat label="KI" value={selectedP1 ? 9 : 0} color="bg-yellow-500" />
+                               </div>
+                           )}
 
                            {/* P1 Scrollable Grid */}
-                           <div className="flex-1 overflow-y-auto pr-1 md:pr-2 custom-scrollbar min-h-0 bg-black/40 rounded-lg p-1.5 md:p-2 border border-gray-800">
-                               <div className="grid grid-cols-5 md:grid-cols-4 gap-1.5 md:gap-2">
+                           <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0 bg-black/45 rounded-lg p-1.5 border border-gray-800">
+                               <div className={`grid ${isCompact ? 'grid-cols-3 gap-1' : 'grid-cols-4 gap-2'}`}>
                                    {characterList.map(c => (
                                        <CharButton 
                                           key={c.id} 
@@ -1096,8 +1106,9 @@ export const GameCanvas: React.FC = () => {
                            {/* Confirm P1 Button */}
                            {selectedP1 && (
                                <button 
+                                   type="button"
                                    onClick={confirmP1}
-                                   className="mt-2 md:mt-4 w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-black py-2 md:py-3 rounded-lg md:rounded-xl uppercase tracking-wider text-xs md:text-base shadow-lg transform transition-transform hover:scale-[1.02] cursor-pointer"
+                                   className={`mt-1.5 ${isCompact ? 'py-1.5 text-xs rounded-lg' : 'mt-4 py-3 text-base rounded-xl'} w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-black uppercase tracking-wider shadow-lg transition-transform hover:scale-[1.01] cursor-pointer shrink-0`}
                                >
                                    NEXT: OPPONENT
                                </button>
@@ -1107,32 +1118,38 @@ export const GameCanvas: React.FC = () => {
               </div>
 
               {/* PLAYER 2 SELECTION (RIGHT) */}
-              <div className={`absolute top-0 bottom-0 right-0 w-[62vw] max-w-[420px] min-w-[260px] flex flex-col justify-end p-2.5 md:p-6 safe-right safe-bottom z-20 items-end transition-all duration-500 ease-out ${selectionPhase === 'P2' ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-full pointer-events-none'}`}>
-                  {/* P2 Badge */}
-                  <div className="hidden md:block absolute top-24 right-6 bg-gradient-to-l from-red-600 to-transparent px-4 py-1 border-r-4 border-red-400 rounded-l-lg">
-                       <span className="text-2xl font-black text-white italic tracking-widest block">PLAYER 2 (CPU)</span>
-                  </div>
+              <div className={`absolute ${isCompact ? 'top-8 bottom-1 p-1.5 w-[56vw] max-w-[410px] min-w-[235px]' : 'top-0 bottom-0 p-6 w-[44vw] max-w-[440px] min-w-[320px]'} right-0 flex flex-col justify-end safe-right safe-bottom z-20 items-end transition-all duration-400 ease-out ${selectionPhase === 'P2' ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-full pointer-events-none'}`}>
+                  {/* P2 Badge (Desktop only) */}
+                  {!isCompact && (
+                      <div className="absolute top-24 right-6 bg-gradient-to-l from-red-600 to-transparent px-4 py-1 border-r-4 border-red-400 rounded-l-lg">
+                          <span className="text-xl font-black text-white italic tracking-widest block">PLAYER 2 (CPU)</span>
+                      </div>
+                  )}
 
                   {/* Character Info Card */}
-                  <div className="bg-gray-900/92 border-2 border-gray-700 rounded-xl md:rounded-2xl p-2.5 md:p-6 relative w-full flex flex-col max-h-[82dvh] md:max-h-[75vh] shadow-[0_0_40px_rgba(0,0,0,0.8)]">
-                      <div className="text-right flex flex-col h-full min-h-0">
-                           <h2 className="text-xl md:text-5xl font-black text-white italic uppercase leading-none mb-0.5 md:mb-1 drop-shadow-md truncate">
-                               {selectedP2 || "SELECT"}
-                           </h2>
-                           <div className="text-red-400 font-bold tracking-widest text-[10px] md:text-sm mb-1.5 md:mb-4">
-                               {selectedP2 ? "CPU OPPONENT • READY" : "TAP OPPONENT"}
+                  <div className={`bg-gray-900/92 border border-gray-600/80 ${isCompact ? 'rounded-xl p-2 h-full' : 'rounded-2xl p-5 max-h-[75vh]'} relative w-full flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.85)] min-h-0`}>
+                      <div className="flex flex-col h-full min-h-0">
+                           <div className="flex items-baseline justify-between gap-2 mb-1">
+                               <span className={`${isCompact ? 'text-[9px]' : 'text-xs'} text-red-400 font-bold tracking-wider uppercase whitespace-nowrap shrink-0`}>
+                                   {selectedP2 ? "CPU READY" : "TAP OPPONENT"}
+                               </span>
+                               <h2 className={`${isCompact ? 'text-base' : 'text-4xl'} font-black text-white italic uppercase leading-none drop-shadow-md truncate text-right`}>
+                                   {selectedP2 ? selectedP2.replace(/_/g, ' ') : "SELECT"}
+                               </h2>
                            </div>
 
-                           {/* P2 Stats */}
-                           <div className="hidden md:block mb-4 opacity-90">
-                               <ScouterStat label="ATK" value={selectedP2 ? 7 : 0} color="bg-red-500" />
-                               <ScouterStat label="SPD" value={selectedP2 ? 9 : 0} color="bg-green-500" />
-                               <ScouterStat label="KI" value={selectedP2 ? 6 : 0} color="bg-yellow-500" />
-                           </div>
+                           {/* P2 Stats (Desktop only) */}
+                           {!isCompact && (
+                               <div className="mb-3 opacity-90">
+                                   <ScouterStat label="ATK" value={selectedP2 ? 7 : 0} color="bg-red-500" />
+                                   <ScouterStat label="SPD" value={selectedP2 ? 9 : 0} color="bg-green-500" />
+                                   <ScouterStat label="KI" value={selectedP2 ? 6 : 0} color="bg-yellow-500" />
+                               </div>
+                           )}
 
-                           {/* P2 Scrollable Grid */}
-                           <div className="flex-1 overflow-y-auto pl-1 md:pl-2 custom-scrollbar min-h-0 bg-black/40 rounded-lg p-1.5 md:p-2 border border-gray-800" style={{direction: 'rtl'}}>
-                               <div className="grid grid-cols-5 md:grid-cols-4 gap-1.5 md:gap-2" style={{direction: 'ltr'}}>
+                           {/* P2 Scrollable Grid (clean LTR so every opponent name renders legibly!) */}
+                           <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0 bg-black/45 rounded-lg p-1.5 border border-gray-800">
+                               <div className={`grid ${isCompact ? 'grid-cols-3 gap-1' : 'grid-cols-4 gap-2'}`}>
                                    {characterList.map(c => (
                                        <CharButton 
                                           key={c.id} 
@@ -1148,17 +1165,19 @@ export const GameCanvas: React.FC = () => {
                            </div>
 
                            {/* Navigation Buttons for P2 Phase */}
-                           <div className="flex gap-2 mt-2 md:mt-4">
+                           <div className={`flex gap-2 shrink-0 ${isCompact ? 'mt-1.5' : 'mt-4'}`}>
                                <button 
+                                   type="button"
                                    onClick={() => setSelectionPhase('P1')}
-                                   className="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 md:py-3 rounded-lg md:rounded-xl uppercase tracking-wider text-xs md:text-base cursor-pointer"
+                                   className={`flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold ${isCompact ? 'py-1.5 text-xs rounded-lg' : 'py-3 text-base rounded-xl'} uppercase tracking-wider cursor-pointer`}
                                >
                                    BACK
                                </button>
                                {selectedP2 && (
                                    <button 
+                                       type="button"
                                        onClick={() => setGameState('MAP_SELECT')}
-                                       className="flex-[2] bg-gradient-to-r from-yellow-500 to-yellow-400 hover:from-yellow-400 hover:to-yellow-300 text-black font-black py-2 md:py-3 rounded-lg md:rounded-xl uppercase tracking-wider text-xs md:text-base shadow-lg transform transition-transform hover:scale-[1.02] cursor-pointer"
+                                       className={`flex-[2] bg-gradient-to-r from-yellow-500 to-yellow-400 hover:from-yellow-400 hover:to-yellow-300 text-black font-black ${isCompact ? 'py-1.5 text-xs rounded-lg' : 'py-3 text-base rounded-xl'} uppercase tracking-wider shadow-lg transition-transform hover:scale-[1.01] cursor-pointer`}
                                    >
                                        NEXT: MAP
                                    </button>
@@ -1173,10 +1192,10 @@ export const GameCanvas: React.FC = () => {
 
       {/* --- MAP SELECT SCREEN --- */}
       {gameState === 'MAP_SELECT' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center z-50 pointer-events-auto bg-black/60 p-3 md:p-6 safe-left safe-right safe-bottom">
-              <h2 className="text-2xl md:text-5xl text-white font-black italic mb-3 md:mb-10 tracking-widest text-center">SELECT ARENA</h2>
+          <div className={`absolute inset-0 flex flex-col items-center justify-center z-50 pointer-events-auto bg-black/60 ${isCompact ? 'p-2.5' : 'p-6'} safe-left safe-right safe-bottom`}>
+              <h2 className={`${isCompact ? 'text-xl mb-2' : 'text-5xl mb-8'} text-white font-black italic tracking-widest text-center`}>SELECT ARENA</h2>
               
-              <div className="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-4 gap-2.5 md:gap-5 w-full max-w-6xl px-2 md:px-4 mb-3 md:mb-10 max-h-[58dvh] overflow-y-auto custom-scrollbar p-2.5 md:p-4 bg-black/25 rounded-xl md:rounded-2xl border border-white/10">
+              <div className={`grid ${isCompact ? 'grid-cols-4 gap-2 mb-2.5 max-h-[60dvh] p-2' : 'grid-cols-3 lg:grid-cols-4 gap-5 mb-8 max-h-[58dvh] p-4'} w-full max-w-6xl overflow-y-auto custom-scrollbar bg-black/25 rounded-xl border border-white/10`}>
                   <MapButton type="PLAINS" label="PLAINS" bg="bg-green-600" selected={selectedMap === 'PLAINS'} />
                   <MapButton type="CANYON" label="CANYON" bg="bg-yellow-700" selected={selectedMap === 'CANYON'} />
                   <MapButton type="VALLEY" label="VALLEY" bg="bg-cyan-600" selected={selectedMap === 'VALLEY'} />
@@ -1193,16 +1212,18 @@ export const GameCanvas: React.FC = () => {
                   <MapButton type="KAME_HOUSE" label="KAME HOUSE" bg="bg-pink-500" selected={selectedMap === 'KAME_HOUSE'} />
               </div>
 
-              <div className="flex gap-3 md:gap-4">
+              <div className="flex gap-3">
                   <button 
+                      type="button"
                       onClick={() => setGameState('CHAR_SELECT')}
-                      className="text-sm md:text-2xl bg-gray-700 hover:bg-gray-600 text-white font-bold px-6 md:px-12 py-2.5 md:py-4 rounded-lg transform transition-transform hover:scale-105 cursor-pointer"
+                      className={`${isCompact ? 'text-xs px-5 py-2' : 'text-2xl px-12 py-4'} bg-gray-700 hover:bg-gray-600 text-white font-bold rounded-lg transition-transform hover:scale-105 cursor-pointer`}
                   >
                       BACK
                   </button>
                   <button 
+                      type="button"
                       onClick={handleStartGame}
-                      className="text-lg md:text-4xl bg-yellow-500 hover:bg-yellow-400 text-black font-black px-8 md:px-20 py-2.5 md:py-5 rounded-lg shadow-[0_0_30px_#eab308] animate-pulse transform transition-transform hover:scale-105 cursor-pointer"
+                      className={`${isCompact ? 'text-sm px-7 py-2' : 'text-4xl px-20 py-5'} bg-yellow-500 hover:bg-yellow-400 text-black font-black rounded-lg shadow-[0_0_30px_#eab308] animate-pulse transition-transform hover:scale-105 cursor-pointer`}
                   >
                       BATTLE START!
                   </button>
@@ -1217,38 +1238,38 @@ export const GameCanvas: React.FC = () => {
 
       {/* --- K.O. OVERLAY --- */}
       {gameState === 'GAME' && isGameOver && (
-           <div className="absolute inset-0 flex flex-col items-center justify-center z-[100] pointer-events-auto bg-black/80">
-                <div className="relative mb-12">
+           <div className="absolute inset-0 flex flex-col items-center justify-center z-[100] pointer-events-auto bg-black/80 p-4">
+                <div className={`relative ${isCompact ? 'mb-5' : 'mb-12'}`}>
                     {engineRef.current?.player && engineRef.current.player.health > 0 ? (
                         <>
-                            <h1 className="text-[120px] md:text-[180px] font-black text-transparent bg-clip-text bg-gradient-to-t from-yellow-600 to-yellow-300 italic tracking-tighter drop-shadow-[0_0_30px_rgba(255,215,0,0.8)] animate-pulse transform -rotate-6">
+                            <h1 className={`${isCompact ? 'text-6xl' : 'text-[180px]'} font-black text-transparent bg-clip-text bg-gradient-to-t from-yellow-600 to-yellow-300 italic tracking-tighter drop-shadow-[0_0_30px_rgba(255,215,0,0.8)] animate-pulse transform -rotate-6 text-center leading-none`}>
                                 K.O.
                             </h1>
-                            <div className="text-4xl md:text-6xl text-white font-bold text-center mt-4 tracking-widest uppercase drop-shadow-lg">
+                            <div className={`${isCompact ? 'text-xl mt-2' : 'text-6xl mt-4'} text-white font-bold text-center tracking-widest uppercase drop-shadow-lg`}>
                                 {engineRef.current.player.style} WINS
                             </div>
                         </>
                     ) : (
                         <>
-                            <h1 className="text-[100px] md:text-[150px] font-black text-gray-400 italic tracking-tighter drop-shadow-[0_0_30px_rgba(255,0,0,0.5)] transform rotate-6">
+                            <h1 className={`${isCompact ? 'text-6xl' : 'text-[150px]'} font-black text-gray-400 italic tracking-tighter drop-shadow-[0_0_30px_rgba(255,0,0,0.5)] transform rotate-6 text-center leading-none`}>
                                 LOSE...
                             </h1>
-                            <div className="text-4xl md:text-6xl text-red-500 font-bold text-center mt-4 tracking-widest uppercase">
+                            <div className={`${isCompact ? 'text-xl mt-2' : 'text-6xl mt-4'} text-red-500 font-bold text-center tracking-widest uppercase`}>
                                 DEFEATED
                             </div>
                         </>
                     )}
                 </div>
                 
-                <div className="flex gap-8">
+                <div className={`${isCompact ? 'gap-4' : 'gap-8'} flex`}>
                     <button 
-                       className="bg-white text-black text-xl md:text-2xl px-8 py-3 font-black rounded hover:scale-110 transition-transform shadow-xl border-4 border-transparent hover:border-yellow-400"
+                       className={`bg-white text-black ${isCompact ? 'text-sm px-5 py-2' : 'text-2xl px-8 py-3'} font-black rounded hover:scale-105 transition-transform shadow-xl border-4 border-transparent hover:border-yellow-400 cursor-pointer`}
                        onClick={handleRestart}
                     >
                         PLAY AGAIN
                     </button>
                     <button 
-                       className="bg-gray-800 text-white text-xl md:text-2xl px-8 py-3 font-black rounded hover:scale-110 transition-transform shadow-xl border-4 border-gray-600 hover:border-white"
+                       className={`bg-gray-800 text-white ${isCompact ? 'text-sm px-5 py-2' : 'text-2xl px-8 py-3'} font-black rounded hover:scale-105 transition-transform shadow-xl border-4 border-gray-600 hover:border-white cursor-pointer`}
                        onClick={handleBackToMenu}
                     >
                         CHARACTER SELECT

@@ -125,9 +125,68 @@ const PS_SPECIAL_SLOTS: { symbol: 'triangle' | 'square' | 'circle' | 'cross'; co
   { symbol: 'cross', color: '#60a5fa' },
 ];
 
+// Module-level touch button so React never unmounts/remounts held buttons on 30fps HUD ticks!
+interface HoldBtnProps {
+  code: string;
+  pressed: boolean;
+  children: React.ReactNode;
+  className?: string;
+  onTap?: () => void;
+  ariaLabel?: string;
+  slidePad?: number;
+  onPressStart: (pointerId: number, code: string, el: HTMLElement) => void;
+  onPressMove: (pointerId: number, code: string, clientX: number, clientY: number, pad: number) => void;
+  onPressEnd: (pointerId: number, code: string) => void;
+}
+
+const HoldBtn: React.FC<HoldBtnProps> = ({
+  code,
+  pressed,
+  children,
+  className = '',
+  onTap,
+  ariaLabel,
+  slidePad = 14,
+  onPressStart,
+  onPressMove,
+  onPressEnd,
+}) => (
+  <button
+    type="button"
+    aria-label={ariaLabel}
+    className={`flex items-center justify-center select-none touch-none transition-transform duration-75 ${
+      pressed ? 'scale-92 brightness-125' : ''
+    } ${className}`}
+    onPointerDown={(ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (onTap) {
+        onTap();
+        return;
+      }
+      onPressStart(ev.pointerId, code, ev.currentTarget);
+    }}
+    onPointerMove={(ev) => {
+      if (onTap) return;
+      onPressMove(ev.pointerId, code, ev.clientX, ev.clientY, slidePad);
+    }}
+    onPointerUp={(ev) => {
+      ev.preventDefault();
+      if (!onTap) onPressEnd(ev.pointerId, code);
+    }}
+    onPointerCancel={(ev) => {
+      if (!onTap) onPressEnd(ev.pointerId, code);
+    }}
+    onContextMenu={(ev) => ev.preventDefault()}
+  >
+    {children}
+  </button>
+);
+
 export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMode = 'AUTO' }) => {
   const [, setRefresh] = useState(0);
   const [detectedMobile, setDetectedMobile] = useState(false);
+  const [isCompact, setIsCompact] = useState(false);
   const [paused, setPaused] = useState(false);
   const [stickOffset, setStickOffset] = useState({ x: 0, y: 0 });
   const [stickActive, setStickActive] = useState(false);
@@ -135,7 +194,7 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
   const [lHeld, setLHeld] = useState(false);
 
   // Track every pressed pointer so dragging outside ANY button immediately releases it (zero stuck keys!)
-  const heldPointersRef = useRef<Map<number, { keyCode: string; el: HTMLElement }>>(new Map());
+  const heldPointersRef = useRef<Map<number, { keyCode: string; el: HTMLElement; pad: number }>>(new Map());
   const joystickPointerIdRef = useRef<number | null>(null);
   const joystickBaseRef = useRef<HTMLDivElement | null>(null);
   const lastDirRef = useRef({ up: false, down: false, left: false, right: false });
@@ -175,9 +234,12 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
   };
 
   useEffect(() => {
-    const checkMobile = () => setDetectedMobile(isTouchMobileDevice());
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
+    const checkViewport = () => {
+      setDetectedMobile(isTouchMobileDevice());
+      setIsCompact(window.innerHeight < 560 || window.innerWidth < 768);
+    };
+    checkViewport();
+    window.addEventListener('resize', checkViewport);
 
     const onGlobalPointerUp = (ev: PointerEvent) => {
       const entry = heldPointersRef.current.get(ev.pointerId);
@@ -203,8 +265,10 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
     const onGlobalPointerMove = (ev: PointerEvent) => {
       const entry = heldPointersRef.current.get(ev.pointerId);
       if (entry) {
+        if (!entry.el.isConnected) return;
         const rect = entry.el.getBoundingClientRect();
-        const pad = 6;
+        if (rect.width === 0 && rect.height === 0) return;
+        const pad = entry.pad;
         const inside =
           ev.clientX >= rect.left - pad &&
           ev.clientX <= rect.right + pad &&
@@ -223,7 +287,7 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
         const lEl = document.querySelector('[data-l-shoulder="true"]') as HTMLElement | null;
         if (lEl) {
           const rect = lEl.getBoundingClientRect();
-          const pad = 6;
+          const pad = 22;
           const inside =
             ev.clientX >= rect.left - pad &&
             ev.clientX <= rect.right + pad &&
@@ -252,7 +316,7 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
     }, 1000 / 30);
 
     return () => {
-      window.removeEventListener('resize', checkMobile);
+      window.removeEventListener('resize', checkViewport);
       window.removeEventListener('pointermove', onGlobalPointerMove);
       window.removeEventListener('pointerup', onGlobalPointerUp);
       window.removeEventListener('pointercancel', onGlobalPointerUp);
@@ -354,69 +418,31 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
     if (!stillHeld) setKeyHeld(keyCode, false);
   };
 
-  const HoldBtn = ({
-    code,
-    children,
-    className = '',
-    onTap,
-    ariaLabel,
-  }: {
-    code: string;
-    children: React.ReactNode;
-    className?: string;
-    onTap?: () => void;
-    ariaLabel?: string;
-  }) => {
-    const isPressed = !!activeBtns[code];
-    return (
-      <button
-        type="button"
-        aria-label={ariaLabel}
-        className={`flex items-center justify-center select-none touch-none transition-transform duration-75 ${
-          isPressed ? 'scale-92 brightness-125' : ''
-        } ${className}`}
-        onPointerDown={(ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (onTap) {
-            onTap();
-            return;
-          }
-          heldPointersRef.current.set(ev.pointerId, { keyCode: code, el: ev.currentTarget });
-          setKeyHeld(code, true);
-        }}
-        onPointerMove={(ev) => {
-          if (onTap) return;
-          const held = heldPointersRef.current.get(ev.pointerId);
-          if (!held || held.keyCode !== code) return;
-          const rect = held.el.getBoundingClientRect();
-          const pad = 6;
-          const inside =
-            ev.clientX >= rect.left - pad &&
-            ev.clientX <= rect.right + pad &&
-            ev.clientY >= rect.top - pad &&
-            ev.clientY <= rect.bottom + pad;
-          if (!inside) {
-            releasePointerKey(ev.pointerId, code);
-          }
-        }}
-        onPointerUp={(ev) => {
-          ev.preventDefault();
-          if (!onTap) releasePointerKey(ev.pointerId, code);
-        }}
-        onPointerCancel={(ev) => {
-          if (!onTap) releasePointerKey(ev.pointerId, code);
-        }}
-        onPointerLeave={(ev) => {
-          if (!onTap && heldPointersRef.current.has(ev.pointerId)) {
-            releasePointerKey(ev.pointerId, code);
-          }
-        }}
-        onContextMenu={(ev) => ev.preventDefault()}
-      >
-        {children}
-      </button>
-    );
+  const handlePressStart = (pointerId: number, code: string, el: HTMLElement) => {
+    const pad = code === 'ShiftLeft' ? 22 : 14;
+    heldPointersRef.current.set(pointerId, { keyCode: code, el, pad });
+    setKeyHeld(code, true);
+  };
+
+  const handlePressMove = (pointerId: number, code: string, clientX: number, clientY: number, pad: number) => {
+    const held = heldPointersRef.current.get(pointerId);
+    if (!held || held.keyCode !== code || !held.el.isConnected) return;
+    const rect = held.el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+    const inside =
+      clientX >= rect.left - pad &&
+      clientX <= rect.right + pad &&
+      clientY >= rect.top - pad &&
+      clientY <= rect.bottom + pad;
+    if (!inside) {
+      releasePointerKey(pointerId, code);
+    }
+  };
+
+  const handlePressEnd = (pointerId: number, code: string) => {
+    if (heldPointersRef.current.has(pointerId)) {
+      releasePointerKey(pointerId, code);
+    }
   };
 
   const specialModeActive = lHeld || engine.showSpecialMenu;
@@ -454,36 +480,36 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
       </div>
 
       {/* Player Stats (BT3 Style) - TOP LEFT */}
-      <div className="absolute top-2 left-3 md:top-8 md:left-8 w-[38vw] max-w-[400px] min-w-[165px] transform -skew-x-12 origin-top-left z-10 pointer-events-none safe-left">
-        <div className="flex items-end mb-0.5 md:mb-1">
-          <div className="text-base md:text-3xl font-black text-yellow-500 italic drop-shadow-md mr-2 md:mr-4 uppercase leading-none">{p.style}</div>
-          <div className="text-[10px] md:text-sm font-bold text-white mb-0.5 uppercase tracking-wide opacity-80 truncate">{p.getCurrentForm().name}</div>
+      <div className={`absolute ${isCompact ? 'top-2 left-2.5 w-[37vw] max-w-[260px]' : 'top-8 left-8 w-[38vw] max-w-[400px]'} min-w-[140px] transform -skew-x-12 origin-top-left z-10 pointer-events-none safe-left`}>
+        <div className={`flex items-end ${isCompact ? 'mb-0.5' : 'mb-1'}`}>
+          <div className={`${isCompact ? 'text-sm mr-1.5' : 'text-3xl mr-4'} font-black text-yellow-500 italic drop-shadow-md uppercase leading-none`}>{p.style}</div>
+          <div className={`${isCompact ? 'text-[9px]' : 'text-sm'} font-bold text-white mb-0.5 uppercase tracking-wide opacity-80 truncate`}>{p.getCurrentForm().name}</div>
         </div>
-        <div className="h-3.5 md:h-6 border-2 border-gray-400 rounded-r-lg overflow-visible relative shadow-lg mb-0.5 md:mb-1">
+        <div className={`${isCompact ? 'h-3 mb-0.5' : 'h-6 mb-1'} border-2 border-gray-400 rounded-r-lg overflow-visible relative shadow-lg`}>
           <HealthBarBT3 current={p.health} max={p.maxHealth} />
         </div>
-        <div className="mt-4 md:mt-6 h-3 md:h-5 flex border-2 border-gray-500 rounded-r-lg bg-black shadow-lg overflow-hidden">
-          <div className="w-6 md:w-8 flex items-center justify-center bg-gray-800 text-[9px] md:text-xs font-bold text-yellow-500 border-r border-gray-600">Ki</div>
+        <div className={`${isCompact ? 'mt-4 h-2.5' : 'mt-6 h-5'} flex border-2 border-gray-500 rounded-r-lg bg-black shadow-lg overflow-hidden`}>
+          <div className={`${isCompact ? 'w-5 text-[8px]' : 'w-8 text-xs'} flex items-center justify-center bg-gray-800 font-bold text-yellow-500 border-r border-gray-600`}>Ki</div>
           <div className="flex-1">
             <KiBar ki={p.ki} max={p.maxKi} />
           </div>
         </div>
         {/* Surge Gauge */}
-        <div className={`mt-1.5 h-3.5 flex border rounded-r-md bg-black/95 shadow-md overflow-hidden ${p.isSurgeActive ? 'border-yellow-300 shadow-[0_0_12px_rgba(250,204,21,0.75)]' : surgeReady ? 'border-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]' : 'border-gray-600'}`}>
-          <div className={`w-10 flex items-center justify-center text-[9px] font-black tracking-wider border-r border-gray-700 ${p.isSurgeActive ? 'bg-amber-400 text-black' : surgeReady ? 'bg-amber-600 text-white' : 'bg-gray-900 text-amber-300'}`}>SRG</div>
+        <div className={`mt-1 ${isCompact ? 'h-2.5' : 'h-3.5'} flex border rounded-r-md bg-black/95 shadow-md overflow-hidden ${p.isSurgeActive ? 'border-yellow-300 shadow-[0_0_12px_rgba(250,204,21,0.75)]' : surgeReady ? 'border-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]' : 'border-gray-600'}`}>
+          <div className={`${isCompact ? 'w-7 text-[7px]' : 'w-10 text-[9px]'} flex items-center justify-center font-black tracking-wider border-r border-gray-700 ${p.isSurgeActive ? 'bg-amber-400 text-black' : surgeReady ? 'bg-amber-600 text-white' : 'bg-gray-900 text-amber-300'}`}>SRG</div>
           <div className="flex-1 relative bg-gray-950">
             <div
               className={`h-full transition-all duration-100 ${p.isSurgeActive ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400' : surgeReady ? 'bg-gradient-to-r from-orange-500 to-yellow-300' : 'bg-gradient-to-r from-orange-700 to-amber-400'}`}
               style={{ width: `${surgePct}%` }}
             />
             {(p.isSurgeActive || surgeReady) && (
-              <span className="absolute inset-0 flex items-center justify-end pr-2 text-[9px] font-black tracking-widest text-black drop-shadow-sm">
-                {p.isSurgeActive ? 'SURGE ACTIVE' : 'SURGE READY [R]'}
+              <span className="absolute inset-0 flex items-center justify-end pr-1.5 text-[7px] sm:text-[9px] font-black tracking-widest text-black drop-shadow-sm">
+                {p.isSurgeActive ? 'SURGE ACTIVE' : 'READY'}
               </span>
             )}
           </div>
         </div>
-        {canTransform && (
+        {canTransform && !isMobile && (
           <div className="mt-2 text-yellow-300 text-xs font-black italic tracking-widest drop-shadow-[0_0_6px_#facc15]">
             TRANSFORM → {nextForm?.name} [T]
           </div>
@@ -491,16 +517,16 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
       </div>
 
       {/* Enemy Stats (BT3 Style) - TOP RIGHT */}
-      <div className="absolute top-2 right-3 md:top-8 md:right-8 w-[34vw] max-w-[350px] min-w-[140px] transform skew-x-12 origin-top-right text-right z-10 md:mr-12 pointer-events-none safe-right">
-        <div className="flex flex-col items-end mb-0.5 md:mb-1">
-          <div className="text-sm md:text-2xl font-black text-purple-400 italic drop-shadow-md uppercase leading-none">{e.style}</div>
-          <div className="text-[9px] md:text-xs font-bold text-white uppercase tracking-wide opacity-80 truncate">{e.getCurrentForm().name}</div>
+      <div className={`absolute ${isCompact ? 'top-2 right-2.5 w-[34vw] max-w-[230px]' : 'top-8 right-8 w-[34vw] max-w-[350px] mr-12'} min-w-[125px] transform skew-x-12 origin-top-right text-right z-10 pointer-events-none safe-right`}>
+        <div className={`flex flex-col items-end ${isCompact ? 'mb-0.5' : 'mb-1'}`}>
+          <div className={`${isCompact ? 'text-xs' : 'text-2xl'} font-black text-purple-400 italic drop-shadow-md uppercase leading-none`}>{e.style}</div>
+          <div className={`${isCompact ? 'text-[8px]' : 'text-xs'} font-bold text-white uppercase tracking-wide opacity-80 truncate`}>{e.getCurrentForm().name}</div>
         </div>
-        <div className="h-3 md:h-4 border-2 border-gray-400 rounded-l-lg overflow-visible relative shadow-lg mb-0.5 md:mb-1">
+        <div className={`${isCompact ? 'h-2.5 mb-0.5' : 'h-4 mb-1'} border-2 border-gray-400 rounded-l-lg overflow-visible relative shadow-lg`}>
           <HealthBarBT3 current={e.health} max={e.maxHealth} alignRight />
         </div>
-        <div className="mt-4 md:mt-6 h-2.5 md:h-3 flex border border-gray-500 rounded-l-lg bg-black shadow-lg overflow-hidden flex-row-reverse">
-          <div className="w-5 md:w-6 flex items-center justify-center bg-gray-800 text-[8px] md:text-[10px] font-bold text-purple-500 border-l border-gray-600">Ki</div>
+        <div className={`${isCompact ? 'mt-4 h-2' : 'mt-6 h-3'} flex border border-gray-500 rounded-l-lg bg-black shadow-lg overflow-hidden flex-row-reverse`}>
+          <div className={`${isCompact ? 'w-4 text-[7px]' : 'w-6 text-[10px]'} flex items-center justify-center bg-gray-800 font-bold text-purple-500 border-l border-gray-600`}>Ki</div>
           <div className="flex-1">
             <KiBar ki={e.ki} max={e.maxKi} alignRight />
           </div>
@@ -509,13 +535,13 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
 
       {/* ACTION CALLOUT BANNER */}
       {engine.calloutTimer > 0 && engine.calloutText && !engine.beamClash && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+        <div className={`absolute ${isCompact ? 'top-14' : 'top-20'} left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
           <div
-            className="px-6 py-1.5 bg-black/85 border-y-2 transform -skew-x-12 shadow-[0_6px_24px_rgba(0,0,0,0.65)]"
+            className="px-4 py-1 bg-black/85 border-y-2 transform -skew-x-12 shadow-[0_6px_24px_rgba(0,0,0,0.65)]"
             style={{ borderColor: engine.calloutColor || '#facc15' }}
           >
             <span
-              className="text-xl md:text-2xl font-black italic tracking-widest uppercase drop-shadow-[0_2px_0_rgba(0,0,0,0.95)]"
+              className={`${isCompact ? 'text-sm' : 'text-2xl'} font-black italic tracking-widest uppercase drop-shadow-[0_2px_0_rgba(0,0,0,0.95)] whitespace-nowrap`}
               style={{ color: engine.calloutColor || '#facc15' }}
             >
               {engine.calloutText}
@@ -527,9 +553,9 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
       {/* INSTANT TRANSMISSION FOLLOW-UP PROMPT */}
       {vanishPrompt && !paused && !engine.gameOver && !engine.beamClash && (
         <div className={`absolute ${isMobile ? 'top-14' : 'bottom-14'} left-1/2 -translate-x-1/2 z-30 pointer-events-none`}>
-          <div className={`px-4 py-1 md:px-6 md:py-1.5 rounded-sm border-2 transform -skew-x-12 animate-pulse shadow-[0_0_20px_rgba(0,0,0,0.8)] ${vanishIsFinal ? 'bg-yellow-500/95 border-white text-black' : 'bg-cyan-500/90 border-white text-black'}`}>
-            <span className="text-xs md:text-base font-black italic tracking-widest uppercase">
-              {isMobile ? `PRESS × — ${vanishPrompt}` : `PRESS [J] — ${vanishPrompt}`}
+          <div className={`px-3.5 py-1 ${isCompact ? '' : 'px-6 py-1.5'} rounded-sm border-2 transform -skew-x-12 animate-pulse shadow-[0_0_20px_rgba(0,0,0,0.8)] ${vanishIsFinal ? 'bg-yellow-500/95 border-white text-black' : 'bg-cyan-500/90 border-white text-black'}`}>
+            <span className={`${isCompact ? 'text-[11px]' : 'text-base'} font-black italic tracking-widest uppercase whitespace-nowrap`}>
+              {isMobile ? `PRESS □ — ${vanishPrompt}` : `PRESS [J] — ${vanishPrompt}`}
             </span>
           </div>
         </div>
@@ -568,13 +594,6 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
                     engine.setInput('ControlLeft', false);
                   }
                 }}
-                onPointerLeave={(ev) => {
-                  if (lPointerIdRef.current === ev.pointerId) {
-                    lPointerIdRef.current = null;
-                    setLHeld(false);
-                    engine.setInput('ControlLeft', false);
-                  }
-                }}
                 onContextMenu={(ev) => ev.preventDefault()}
                 className={`w-16 h-9 rounded-t-xl rounded-b-sm border-2 font-black text-sm tracking-widest flex items-center justify-center shadow-lg touch-none transition-all ${
                   specialModeActive
@@ -585,13 +604,17 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
                 L
               </button>
 
-              {/* Guard (L2 style) */}
+              {/* Ki Charge (L2 style) */}
               <HoldBtn
-                code="KeyG"
-                ariaLabel="Guard"
-                className="w-14 h-9 rounded-lg bg-zinc-900/70 border border-sky-300/55 text-[10px] font-black tracking-wider text-sky-200 shadow-md"
+                code="KeyL"
+                pressed={!!activeBtns['KeyL']}
+                onPressStart={handlePressStart}
+                onPressMove={handlePressMove}
+                onPressEnd={handlePressEnd}
+                ariaLabel="Ki Charge"
+                className="w-14 h-9 rounded-lg bg-zinc-900/72 border border-amber-300/60 text-[10px] font-black tracking-wider text-amber-200 shadow-md"
               >
-                GRD
+                CHG
               </HoldBtn>
             </div>
 
@@ -626,13 +649,17 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
             </div>
           </div>
 
-          {/* RIGHT THUMB ZONE: R Shoulder (Dash) + Utility Arc + PS4 Face Diamond */}
+          {/* RIGHT THUMB ZONE: R Shoulder (Dash) + Utility Arc + DBZ: Kakarot PS4 Face Diamond */}
           <div className="absolute bottom-3 right-3 safe-right safe-bottom flex flex-col items-end gap-2 pointer-events-auto">
-            {/* Top Shoulder Row: Contextual Form/Surge + Vanish + Flight Up/Dn + R Dash */}
+            {/* Top Shoulder Row: Contextual Form/Surge + Heavy + Flight Up/Dn + R Dash */}
             <div className="flex items-center gap-1.5">
               {canTransform && (
                 <HoldBtn
                   code="KeyT"
+                  pressed={!!activeBtns['KeyT']}
+                  onPressStart={handlePressStart}
+                  onPressMove={handlePressMove}
+                  onPressEnd={handlePressEnd}
                   ariaLabel="Transform"
                   className="px-2.5 h-8 rounded-lg bg-amber-400/90 border border-white text-zinc-950 text-[10px] font-black animate-pulse"
                 >
@@ -642,6 +669,10 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
               {surgeReady && (
                 <HoldBtn
                   code="KeyR"
+                  pressed={!!activeBtns['KeyR']}
+                  onPressStart={handlePressStart}
+                  onPressMove={handlePressMove}
+                  onPressEnd={handlePressEnd}
                   ariaLabel="Surge"
                   className="px-2.5 h-8 rounded-lg bg-orange-500/90 border border-yellow-100 text-zinc-950 text-[10px] font-black animate-pulse"
                 >
@@ -649,14 +680,22 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
                 </HoldBtn>
               )}
               <HoldBtn
-                code="KeyX"
-                ariaLabel="Vanish"
-                className="w-11 h-8 rounded-lg bg-cyan-900/75 border border-cyan-300/60 text-cyan-100 text-[10px] font-black"
+                code="KeyK"
+                pressed={!!activeBtns['KeyK']}
+                onPressStart={handlePressStart}
+                onPressMove={handlePressMove}
+                onPressEnd={handlePressEnd}
+                ariaLabel="Heavy Attack"
+                className="w-11 h-8 rounded-lg bg-rose-950/80 border border-rose-400/65 text-rose-100 text-[10px] font-black"
               >
-                VAN
+                HVY
               </HoldBtn>
               <HoldBtn
                 code="Space"
+                pressed={!!activeBtns['Space']}
+                onPressStart={handlePressStart}
+                onPressMove={handlePressMove}
+                onPressEnd={handlePressEnd}
                 ariaLabel="Ascend"
                 className="w-10 h-8 rounded-lg bg-zinc-900/72 border border-white/35 text-zinc-100 text-[10px] font-black"
               >
@@ -664,110 +703,139 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
               </HoldBtn>
               <HoldBtn
                 code="KeyC"
+                pressed={!!activeBtns['KeyC']}
+                onPressStart={handlePressStart}
+                onPressMove={handlePressMove}
+                onPressEnd={handlePressEnd}
                 ariaLabel="Descend"
                 className="w-10 h-8 rounded-lg bg-zinc-900/72 border border-white/35 text-zinc-300 text-[10px] font-black"
               >
                 DN
               </HoldBtn>
-              {/* R Shoulder — Dash! */}
+              {/* R Shoulder — Continuous Super Dash (holds smoothly & tracks opponent even without stick!) */}
               <HoldBtn
                 code="ShiftLeft"
+                pressed={!!activeBtns['ShiftLeft']}
+                slidePad={22}
+                onPressStart={handlePressStart}
+                onPressMove={handlePressMove}
+                onPressEnd={handlePressEnd}
                 ariaLabel="R Dash"
-                className="w-16 h-9 rounded-t-xl rounded-b-sm bg-orange-600/78 border-2 border-orange-200/85 text-white text-sm font-black tracking-widest shadow-lg"
+                className={`w-16 h-9 rounded-t-xl rounded-b-sm border-2 text-sm font-black tracking-widest shadow-lg ${
+                  activeBtns['ShiftLeft']
+                    ? 'bg-orange-400 border-white text-zinc-950 shadow-[0_0_16px_rgba(251,146,60,0.85)]'
+                    : 'bg-orange-600/78 border-orange-200/85 text-white'
+                }`}
               >
                 R
               </HoldBtn>
             </div>
 
-            {/* PS4 Face Diamond: △ Heavy/Sp1 · □ Blast/Sp2 · ○ Charge/Sp3 · × Rush/Sp4 */}
+            {/* DBZ: Kakarot PS4 Face Diamond: △ Ki Blast · □ Melee · ○ Guard · × Vanishing Step */}
             <div className="relative w-44 h-40">
-              {/* △ Triangle (TOP) — Heavy (or Special 1 while L held) */}
+              {/* △ Triangle (TOP) — Ki Blast (or Special 1 while L held) */}
               <div className="absolute top-0 left-1/2 -translate-x-1/2 flex flex-col items-center">
                 <HoldBtn
-                  code="KeyK"
-                  ariaLabel={specialModeActive ? 'Special 1' : 'Heavy Attack'}
+                  code="KeyU"
+                  pressed={!!activeBtns['KeyU']}
+                  onPressStart={handlePressStart}
+                  onPressMove={handlePressMove}
+                  onPressEnd={handlePressEnd}
+                  ariaLabel={specialModeActive ? 'Special 1' : 'Ki Blast'}
                   onTap={specialModeActive ? () => engine.triggerSpecialSlot(0) : undefined}
                   className={`w-14 h-14 rounded-full border-2 shadow-xl ${
                     specialModeActive
-                      ? 'bg-emerald-500/70 border-emerald-100 shadow-[0_0_16px_rgba(74,222,128,0.65)]'
-                      : 'bg-zinc-950/75 border-emerald-400/75'
+                      ? 'bg-emerald-500/75 border-emerald-100 shadow-[0_0_16px_rgba(74,222,128,0.65)]'
+                      : 'bg-zinc-950/78 border-emerald-400/80'
                   }`}
                 >
                   <div className="flex flex-col items-center leading-none">
                     <PsSymbol kind="triangle" color={specialModeActive ? '#052e16' : '#4ade80'} size={19} />
                     <span className={`text-[8px] font-black mt-0.5 ${specialModeActive ? 'text-zinc-950' : 'text-emerald-200'}`}>
-                      {specialModeActive ? 'SP1' : 'HVY'}
+                      {specialModeActive ? 'SP1' : 'KI'}
                     </span>
                   </div>
                 </HoldBtn>
               </div>
 
-              {/* □ Square (LEFT) — Ki Blast (or Special 2 while L held) */}
+              {/* □ Square (LEFT) — Melee Rush / Vanish Follow-up (or Special 2 while L held) */}
               <div className="absolute top-1/2 left-0 -translate-y-1/2 flex flex-col items-center">
                 <HoldBtn
-                  code="KeyU"
-                  ariaLabel={specialModeActive ? 'Special 2' : 'Ki Blast'}
+                  code="KeyJ"
+                  pressed={!!activeBtns['KeyJ']}
+                  onPressStart={handlePressStart}
+                  onPressMove={handlePressMove}
+                  onPressEnd={handlePressEnd}
+                  ariaLabel={specialModeActive ? 'Special 2' : 'Melee Attack'}
                   onTap={specialModeActive ? () => engine.triggerSpecialSlot(1) : undefined}
-                  className={`w-14 h-14 rounded-full border-2 shadow-xl ${
+                  className={`w-15 h-15 rounded-full border-2 shadow-xl ${
                     specialModeActive
-                      ? 'bg-pink-500/75 border-pink-100 shadow-[0_0_16px_rgba(244,114,182,0.65)]'
-                      : 'bg-zinc-950/75 border-pink-400/75'
+                      ? 'bg-pink-500/78 border-pink-100 shadow-[0_0_16px_rgba(244,114,182,0.65)]'
+                      : vanishIsFinal
+                        ? 'bg-amber-400 border-white animate-pulse shadow-[0_0_18px_rgba(250,204,21,0.9)]'
+                        : vanishPrompt
+                          ? 'bg-cyan-400 border-white animate-pulse shadow-[0_0_18px_rgba(56,189,248,0.9)]'
+                          : 'bg-zinc-950/82 border-pink-400/85'
                   }`}
                 >
                   <div className="flex flex-col items-center leading-none">
-                    <PsSymbol kind="square" color={specialModeActive ? '#500724' : '#f472b6'} size={17} />
-                    <span className={`text-[8px] font-black mt-0.5 ${specialModeActive ? 'text-zinc-950' : 'text-pink-200'}`}>
-                      {specialModeActive ? 'SP2' : 'KI'}
+                    <PsSymbol kind="square" color={specialModeActive || vanishPrompt ? '#09090b' : '#f472b6'} size={18} />
+                    <span className={`text-[8px] font-black mt-0.5 ${specialModeActive || vanishPrompt ? 'text-zinc-950' : 'text-pink-200'}`}>
+                      {specialModeActive ? 'SP2' : vanishIsFinal ? 'FINAL' : vanishPrompt ? 'VAN!' : 'ATK'}
                     </span>
                   </div>
                 </HoldBtn>
               </div>
 
-              {/* ○ Circle (RIGHT) — Ki Charge (or Special 3 while L held) */}
+              {/* ○ Circle (RIGHT) — Guard (or Special 3 while L held) */}
               <div className="absolute top-1/2 right-0 -translate-y-1/2 flex flex-col items-center">
                 <HoldBtn
-                  code="KeyL"
-                  ariaLabel={specialModeActive ? 'Special 3' : 'Ki Charge'}
+                  code="KeyG"
+                  pressed={!!activeBtns['KeyG']}
+                  onPressStart={handlePressStart}
+                  onPressMove={handlePressMove}
+                  onPressEnd={handlePressEnd}
+                  ariaLabel={specialModeActive ? 'Special 3' : 'Guard'}
                   onTap={specialModeActive ? () => engine.triggerSpecialSlot(2) : undefined}
                   className={`w-14 h-14 rounded-full border-2 shadow-xl ${
                     specialModeActive
                       ? 'bg-red-500/78 border-red-100 shadow-[0_0_16px_rgba(248,113,113,0.65)]'
-                      : 'bg-zinc-950/75 border-red-400/75'
+                      : 'bg-zinc-950/78 border-red-400/80'
                   }`}
                 >
                   <div className="flex flex-col items-center leading-none">
                     <PsSymbol kind="circle" color={specialModeActive ? '#450a0a' : '#f87171'} size={19} />
                     <span className={`text-[8px] font-black mt-0.5 ${specialModeActive ? 'text-zinc-950' : 'text-red-200'}`}>
-                      {specialModeActive ? 'SP3' : 'CHG'}
+                      {specialModeActive ? 'SP3' : 'GRD'}
                     </span>
                   </div>
                 </HoldBtn>
               </div>
 
-              {/* × Cross (BOTTOM) — Melee Rush / Vanish Follow-up (or Special 4 while L held) */}
+              {/* × Cross (BOTTOM) — Vanishing Step (or Special 4 while L held) */}
               <div className="absolute bottom-0 left-1/2 -translate-x-1/2 flex flex-col items-center">
                 <HoldBtn
-                  code="KeyJ"
-                  ariaLabel={specialModeActive ? 'Special 4' : 'Rush Attack'}
+                  code="KeyX"
+                  pressed={!!activeBtns['KeyX']}
+                  onPressStart={handlePressStart}
+                  onPressMove={handlePressMove}
+                  onPressEnd={handlePressEnd}
+                  ariaLabel={specialModeActive ? 'Special 4' : 'Vanishing Step'}
                   onTap={specialModeActive ? () => engine.triggerSpecialSlot(3) : undefined}
-                  className={`w-15 h-15 rounded-full border-2 shadow-xl ${
+                  className={`w-14 h-14 rounded-full border-2 shadow-xl ${
                     specialModeActive
                       ? 'bg-blue-500/80 border-blue-100 shadow-[0_0_16px_rgba(96,165,250,0.65)]'
-                      : vanishIsFinal
-                        ? 'bg-amber-400 border-white animate-pulse shadow-[0_0_18px_rgba(250,204,21,0.9)]'
-                        : vanishPrompt
-                          ? 'bg-cyan-400 border-white animate-pulse shadow-[0_0_18px_rgba(56,189,248,0.9)]'
-                          : 'bg-zinc-950/80 border-sky-400/85'
+                      : 'bg-zinc-950/80 border-sky-400/85'
                   }`}
                 >
                   <div className="flex flex-col items-center leading-none">
                     <PsSymbol
                       kind="cross"
-                      color={specialModeActive || vanishPrompt ? '#09090b' : '#60a5fa'}
-                      size={20}
+                      color={specialModeActive ? '#09090b' : '#60a5fa'}
+                      size={19}
                     />
-                    <span className={`text-[8px] font-black mt-0.5 ${specialModeActive || vanishPrompt ? 'text-zinc-950' : 'text-sky-200'}`}>
-                      {specialModeActive ? 'SP4' : vanishIsFinal ? 'FINAL' : vanishPrompt ? 'VAN!' : 'ATK'}
+                    <span className={`text-[8px] font-black mt-0.5 ${specialModeActive ? 'text-zinc-950' : 'text-sky-200'}`}>
+                      {specialModeActive ? 'SP4' : 'VAN'}
                     </span>
                   </div>
                 </HoldBtn>

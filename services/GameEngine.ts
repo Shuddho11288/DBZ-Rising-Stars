@@ -1465,9 +1465,19 @@ export class GameEngine {
         }
     }
 
-    // --- MOVEMENT & 'SHIFT' SUPER FLIGHT DASH ---
-    if (isMoving && canDashState) {
-        moveVector.normalize();
+    // --- MOVEMENT & 'SHIFT' / MOBILE 'R' SUPER FLIGHT DASH ---
+    let effectiveMove = isMoving;
+    const dashDir = moveVector.clone();
+    if (!effectiveMove && shiftDash && this.enemy && !this.enemy.isDead) {
+        const toOpp = this.enemy.position.clone().sub(this.player.position);
+        if (toOpp.lengthSq() > 4.0) {
+            dashDir.copy(toOpp).normalize();
+            effectiveMove = true;
+        }
+    }
+
+    if (effectiveMove && canDashState) {
+        dashDir.normalize();
         let speed = 13 * speedMult;
         if (shiftDash) {
             speed = 30 * speedMult;
@@ -1476,7 +1486,7 @@ export class GameEngine {
             if (canDashCancel) {
                 if (this.player.state !== CharacterState.DASH) {
                     this.soundManager.playDash();
-                    this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.0, 0)), moveVector, this.player.getCurrentForm().auraColor, 1.0);
+                    this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.0, 0)), dashDir, this.player.getCurrentForm().auraColor, 1.0);
                 }
                 this.player.setState(CharacterState.DASH);
                 this.cameraFovTarget = 67;
@@ -1486,7 +1496,7 @@ export class GameEngine {
             this.cameraFovTarget = 60;
         }
         if (isAttacking) speed *= 0.25;
-        this.player.velocity.lerp(moveVector.multiplyScalar(speed), isAttacking ? 0.12 : 0.22);
+        this.player.velocity.lerp(dashDir.multiplyScalar(speed), isAttacking ? 0.12 : 0.22);
     } else if (this.player.isZBurstDashing && this.enemy && !this.enemy.isDead) {
         const toEnemy = this.enemy.position.clone().sub(this.player.position);
         const dist = toEnemy.length();
@@ -1500,7 +1510,7 @@ export class GameEngine {
         }
     } else {
         this.cameraFovTarget = 60;
-        if ((this.player.state === CharacterState.MOVE || this.player.state === CharacterState.DASH) && !isMoving) {
+        if ((this.player.state === CharacterState.MOVE || this.player.state === CharacterState.DASH) && !effectiveMove) {
             this.player.setState(CharacterState.IDLE);
         }
     }

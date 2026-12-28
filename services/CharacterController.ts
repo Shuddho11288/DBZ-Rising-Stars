@@ -930,7 +930,10 @@ export class CharacterController {
       
       if (this.state === CharacterState.GUARD) {
           this.health -= damage * 0.08;
-          this.velocity.add(knockback.clone().multiplyScalar(0.18));
+          const guardPush = knockback.clone().multiplyScalar(0.07);
+          if (guardPush.length() > 3.6) guardPush.setLength(3.6);
+          guardPush.y = 0;
+          this.velocity.add(guardPush);
       } else {
           this.health -= damage;
           this.hitStunDuration = hitStun;

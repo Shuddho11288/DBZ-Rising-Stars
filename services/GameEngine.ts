@@ -1309,10 +1309,19 @@ export class GameEngine {
       }
   }
   
+  public boostBeamClash() {
+      if (!this.beamClash) return;
+      this.beamClash.playerScore = Math.min(100, this.beamClash.playerScore + 7.5);
+      this.beamClash.enemyScore = Math.max(0, 100 - this.beamClash.playerScore);
+      this.soundManager.playLightAttack();
+      this.cameraShake = Math.max(this.cameraShake, 0.14);
+  }
+
   private handlePlayerInput() {
      if (!this.player) return;
      if (this.beamClash) {
-         if (this.keys['Space']) { this.beamClash.playerScore += 2; this.keys['Space'] = false; }
+         if (this.keys['Space']) { this.boostBeamClash(); this.keys['Space'] = false; }
+         if (this.keys['KeyJ']) { this.boostBeamClash(); this.keys['KeyJ'] = false; }
          return;
      }
 
@@ -2074,15 +2083,34 @@ export class GameEngine {
       char.ki -= 2;
       char.setState(CharacterState.KI_BLAST);
       this.soundManager.playLightAttack();
-      const spawnPos = char.position.clone(); spawnPos.y += 1.3;
-      const forward = new THREE.Vector3(0,0,1).applyQuaternion(char.mesh.quaternion);
-      spawnPos.add(forward.multiplyScalar(1.0));
-      const geo = new THREE.SphereGeometry(0.3);
+      const target = char === this.player ? this.enemy : this.player;
+      const spawnPos = char.position.clone(); spawnPos.y += 1.28;
+      let aimDir = new THREE.Vector3(0, 0, 1).applyQuaternion(char.mesh.quaternion).normalize();
+      if (target && !target.isDead) {
+          const toTarget = new THREE.Vector3(
+              target.position.x - spawnPos.x,
+              (target.position.y + 1.15) - spawnPos.y,
+              target.position.z - spawnPos.z
+          );
+          if (toTarget.lengthSq() > 0.01) {
+              aimDir = toTarget.normalize();
+          }
+      }
+      spawnPos.addScaledVector(aimDir, 1.05);
+      const geo = new THREE.SphereGeometry(0.32, 10, 10);
       const mat = new THREE.MeshBasicMaterial({ color: char.getCurrentForm().auraColor }); 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(spawnPos);
       this.projectileGroup.add(mesh);
-      this.projectiles.push({ mesh, velocity: forward.multiplyScalar(40), owner: char, life: 2.0, damage: 9, radius: 1.5 });
+      this.projectiles.push({
+          mesh,
+          velocity: aimDir.clone().multiplyScalar(42),
+          owner: char,
+          life: 2.2,
+          damage: 9,
+          radius: 1.75,
+          homingStrength: 2.6,
+      });
   }
 
   private updateProjectiles(dt: number) {
@@ -2105,9 +2133,9 @@ export class GameEngine {
           if (p.mesh.position.distanceTo(target.position.clone().add(new THREE.Vector3(0, 1.0, 0))) < hitRadius && target.invulnTimer <= 0) {
               const aiScale = p.owner === this.enemy ? this.getAiDamageScale() : 1.0;
               const dmg = p.damage * aiScale * 0.62;
-              const kbDir = p.velocity.clone().normalize().multiplyScalar(p.isSphereSpecial ? 32 : 0.6);
-              if (p.isSphereSpecial) kbDir.y += 4.5;
-              target.takeDamage(dmg, kbDir, p.isSphereSpecial ? 48 : 10);
+              const kbDir = p.velocity.clone().normalize().multiplyScalar(p.isSphereSpecial ? 44 : 0.6);
+              if (p.isSphereSpecial) kbDir.y += 5.5;
+              target.takeDamage(dmg, kbDir, p.isSphereSpecial ? 56 : 10);
               if (target.state === CharacterState.GUARD) {
                   this.soundManager.playGuard();
                   this.createBlockEffect(p.mesh.position);
@@ -3214,14 +3242,16 @@ export class GameEngine {
                   const aiScale = attacker === this.enemy ? this.getAiDamageScale() : 1.0;
                   const specDmg = attacker.activeSpecial?.damage ?? attacker.getCurrentForm().special.damage;
                   const dmg = specDmg * 0.16 * attacker.getCurrentForm().damageMult * aiScale;
-                  defender.takeDamage(dmg, dir.clone().multiplyScalar(2.6), 20);
+                  const beamKb = dir.clone().multiplyScalar(32);
+                  beamKb.y += 3.5;
+                  defender.takeDamage(dmg, beamKb, 34);
                   if (defender.state === CharacterState.GUARD) {
                       this.soundManager.playGuard(); this.createBlockEffect(defender.position.clone().add(new THREE.Vector3(0,1,0)));
                       defender.surge = Math.min(defender.maxSurge, defender.surge + 5);
                   } else {
                       this.soundManager.playHit(true);
                       this.createImpactEffect(defender.position.clone().add(new THREE.Vector3(0,1.1,0)), attacker.activeSpecial?.colorMain ?? attacker.getCurrentForm().auraColor, false);
-                      this.cameraShake = Math.max(this.cameraShake, 0.45);
+                      this.cameraShake = Math.max(this.cameraShake, 0.52);
                   }
               }
           }
@@ -3271,14 +3301,16 @@ export class GameEngine {
 
   private resolveBeamClash(dt: number) {
       if (!this.beamClash || !this.player || !this.enemy) return;
-      this.beamClash.playerScore = Math.max(0, Math.min(100, this.beamClash.playerScore - 15 * dt)); 
+      const drainRate = this.difficulty === 'EASY' ? 6.5 : this.difficulty === 'HARD' ? 12.5 : 9.0;
+      this.beamClash.playerScore = Math.max(0, Math.min(100, this.beamClash.playerScore - drainRate * dt)); 
       this.beamClash.enemyScore = Math.max(0, Math.min(100, 100 - this.beamClash.playerScore));
       if (this.beamClash.playerScore >= 100) this.endBeamClash(this.player, this.enemy);
       else if (this.beamClash.playerScore <= 0) this.endBeamClash(this.enemy, this.player);
   }
   private endBeamClash(winner: CharacterController, loser: CharacterController) {
       this.beamClash = null; winner.setState(CharacterState.BEAM_FIRE); this.soundManager.playBeamFire();
-      const kb = loser.position.clone().sub(winner.position).normalize().multiplyScalar(5);
+      const kb = loser.position.clone().sub(winner.position).normalize().multiplyScalar(42);
+      kb.y += 6;
       loser.takeDamage(48, kb, 60); 
       setTimeout(() => {
          if (winner.beamMesh) { winner.mesh.remove(winner.beamMesh); winner.beamMesh = null; }

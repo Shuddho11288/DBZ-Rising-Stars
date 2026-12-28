@@ -962,14 +962,21 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
 
       {/* Beam Clash UI */}
       {engine.beamClash && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/40 z-30 pointer-events-none">
-          <div className="text-center animate-bounce transform scale-125">
-            <h1 className="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-yellow-500 mb-2 drop-shadow-[0_0_15px_rgba(255,0,0,0.8)] italic">
+        <div
+          className="absolute inset-0 flex items-center justify-center bg-black/40 z-30 pointer-events-auto cursor-pointer select-none touch-none"
+          onPointerDown={(ev) => {
+            ev.preventDefault();
+            engine.boostBeamClash();
+          }}
+        >
+          <div className={`text-center ${isCompact ? 'scale-95 px-4' : 'scale-110'}`}>
+            <h1 className={`${isCompact ? 'text-4xl' : 'text-7xl'} font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-yellow-500 mb-2 drop-shadow-[0_0_15px_rgba(255,0,0,0.8)] italic`}>
               BEAM CLASH
             </h1>
-            <p className="text-3xl text-yellow-300 mb-8 font-bold tracking-widest animate-pulse">MASH [SPACE]!</p>
-            {isMobile && <div className="text-white bg-red-600 px-4 py-2 animate-pulse mb-4 rounded">TAP THE SCREEN!</div>}
-            <div className="w-[600px] max-w-[90vw] h-10 bg-gray-900 border-4 border-white rounded-full overflow-hidden flex relative shadow-[0_0_30px_rgba(255,255,255,0.3)]">
+            <p className={`${isCompact ? 'text-base mb-3' : 'text-2xl mb-6'} text-yellow-300 font-bold tracking-widest animate-pulse`}>
+              {isMobile ? 'TAP RAPIDLY TO OVERPOWER!' : 'MASH [SPACE] / [J] OR CLICK!'}
+            </p>
+            <div className={`${isCompact ? 'w-[78vw] h-7' : 'w-[600px] h-10'} max-w-[90vw] mx-auto bg-gray-900 border-4 border-white rounded-full overflow-hidden flex relative shadow-[0_0_30px_rgba(255,255,255,0.3)]`}>
               <div className="absolute left-1/2 top-0 bottom-0 w-1 bg-white z-10" />
               <div className="h-full bg-blue-500 shadow-[0_0_20px_#3b82f6] transition-all duration-75" style={{ width: `${engine.beamClash.playerScore}%` }} />
               <div className="h-full bg-red-600 shadow-[0_0_20px_#dc2626] transition-all duration-75" style={{ width: `${100 - engine.beamClash.playerScore}%` }} />

@@ -446,7 +446,6 @@ export const GameCanvas: React.FC = () => {
           if (isMobile) {
               void requestMobileFullscreenLandscape();
           }
-          engineRef.current?.buildMap(selectedMap);
           engineRef.current?.startMatch(selectedP1, selectedP2, selectedMap);
           setIsGameOver(false);
           setGameState('GAME');
@@ -515,12 +514,17 @@ export const GameCanvas: React.FC = () => {
   }
   
   const previewMap = (type: MapType) => {
-      engineRef.current?.buildMap(type);
+      if (!engineRef.current || engineRef.current.currentMap === type) return;
+      try {
+          engineRef.current.buildMap(type);
+      } catch (err) {
+          console.error('Arena preview failed:', type, err);
+      }
   };
 
   const confirmMapSelection = (type: MapType) => {
       setSelectedMap(type);
-      engineRef.current?.buildMap(type);
+      previewMap(type);
   };
 
   const MapButton = ({ type, label, bg, selected }: { type: MapType, label: string, bg: string, selected: boolean }) => (

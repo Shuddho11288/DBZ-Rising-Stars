@@ -2285,12 +2285,15 @@ export function buildArenaEnvironment(
     });
 
     // Resilient surviving tropical palm trees among the ruins!
+    const ruinPalmTrunk = new THREE.MeshStandardMaterial({ color: 0x5c4c38, roughness: 0.92 });
+    const ruinPalmLeaf = new THREE.MeshStandardMaterial({ color: 0x2f6840, roughness: 0.72, side: THREE.DoubleSide });
     [
       [-32, -48, 1.25], [34, -44, 1.35], [-46, -34, 1.15],
       [48, -32, 1.2], [-28, -82, 1.1], [42, -88, 1.3],
     ].forEach(([px, pz, sc], idx) => {
-      const palm = createTropicalPalm(sc, idx * 1.1);
+      const palm = createTropicalPalm(ruinPalmTrunk, ruinPalmLeaf, sc);
       palm.position.set(px, 0, pz);
+      palm.rotation.y = idx * 1.1;
       envGroup.add(palm);
     });
 

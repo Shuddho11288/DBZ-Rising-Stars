@@ -53,13 +53,19 @@ export function resolveSpecialAnimStyle(style: string, formName: string, special
         if (['BEERUS', 'TOPPO'].includes(style)) return 'HAKAI_DESTRUCTION';
         return 'SPIRIT_BOMB';
     }
+    if (n.includes('hakai') || n.includes('destruction') || n.includes('destroyer') || n.includes('void emperor') || n.includes('wrath of god') || n.includes('lightning of absolution')) return 'HAKAI_DESTRUCTION';
+    if (n.includes('heavenly arrow') || n.includes('angelic') || n.includes('temporal') || n.includes('revelation')) return 'DIVINE_LASSO';
+    if (n.includes('kamehameha') || n.includes('kamekameha')) return 'KAMEHAMEHA';
     if (style === 'PICCOLO') return 'SPECIAL_BEAM_CANNON';
-    if (style === 'FRIEZA' || style === 'COOLER') return 'DEATH_BEAM';
-    if (style === 'VEGETA' || style === 'CABBA') return 'GALICK_GUN';
+    if (['FRIEZA', 'COOLER', 'METAL_COOLER', 'DR_GERO', 'GRANOLAH'].includes(style)) return 'DEATH_BEAM';
+    if (['VEGETA', 'CABBA', 'RADITZ', 'NAPPA', 'GINYU', 'JEICE', 'RECOOME', 'ZARBON', 'DODORIA'].includes(style)) return 'GALICK_GUN';
     if (style === 'GOHAN') return f.includes('beast') ? 'SPECIAL_BEAM_CANNON' : 'MASENKO';
-    if (style === 'TRUNKS') return 'BURNING_ATTACK';
-    if (style === 'BROLY') return 'MOUTH_WAVE';
-    return 'KAMEHAMEHA';
+    if (style === 'TRUNKS' || style === 'KID_TRUNKS') return 'BURNING_ATTACK';
+    if (['BROLY', 'KALE', 'FAT_BUU'].includes(style)) return 'MOUTH_WAVE';
+    if (['BEERUS', 'WHIS', 'ZAMASU', 'FUSED_ZAMASU', 'TOPPO', 'MORO'].includes(style)) return 'HAKAI_DESTRUCTION';
+    if (['HIT', 'DYSPO'].includes(style)) return 'TIME_SKIP';
+    if (['GOKU', 'KRILLIN', 'CELL', 'BUU', 'GOTEN', 'GOTENKS', 'GOGETA', 'VEGITO', 'GOKU_BLACK'].includes(style)) return 'KAMEHAMEHA';
+    return 'FINAL_FLASH';
 }
 
 export interface MovementProfile {

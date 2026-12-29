@@ -23,58 +23,98 @@ export interface BeamBuildOpts {
   twinOffsetX?: number;
 }
 
+export const DEFAULT_BEAM_LEN = 240;
+
 export function buildCustomBeam(opts: BeamBuildOpts): THREE.Group {
   const g = new THREE.Group();
   const s = opts.scale ?? 1.0;
-  const len = opts.length ?? 46;
+  const len = Math.max(opts.length ?? DEFAULT_BEAM_LEN, DEFAULT_BEAM_LEN);
   const wm = opts.widthMult ?? 1.0;
+  const lenRatio = len / 82;
+  // Sublinear capped scaling keeps Base beams big & bold while preventing stacked scale*widthMult ultimates from blinding the fighter
+  const eff = Math.min(2.35, 0.92 + Math.pow(Math.max(0.2, s * wm), 0.58) * 0.65);
+  const startZ = 2.6;
+  const mainLen = Math.max(12, len - startZ);
+  g.userData.beamLength = len;
 
-  const coreMat = new THREE.MeshBasicMaterial({ color: opts.colorCore, transparent: true, opacity: 0.98 });
+  const coreMat = new THREE.MeshBasicMaterial({ color: opts.colorCore, transparent: true, opacity: 0.94 });
   const glowMat = new THREE.MeshBasicMaterial({
     color: opts.colorMain,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.34,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
 
   const addSingleCore = (ox: number) => {
-    const coreRad = (opts.coreShape === 'FLAT' ? 0.16 : 0.28) * s * wm;
-    const radialSegs = opts.coreShape === 'STAR' ? 5 : opts.coreShape === 'FLAT' ? 4 : 14;
-    const coreGeo = new THREE.CylinderGeometry(coreRad * 0.88, coreRad, len, radialSegs);
+    const coreRad = (opts.coreShape === 'FLAT' ? 0.28 : 0.44) * eff;
+    const tipRad = Math.min(0.32, coreRad * 0.42);
+    const radialSegs = opts.coreShape === 'STAR' ? 5 : opts.coreShape === 'FLAT' ? 4 : 16;
+
+    // Tapered nozzle from palm mouth (z=0) blooming smoothly out into the full giant cannon (z=startZ)
+    const nozzleCoreGeo = new THREE.CylinderGeometry(coreRad, tipRad, startZ + 0.15, radialSegs);
+    nozzleCoreGeo.rotateX(Math.PI / 2);
+    nozzleCoreGeo.translate(ox, 0, startZ / 2);
+    const nozzleCore = new THREE.Mesh(nozzleCoreGeo, coreMat);
+    if (opts.coreShape === 'FLAT') nozzleCore.scale.set(2.0, 0.48, 1);
+    g.add(nozzleCore);
+
+    const nozzleGlowGeo = new THREE.CylinderGeometry(coreRad * 2.05, tipRad * 1.9, startZ + 0.2, Math.max(10, radialSegs), 1, true);
+    nozzleGlowGeo.rotateX(Math.PI / 2);
+    nozzleGlowGeo.translate(ox, 0, startZ / 2);
+    g.add(new THREE.Mesh(nozzleGlowGeo, glowMat));
+
+    // Full-power massive main beam cylinder starting strictly forward of the hands!
+    const coreGeo = new THREE.CylinderGeometry(coreRad * 0.92, coreRad, mainLen, radialSegs);
     coreGeo.rotateX(-Math.PI / 2);
-    coreGeo.translate(ox, 0, len / 2);
+    coreGeo.translate(ox, 0, startZ + mainLen / 2);
     const core = new THREE.Mesh(coreGeo, coreMat);
-    if (opts.coreShape === 'FLAT') core.scale.set(2.2, 0.45, 1);
+    if (opts.coreShape === 'FLAT') core.scale.set(2.0, 0.48, 1);
     g.add(core);
 
-    const glowGeo = new THREE.CylinderGeometry(coreRad * 2.2, coreRad * 2.55, len, Math.max(8, radialSegs), 1, true);
+    const glowGeo = new THREE.CylinderGeometry(coreRad * 1.95, coreRad * 2.15, mainLen, Math.max(10, radialSegs), 1, true);
     glowGeo.rotateX(-Math.PI / 2);
-    glowGeo.translate(ox, 0, len / 2);
+    glowGeo.translate(ox, 0, startZ + mainLen / 2);
     g.add(new THREE.Mesh(glowGeo, glowMat));
   };
 
   if (opts.twinOffsetX) {
-    addSingleCore(-opts.twinOffsetX);
-    addSingleCore(opts.twinOffsetX);
+    const off = Math.min(1.05, opts.twinOffsetX * 1.1);
+    addSingleCore(-off);
+    addSingleCore(off);
   } else {
     addSingleCore(0);
   }
 
-  // Muzzle flare
+  // Compact crisp palm-mouth muzzle flare (never extends backward into the fighter's chest!)
   if ((opts.flareScale ?? 1.0) > 0) {
+    const flareR = Math.min(0.76, 0.34 * eff * Math.min(1.25, opts.flareScale ?? 1));
     const flare = new THREE.Mesh(
-      new THREE.SphereGeometry(0.75 * s * wm * (opts.flareScale ?? 1), 12, 10),
+      new THREE.SphereGeometry(flareR, 14, 12),
       new THREE.MeshBasicMaterial({
         color: opts.colorCore,
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.85,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
+    flare.position.z = 0.08;
     g.add(flare);
+
+    const muzzleRing = new THREE.Mesh(
+      new THREE.TorusGeometry(flareR * 1.65, flareR * 0.22, 6, 20),
+      new THREE.MeshBasicMaterial({
+        color: opts.colorMain,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    muzzleRing.position.z = 0.35;
+    g.add(muzzleRing);
   }
 
   // Multi-helix energy coils (1=Makankosappo, 2=double helix, 3=triple dragon braid)
@@ -82,57 +122,57 @@ export function buildCustomBeam(opts: BeamBuildOpts): THREE.Group {
   if (hCount > 0) {
     const coilHolder = new THREE.Group();
     coilHolder.userData.isCoilSpin = true;
-    const turns = opts.helixTurns ?? 10;
-    const hr = (opts.helixRadius ?? 0.62) * s * wm;
+    const turns = Math.min(28, Math.round((opts.helixTurns ?? 10) * Math.min(2.2, lenRatio)));
+    const hr = Math.min(1.75, (opts.helixRadius ?? 0.92) * (0.68 + eff * 0.34));
     for (let h = 0; h < hCount; h++) {
       const phase = (h / hCount) * Math.PI * 2;
       const pts: THREE.Vector3[] = [];
-      const segs = 68;
+      const segs = 120;
       for (let i = 0; i <= segs; i++) {
         const u = i / segs;
         const a = u * Math.PI * 2 * turns + phase;
-        const taper = 0.45 + Math.min(1, u * 5) * 0.55;
-        pts.push(new THREE.Vector3(Math.cos(a) * hr * taper, Math.sin(a) * hr * taper, u * len));
+        const taper = 0.32 + Math.min(1, u * 12) * 0.68;
+        pts.push(new THREE.Vector3(Math.cos(a) * hr * taper, Math.sin(a) * hr * taper, 1.2 + u * (len - 1.2)));
       }
       const curve = new THREE.CatmullRomCurve3(pts);
       const col = h % 2 === 0 ? opts.colorMain : opts.colorCore;
       const coil = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 76, 0.068 * s * Math.min(1.4, wm), 5, false),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.TubeGeometry(curve, 128, Math.min(0.18, 0.085 * eff), 6, false),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       coilHolder.add(coil);
     }
     g.add(coilHolder);
   }
 
-  // Shaped shock rings marching down the beam
-  const rCount = opts.ringCount ?? 7;
+  // Shaped shock rings marching down the full extended beam (starting cleanly ahead of palms)
+  const rCount = (opts.ringCount ?? 9) > 0 ? Math.min(24, Math.max(opts.ringCount ?? 9, Math.round((opts.ringCount ?? 9) * Math.min(2.4, lenRatio * 0.85)))) : 0;
   if (rCount > 0) {
     const rg = new THREE.Group();
     rg.userData.isBeamRings = true;
-    const rSegs = opts.ringShape === 'HEX' ? 6 : opts.ringShape === 'SQUARE' || opts.ringShape === 'DIAMOND' ? 4 : 18;
-    const rGeo = new THREE.TorusGeometry(0.84 * s * wm, 0.055 * s * wm, 5, rSegs);
-    const rMat = new THREE.MeshBasicMaterial({ color: opts.colorMain, transparent: true, opacity: 0.74, blending: THREE.AdditiveBlending, depthWrite: false });
+    const rSegs = opts.ringShape === 'HEX' ? 6 : opts.ringShape === 'SQUARE' || opts.ringShape === 'DIAMOND' ? 4 : 20;
+    const rGeo = new THREE.TorusGeometry(Math.min(2.1, 0.96 * eff), Math.min(0.13, 0.065 * eff), 6, rSegs);
+    const rMat = new THREE.MeshBasicMaterial({ color: opts.colorMain, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false });
     for (let i = 0; i < rCount; i++) {
       const m = new THREE.Mesh(rGeo, rMat);
-      m.position.z = (i / rCount) * len;
+      m.position.z = startZ + (i / rCount) * mainLen;
       if (opts.ringShape === 'DIAMOND') m.rotation.z = Math.PI / 4;
       rg.add(m);
     }
     g.add(rg);
   }
 
-  // Jagged lightning/plasma arcs
+  // Jagged lightning/plasma arcs spanning the entire beam
   if (opts.hasForks || (opts.sparkCount ?? 0) > 0) {
-    const spCount = opts.sparkCount ?? 14;
+    const spCount = Math.min(48, Math.round((opts.sparkCount ?? 18) * Math.min(2.2, lenRatio * 0.75)));
     const sg = new THREE.Group();
-    const sMat = new THREE.MeshBasicMaterial({ color: opts.colorCore, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sMat = new THREE.MeshBasicMaterial({ color: opts.colorCore, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
     for (let i = 0; i < spCount; i++) {
-      const segLen = 1.6 + (i % 4) * 0.85;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.06 * s, segLen), sMat);
-      const a = (i / spCount) * Math.PI * 2 * 3;
-      const rr = (0.72 + (i % 3) * 0.25) * s * wm;
-      box.position.set(Math.cos(a) * rr, Math.sin(a) * rr, (i / spCount) * len);
+      const segLen = 2.6 + (i % 4) * 1.4;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, segLen), sMat);
+      const a = (i / spCount) * Math.PI * 2 * 5;
+      const rr = (0.78 + (i % 3) * 0.25) * eff;
+      box.position.set(Math.cos(a) * rr, Math.sin(a) * rr, startZ + (i / spCount) * mainLen);
       if (opts.hasForks) box.rotation.set(((i % 5) - 2) * 0.16, ((i % 3) - 1) * 0.16, a);
       sg.add(box);
     }

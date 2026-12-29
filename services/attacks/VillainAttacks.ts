@@ -193,7 +193,7 @@ export const VILLAIN_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Nova Strike Dragon': {
     id: 'Nova Strike Dragon', tag: 'DRAGON', chargeMs: 100, durationMs: 760, signature: 'Purple plasma skull-comet spiral slam',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2; r.hips.rotation.z = p * Math.PI * 4; lerpRot(r.rArm, -1.65, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.65, 0, 0, 0.55); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam();
       const s = buildAuraAvatar({ colorMain: 0xc026d3, colorCore: 0xffffff, variant: 'DEMON_SKULL', scale: 1.25 });
@@ -206,7 +206,7 @@ export const VILLAIN_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Imperial Strike': {
     id: 'Imperial Strike', tag: 'DRAGON', chargeMs: 90, durationMs: 780, signature: 'Golden Frieza spinning ringed-serpent impale rush',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = -p * Math.PI * 4.5; lerpRot(r.rArm, -1.7, 0, 0, 0.56); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.7, 0, 0, 0.56); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam();
       const s = buildAuraAvatar({ colorMain: 0xffd700, colorCore: 0xc026d3, variant: 'SERPENT', scale: 1.28 });
@@ -305,7 +305,7 @@ export const VILLAIN_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Solar Dragon Surge': {
     id: 'Solar Dragon Surge', tag: 'DRAGON', chargeMs: 100, durationMs: 760, signature: 'Golden-cyan bio-electric eastern serpent strike',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = p * Math.PI * 4; lerpRot(r.rArm, -1.7, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.7, 0, 0, 0.55); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam();
       const s = buildAuraAvatar({ colorMain: 0xffe033, colorCore: 0x00e5ff, variant: 'SERPENT', scale: 1.28 });
@@ -338,7 +338,7 @@ export const VILLAIN_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Illusion Rush': {
     id: 'Illusion Rush', tag: 'RUSH', chargeMs: 80, durationMs: 820, signature: 'Rubber-elastic cartwheel stretch-kick barrage',
-    pose: ({ r, p, lerpRot, upright, stance }) => { r.hips.rotation.z = p * Math.PI * 6; upright(0.18); lerpRot(r.rLeg, -2.0, 0, -0.35, 0.55); lerpRot(r.lArm, -1.6, 0, -0.6, 0.5); stance(0.2, 0.32, 0.28); },
+    pose: ({ r, lerpRot, upright, stance }) => { r.hips.rotation.z = 0; upright(0.18); lerpRot(r.rLeg, -2.0, 0, -0.35, 0.55); lerpRot(r.lArm, -1.6, 0, -0.6, 0.5); stance(0.2, 0.32, 0.28); },
     execute: (ctx) => { [0, 1, 2, 3].forEach(i => ctx.schedule(() => { ctx.afterimage(ctx.char); ctx.snapToTarget(-2.4, 0.3, i * 1.6, 0xff1493); const fin = i === 3; ctx.soundHit(fin); ctx.shake(fin ? 1.6 : 0.45); ctx.dealDamage(ctx.special.damage * (fin ? 0.42 : 0.19), fin ? ctx.aimDir().multiplyScalar(50).add(new THREE.Vector3(0, 6, 0)) : new THREE.Vector3(0, 0.8, 0), fin ? 58 : 34); }, 85 + i * 155)); },
   },
 
@@ -377,7 +377,7 @@ export const VILLAIN_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Mystic Vanish Strike': {
     id: 'Mystic Vanish Strike', tag: 'DRAGON', chargeMs: 100, durationMs: 760, signature: 'Wild pink skull-comet corkscrew vanish dive',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2; r.hips.rotation.z = p * Math.PI * 6; lerpRot(r.rArm, -1.65, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.65, 0, 0, 0.55); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundVanish();
       const s = buildAuraAvatar({ colorMain: 0xff69b4, colorCore: 0xffffff, variant: 'DEMON_SKULL', scale: 1.25 });
@@ -545,7 +545,7 @@ export const VILLAIN_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Berserk Dragon': {
     id: 'Berserk Dragon', tag: 'DRAGON', chargeMs: 90, durationMs: 800, signature: 'Colossal lime-emerald berserk dragon shredding target',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = p * Math.PI * 3.5; lerpRot(r.rArm, -1.7, 0, 0, 0.56); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.7, 0, 0, 0.56); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.slowMo(0.45, 0.35); ctx.soundBeam(); ctx.fov(74);
       const d = buildAuraAvatar({ colorMain: 0x84cc16, colorCore: 0xffffff, variant: 'EASTERN_DRAGON', scale: 1.45 });

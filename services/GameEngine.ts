@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CharacterController, CharacterStyle } from './CharacterController';
 import { CharacterState, ATTACK_DATA, BeamClashState, FrameData, Projectile, MapType, SpecialAttack } from '../types';
 import { SoundManager } from './SoundManager';
-import { buildArenaEnvironment, createContactShadowMesh, BuiltEnvironment } from './EnvironmentBuilder';
+import { buildArenaEnvironment, createContactShadowMesh, BuiltEnvironment, DestructibleObstacle, ObstacleMaterialKind } from './EnvironmentBuilder';
 import {
     buildCorkscrewBeam,
     buildWideFlashBeam,
@@ -98,6 +98,20 @@ export class GameEngine {
   private clock: THREE.Clock;
   private ground: THREE.Mesh | null = null;
   private mountains: Mountain[] = [];
+  private obstacles: DestructibleObstacle[] = [];
+  private debrisGroup: THREE.Group = new THREE.Group();
+  private debrisList: { mesh: THREE.Mesh; vel: THREE.Vector3; rotVel: THREE.Vector3; life: number; maxLife: number; baseScale: number }[] = [];
+  private crackList: { mesh: THREE.Mesh; life: number; maxLife: number }[] = [];
+  private sharedChunkGeo: THREE.DodecahedronGeometry = new THREE.DodecahedronGeometry(0.45, 0);
+  private sharedDustRingGeo: THREE.RingGeometry = new THREE.RingGeometry(0.75, 1.55, 22);
+  private sharedCrackGeo: THREE.PlaneGeometry = new THREE.PlaneGeometry(6.4, 6.4);
+  private sharedCrackTex: THREE.CanvasTexture | null = null;
+  private prevPlayerVy: number = 0;
+  private prevEnemyVy: number = 0;
+  private prevPlayerGrounded: boolean = true;
+  private prevEnemyGrounded: boolean = true;
+  private playerWallCooldown: number = 0;
+  private enemyWallCooldown: number = 0;
   private envGroup: THREE.Group;
   private animatedEnvObjects: BuiltEnvironment['animatedObjects'] = [];
   private oceanShader: THREE.ShaderMaterial | null = null;
@@ -177,7 +191,7 @@ export class GameEngine {
     this.soundManager = new SoundManager();
     this.scene = new THREE.Scene();
     
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000); 
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2600); 
     this.clock = new THREE.Clock();
 
     // 3-Point Anime Arena Lighting (Warm Key + Cool Sky/Ground Fill + Rim Backlight)
@@ -204,6 +218,9 @@ export class GameEngine {
 
     this.envGroup = new THREE.Group();
     this.scene.add(this.envGroup);
+    this.scene.add(this.debrisGroup);
+    this.sharedCrackGeo.rotateX(-Math.PI / 2);
+    this.sharedDustRingGeo.rotateX(-Math.PI / 2);
 
     // Objects
     this.particles = new THREE.Group();
@@ -247,6 +264,8 @@ export class GameEngine {
   public buildMap(type: MapType) {
       this.currentMap = type;
       this.mountains = [];
+      this.obstacles = [];
+      this.clearDebrisAndCracks();
       this.ground = null;
       this.animatedEnvObjects = [];
 
@@ -258,6 +277,7 @@ export class GameEngine {
       );
       this.ground = built.ground;
       this.mountains = built.mountains;
+      this.obstacles = built.obstacles;
       this.animatedEnvObjects = built.animatedObjects;
       this.oceanShader = built.oceanShader || null;
       this.skyShader = built.skyShader || null;
@@ -1001,7 +1021,7 @@ export class GameEngine {
       this.player.reset();
       // On Null Realm, spawn fighters symmetrically on opposite sides of the centered countdown pillar!
       if (isNullRealm) {
-          this.player.position.set(-14, yOffset, 12);
+          this.player.position.set(-20, yOffset, 18);
       } else {
           this.player.position.set(0, yOffset, 10);
       }
@@ -1009,7 +1029,7 @@ export class GameEngine {
 
       this.enemy.reset();
       if (isNullRealm) {
-          this.enemy.position.set(14, yOffset, 12);
+          this.enemy.position.set(20, yOffset, 18);
       } else {
           this.enemy.position.set(0, yOffset, -10);
       }
@@ -1076,8 +1096,8 @@ export class GameEngine {
           this.enemy.setState(CharacterState.KI_CHARGE);
           this.showCallout('READY...', '#38bdf8', 1.1);
           if (this.currentMap === 'NULL_REALM') {
-              this.camera.position.set(0, yOffset + 7.5, 30);
-              this.camera.lookAt(0, yOffset + 1.8, 0);
+              this.camera.position.set(0, yOffset + 9.5, 42);
+              this.camera.lookAt(0, yOffset + 2.5, 0);
           } else {
               this.camera.position.set(16, yOffset + 6.5, 13);
               this.camera.lookAt(0, yOffset + 1.2, 0);
@@ -1528,14 +1548,35 @@ export class GameEngine {
     let playerGround = 0;
     let enemyGround = 0;
     if (!this.gameEnded) {
+        this.playerWallCooldown = Math.max(0, this.playerWallCooldown - dt);
+        this.enemyWallCooldown = Math.max(0, this.enemyWallCooldown - dt);
+        const pWasAir = !this.prevPlayerGrounded;
+        const eWasAir = !this.prevEnemyGrounded;
+        const pPreVy = this.player.velocity.y;
+        const ePreVy = this.enemy.velocity.y;
+        const pPreState = this.player.state;
+        const ePreState = this.enemy.state;
+
         playerGround = this.calculateTerrainHeight(this.player.position.x, this.player.position.z);
         this.player.update(dt, playerGround);
         
         enemyGround = this.calculateTerrainHeight(this.enemy.position.x, this.enemy.position.z);
         this.enemy.update(dt, enemyGround);
 
+        // High-speed ground-slam debris burst & shock ring!
+        if (pWasAir && this.player.isGrounded && (pPreVy < -11 || (pPreState === CharacterState.KNOCKBACK && pPreVy < -4.5))) {
+            this.triggerGroundSlamBurst(this.player.position.x, playerGround, this.player.position.z, Math.min(2.0, Math.abs(pPreVy) / 14));
+        }
+        if (eWasAir && this.enemy.isGrounded && (ePreVy < -11 || (ePreState === CharacterState.KNOCKBACK && ePreVy < -4.5))) {
+            this.triggerGroundSlamBurst(this.enemy.position.x, enemyGround, this.enemy.position.z, Math.min(2.0, Math.abs(ePreVy) / 14));
+        }
+        this.prevPlayerVy = this.player.velocity.y;
+        this.prevEnemyVy = this.enemy.velocity.y;
+        this.prevPlayerGrounded = this.player.isGrounded;
+        this.prevEnemyGrounded = this.enemy.isGrounded;
+
         this.updateContactShadows(playerGround, enemyGround);
-        this.checkEnvironmentCollisions();
+        this.checkEnvironmentCollisions(dt);
         this.enforceMapBoundaries();
 
         // Spawn crisp fading anime afterimages (extra trails for UI Goku, Beast Gohan, Hit, Whis, Fusions, Black Frieza!)
@@ -1586,6 +1627,7 @@ export class GameEngine {
     this.resolveBeamClash(dt);
     this.updateCamera();
     this.updateParticles(dt);
+    this.updateDebrisAndObstacles(dt);
     this.updateAfterimages(dt);
   }
 
@@ -1604,7 +1646,7 @@ export class GameEngine {
 
   // Enforce invisible walls at map edge
   private enforceMapBoundaries() {
-      const MAP_LIMIT = 380; 
+      const MAP_LIMIT = this.currentMap === 'NULL_REALM' ? 234 : 380;
       if (!this.player || !this.enemy) return;
       
       [this.player, this.enemy].forEach(char => {
@@ -2393,23 +2435,92 @@ export class GameEngine {
       }
   }
 
-  private checkEnvironmentCollisions() {
+  private checkEnvironmentCollisions(dt: number) {
       if (!this.player || !this.enemy) return;
-      [this.player, this.enemy].forEach(c => {
-          this.mountains.forEach(m => {
-              const dx = c.position.x - m.position.x; const dz = c.position.z - m.position.z;
-              const distSq = dx*dx + dz*dz; const minDist = m.radius + 1.0; 
+      const fighters: { c: CharacterController; isP: boolean }[] = [
+          { c: this.player, isP: true },
+          { c: this.enemy, isP: false },
+      ];
+      for (const { c, isP } of fighters) {
+          for (let i = 0; i < this.obstacles.length; i++) {
+              const obs = this.obstacles[i];
+              if (obs.destroyed) continue;
+              // Allow fighters to fly cleanly OVER shorter trees, boulders, cars, and pillars
+              if (c.position.y > obs.position.y + obs.height + 0.35) continue;
+              const dx = c.position.x - obs.position.x;
+              const dz = c.position.z - obs.position.z;
+              const distSq = dx * dx + dz * dz;
+              const minDist = obs.radius + 1.05;
               if (distSq < minDist * minDist) {
                   const dist = Math.sqrt(distSq);
                   const nx = dist > 0.0001 ? dx / dist : 1;
                   const nz = dist > 0.0001 ? dz / dist : 0;
                   const overlap = minDist - dist;
-                  c.position.x += nx * overlap; c.position.z += nz * overlap;
+                  c.position.x += nx * overlap;
+                  c.position.z += nz * overlap;
+                  const horizSpeed = Math.hypot(c.velocity.x, c.velocity.z);
                   const vDot = c.velocity.x * nx + c.velocity.z * nz;
-                  if (vDot < 0) { c.velocity.x -= nx * vDot; c.velocity.z -= nz * vDot; }
+
+                  const isKnockbackHit = (c.state === CharacterState.KNOCKBACK || c.state === CharacterState.HIT_STUN) && horizSpeed > 14 && vDot < -6;
+                  const cooldown = isP ? this.playerWallCooldown : this.enemyWallCooldown;
+
+                  if (isKnockbackHit && cooldown <= 0) {
+                      if (isP) this.playerWallCooldown = 0.28;
+                      else this.enemyWallCooldown = 0.28;
+                      const hitDmg = Math.min(200, Math.max(40, horizSpeed * 2.2));
+                      const impactPt = new THREE.Vector3(
+                          obs.position.x + nx * obs.radius,
+                          Math.max(obs.position.y + 0.8, Math.min(obs.position.y + obs.height, c.position.y + 1.1)),
+                          obs.position.z + nz * obs.radius
+                      );
+                      const wasDestroyed = this.damageObstacle(obs, hitDmg, impactPt);
+                      // Bonus wall-splat damage & punchy rebound
+                      const wallDmg = wasDestroyed ? 10 : 14;
+                      c.health = Math.max(1, c.health - wallDmg);
+                      this.cameraShake = Math.max(this.cameraShake, wasDestroyed ? 1.55 : 1.05);
+                      this.soundManager.playHit(true);
+                      this.spawnDebrisBurst(impactPt, obs.material, obs.color, wasDestroyed ? 16 : 8, 1.15);
+                      this.spawnDustRing(impactPt, obs.material === 'WOOD' ? 0xc2b28f : 0xd6cfc2, wasDestroyed ? 5.2 : 3.2);
+                      if (wasDestroyed) {
+                          // Blast right through smaller shattered props with damped momentum!
+                          c.velocity.x *= 0.62;
+                          c.velocity.z *= 0.62;
+                      } else {
+                          // Crisp rebound off solid cliffs/pillars
+                          c.velocity.x -= nx * vDot * 1.48;
+                          c.velocity.z -= nz * vDot * 1.48;
+                          c.velocity.y = Math.max(c.velocity.y, 4.2);
+                      }
+                  } else if (vDot < 0) {
+                      c.velocity.x -= nx * vDot;
+                      c.velocity.z -= nz * vDot;
+                  }
               }
-          });
-      });
+          }
+          // Safety fallback for any unregistered mountain entries
+          if (this.obstacles.length === 0) {
+              this.mountains.forEach(m => {
+                  const dx = c.position.x - m.position.x;
+                  const dz = c.position.z - m.position.z;
+                  const distSq = dx * dx + dz * dz;
+                  const minDist = m.radius + 1.0;
+                  if (distSq < minDist * minDist) {
+                      const dist = Math.sqrt(distSq);
+                      const nx = dist > 0.0001 ? dx / dist : 1;
+                      const nz = dist > 0.0001 ? dz / dist : 0;
+                      const overlap = minDist - dist;
+                      c.position.x += nx * overlap;
+                      c.position.z += nz * overlap;
+                      const vDot = c.velocity.x * nx + c.velocity.z * nz;
+                      if (vDot < 0) {
+                          c.velocity.x -= nx * vDot;
+                          c.velocity.z -= nz * vDot;
+                      }
+                  }
+              });
+          }
+      }
+      void dt;
   }
   
   private fireKiBlast(char: CharacterController) {
@@ -2484,6 +2595,34 @@ export class GameEngine {
                       this.createImpactEffect(p.mesh.position);
                   }
               }
+              this.projectileGroup.remove(p.mesh); this.projectiles.splice(i, 1); continue;
+          }
+          // Check solid/destructible obstacle hits (spheres obliterate props in one shot!)
+          let hitObs = false;
+          for (let j = 0; j < this.obstacles.length; j++) {
+              const obs = this.obstacles[j];
+              if (obs.destroyed) continue;
+              const py = p.mesh.position.y;
+              if (py < obs.position.y - 0.5 || py > obs.position.y + obs.height + hitRadius * 0.6) continue;
+              const dx = p.mesh.position.x - obs.position.x;
+              const dz = p.mesh.position.z - obs.position.z;
+              const rSum = obs.radius + (p.isSphereSpecial ? hitRadius * 0.9 : 0.7);
+              if (dx * dx + dz * dz < rSum * rSum) {
+                  this.damageObstacle(obs, p.isSphereSpecial ? 999 : 28, p.mesh.position);
+                  if (p.isSphereSpecial) {
+                      this.createMassiveExplosion(p.mesh.position, p.colorMain ?? 0x38bdf8);
+                      this.cameraShake = Math.max(this.cameraShake, 1.75);
+                      this.spawnDebrisBurst(p.mesh.position, obs.material, obs.color, 18, 1.45);
+                      this.spawnDustRing(p.mesh.position, 0xd8cfc0, 6.0);
+                  } else {
+                      this.createImpactEffect(p.mesh.position, p.colorMain ?? 0xffe033, false);
+                      this.spawnDebrisBurst(p.mesh.position, obs.material, obs.color, 4, 0.65);
+                  }
+                  hitObs = true;
+                  break;
+              }
+          }
+          if (hitObs) {
               this.projectileGroup.remove(p.mesh); this.projectiles.splice(i, 1); continue;
           }
           if (p.life <= 0) {
@@ -2616,7 +2755,7 @@ export class GameEngine {
                   this.chargingSpheres = this.chargingSpheres.filter(s => s.group !== group);
                   this.specialFxGroup.remove(group);
               },
-              attachBeam: (group, yOffset, durationMs, zOffset = 0.55) => {
+              attachBeam: (group, yOffset, durationMs, zOffset = 1.55) => {
                   if (char.beamMesh) {
                       char.mesh.remove(char.beamMesh);
                       char.beamMesh = null;
@@ -2781,9 +2920,10 @@ export class GameEngine {
 
       // Bespoke charge orbs positioned to match each character's real hand pose!
       const chargeOrbs: THREE.Mesh[] = [];
+      const orbScale = Math.min(1.45, special.scale);
       const addChargeOrb = (x: number, y: number, z: number, rScale: number, col = special.colorMain) => {
-          const geo = new THREE.SphereGeometry(rScale * special.scale, 16, 16);
-          const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false });
+          const geo = new THREE.SphereGeometry(rScale * orbScale, 16, 16);
+          const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false });
           const orb = new THREE.Mesh(geo, mat);
           orb.position.set(x, y, z);
           char.mesh.add(orb);
@@ -2791,24 +2931,24 @@ export class GameEngine {
       };
 
       if (animStyle === 'SPECIAL_BEAM_CANNON') {
-          addChargeOrb(0.28, 1.56, 0.28, 0.28, special.colorMain);
-          addChargeOrb(0.28, 1.56, 0.28, 0.14, special.colorCore);
+          addChargeOrb(0.28, 1.56, 0.34, 0.32, special.colorMain);
+          addChargeOrb(0.28, 1.56, 0.34, 0.16, special.colorCore);
       } else if (animStyle === 'FINAL_FLASH') {
           // Two electric pulsing spheres on BOTH outstretched T-pose palms!
-          addChargeOrb(-1.12, 1.24, 0.18, 0.36, special.colorMain);
-          addChargeOrb(1.12, 1.24, 0.18, 0.36, special.colorMain);
+          addChargeOrb(-1.12, 1.24, 0.18, 0.42, special.colorMain);
+          addChargeOrb(1.12, 1.24, 0.18, 0.42, special.colorMain);
       } else if (animStyle === 'MASENKO') {
-          addChargeOrb(0, 1.82, 0.26, 0.42, special.colorMain);
+          addChargeOrb(0, 1.82, 0.28, 0.46, special.colorMain);
       } else if (animStyle === 'GALICK_GUN') {
-          addChargeOrb(0.45, 1.58, -0.18, 0.44, special.colorMain);
+          addChargeOrb(0.45, 1.58, -0.18, 0.48, special.colorMain);
       } else if (animStyle === 'MOUTH_WAVE') {
-          addChargeOrb(0, 1.48, 0.42, 0.48, special.colorMain);
+          addChargeOrb(0, 1.48, 0.48, 0.52, special.colorMain);
       } else if (animStyle === 'BURNING_ATTACK') {
-          addChargeOrb(0, 1.32, 0.48, 0.34, special.colorMain);
+          addChargeOrb(0, 1.32, 0.48, 0.38, special.colorMain);
       } else {
           // Centered directly inside Goku's cupped hands at the -X hip!
-          addChargeOrb(-0.34, 1.06, 0.08, 0.44, special.colorMain);
-          addChargeOrb(-0.34, 1.06, 0.08, 0.22, special.colorCore);
+          addChargeOrb(-0.34, 1.06, 0.10, 0.48, special.colorMain);
+          addChargeOrb(-0.34, 1.06, 0.10, 0.24, special.colorCore);
       }
 
       const isWarpKame = /instant|warp/i.test(special.name);
@@ -2846,7 +2986,7 @@ export class GameEngine {
               buildStandardBeam(special);
 
           const legacyYOffset = animStyle === 'SPECIAL_BEAM_CANNON' ? 1.46 : animStyle === 'MOUTH_WAVE' ? 1.52 : 1.28;
-          this.aimBeamGroupAtTarget(beamGroup, char, target, legacyYOffset, 0.55);
+          this.aimBeamGroupAtTarget(beamGroup, char, target, legacyYOffset, 1.55);
           char.mesh.add(beamGroup);
           char.beamMesh = beamGroup;
 
@@ -3408,6 +3548,35 @@ export class GameEngine {
              const desiredPitch = THREE.MathUtils.clamp(-Math.atan2(dy, horiz), -1.25, 1.25);
              beam.rotation.x = THREE.MathUtils.lerp(beam.rotation.x, desiredPitch, Math.min(1, dt * 8.5));
          }
+         const maxBeamLen = beam.userData?.beamLength ?? 240;
+         // Carve & blast destructible terrain along the full beam corridor!
+         if (owner.state === CharacterState.BEAM_FIRE && !this.beamClash) {
+             const origin = new THREE.Vector3();
+             const fwd = new THREE.Vector3(0, 0, 1);
+             const quat = new THREE.Quaternion();
+             beam.getWorldPosition(origin);
+             beam.getWorldQuaternion(quat);
+             fwd.applyQuaternion(quat).normalize();
+             const beamHitRad = 3.2;
+             for (let i = 0; i < this.obstacles.length; i++) {
+                 const obs = this.obstacles[i];
+                 if (obs.destroyed) continue;
+                 const ox = obs.position.x - origin.x;
+                 const oz = obs.position.z - origin.z;
+                 const oy = (obs.position.y + obs.height * 0.45) - origin.y;
+                 const proj = ox * fwd.x + oy * fwd.y + oz * fwd.z;
+                 if (proj < 1.5 || proj > maxBeamLen) continue;
+                 const cx = origin.x + fwd.x * proj;
+                 const cy = origin.y + fwd.y * proj;
+                 const cz = origin.z + fwd.z * proj;
+                 if (cy < obs.position.y - 1.5 || cy > obs.position.y + obs.height + beamHitRad) continue;
+                 const perpSq = (cx - obs.position.x) ** 2 + (cz - obs.position.z) ** 2;
+                 const hitR = obs.radius + beamHitRad;
+                 if (perpSq < hitR * hitR) {
+                     this.damageObstacle(obs, 380 * dt, new THREE.Vector3(cx, Math.max(obs.position.y + 1.0, cy), cz));
+                 }
+             }
+         }
          if (beam.userData?.isCustomBeam) {
              const pulse = 1.0 + Math.sin(Date.now() * 0.055) * 0.24;
              beam.children.forEach((child, idx) => {
@@ -3415,8 +3584,8 @@ export class GameEngine {
                      child.rotation.z += 18 * dt;
                  } else if (child.userData?.isBeamRings) {
                      child.children.forEach((ring, ri) => {
-                         ring.position.z += 28 * dt;
-                         if (ring.position.z > 46) ring.position.z = 0;
+                         ring.position.z += 64 * dt;
+                         if (ring.position.z > maxBeamLen) ring.position.z = 2.6;
                          ring.rotation.z += 3.2 * dt * (ri % 2 === 0 ? 1 : -1);
                      });
                  } else if (idx === 1) {
@@ -3428,7 +3597,7 @@ export class GameEngine {
          }
          if (beam.children.length > 1) {
              const glow = beam.children[1];
-             const s = 1.0 + Math.sin(Date.now() * 0.05) * 0.3; 
+             const s = 1.0 + Math.sin(Date.now() * 0.05) * 0.22; 
              glow.scale.set(s, 1, s); glow.rotation.z += 5 * dt;
          }
          if (beam.children.length > 2) {
@@ -3438,13 +3607,13 @@ export class GameEngine {
                  if (third.children.length === 1 && third.children[0].userData.isCorkscrew) {
                      third.children[0].rotation.z += 18 * dt;
                  } else {
-                     third.children.forEach(p => { p.position.z += 30 * dt; if (p.position.z > 40) p.position.z = 0; });
+                     third.children.forEach(p => { p.position.z += 64 * dt; if (p.position.z > maxBeamLen) p.position.z = 2.6; });
                  }
              }
          }
          if (beam.children.length > 3) {
              const spirals = beam.children[3] as THREE.Group;
-             spirals.children.forEach((r, i) => { r.rotation.z += 2 * dt * (i%2===0 ? 1 : -1); r.position.z += 5 * dt; if (r.position.z > 40) r.position.z = 0; });
+             spirals.children.forEach((r, i) => { r.rotation.z += 2 * dt * (i%2===0 ? 1 : -1); r.position.z += 24 * dt; if (r.position.z > maxBeamLen) r.position.z = 2.6; });
          }
      };
      if (this.player?.beamMesh) animateBeam(this.player.beamMesh, this.player);
@@ -3588,8 +3757,8 @@ export class GameEngine {
               const tz = defender.position.z - origin.z;
               const along = tx * dir.x + ty * dir.y + tz * dir.z;
               const perpDistSq = (tx * tx + ty * ty + tz * tz) - along * along;
-              const hitRadius = 3.1;
-              if (along >= -0.5 && along < 48 && perpDistSq <= hitRadius * hitRadius && defender.invulnTimer <= 0) {
+              const hitRadius = 5.2;
+              if (along >= -0.5 && along < 84 && perpDistSq <= hitRadius * hitRadius && defender.invulnTimer <= 0) {
                   this.beamHitCooldown = 0.24; // Fair rhythmic beam damage ticks!
                   const aiScale = attacker === this.enemy ? this.getAiDamageScale() : 1.0;
                   const specDmg = attacker.activeSpecial?.damage ?? attacker.getCurrentForm().special.damage;
@@ -3625,7 +3794,7 @@ export class GameEngine {
       };
       const beam = buildStandardBeam({ ...spec, colorMain: spec.colorMain || fallbackColor, colorCore: spec.colorCore || fallbackCore });
       beam.userData.isCustomBeam = true;
-      this.aimBeamGroupAtTarget(beam, owner, target, 1.28, 0.55);
+      this.aimBeamGroupAtTarget(beam, owner, target, 1.28, 1.55);
       owner.mesh.add(beam);
       owner.beamMesh = beam;
   }
@@ -3673,20 +3842,20 @@ export class GameEngine {
       if (this.beamClashOrb) this.specialFxGroup.remove(this.beamClashOrb);
       const orbGroup = new THREE.Group();
       const core = new THREE.Mesh(
-          new THREE.SphereGeometry(1.4, 18, 18),
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96 })
+          new THREE.SphereGeometry(1.65, 18, 18),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.94 })
       );
       const aura = new THREE.Mesh(
-          new THREE.SphereGeometry(2.35, 18, 18),
-          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })
+          new THREE.SphereGeometry(2.75, 18, 18),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       const ringA = new THREE.Mesh(
-          new THREE.TorusGeometry(2.9, 0.16, 10, 28),
-          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+          new THREE.TorusGeometry(3.35, 0.18, 10, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       const ringB = new THREE.Mesh(
-          new THREE.TorusGeometry(3.4, 0.12, 10, 28),
-          new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })
+          new THREE.TorusGeometry(3.95, 0.14, 10, 28),
+          new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       ringB.rotation.x = Math.PI * 0.45;
       orbGroup.add(core, aura, ringA, ringB);
@@ -3762,11 +3931,13 @@ export class GameEngine {
           const pThickness = 0.85 + ratio * 0.7;
           const eThickness = 0.85 + (1 - ratio) * 0.7;
           if (this.player.beamMesh) {
-              this.player.beamMesh.scale.set(pThickness, pThickness, Math.max(0.08, (totalDist * ratio) / 45));
+              const pLen = this.player.beamMesh.userData?.beamLength ?? 240;
+              this.player.beamMesh.scale.set(pThickness, pThickness, Math.max(0.06, (totalDist * ratio) / pLen));
               this.player.beamMesh.lookAt(clashPt);
           }
           if (this.enemy.beamMesh) {
-              this.enemy.beamMesh.scale.set(eThickness, eThickness, Math.max(0.08, (totalDist * (1 - ratio)) / 45));
+              const eLen = this.enemy.beamMesh.userData?.beamLength ?? 240;
+              this.enemy.beamMesh.scale.set(eThickness, eThickness, Math.max(0.06, (totalDist * (1 - ratio)) / eLen));
               this.enemy.beamMesh.lookAt(clashPt);
           }
           this.cameraShake = Math.max(this.cameraShake, 0.14);
@@ -3795,7 +3966,8 @@ export class GameEngine {
           const expand = 1.25 + t * 2.35; // Swells up to ~3.6x massive beam!
           const reachRatio = Math.min(1.25, 0.5 + t * 0.85);
           if (winner.beamMesh) {
-              winner.beamMesh.scale.set(expand, expand, Math.max(0.15, (totalDist * reachRatio) / 45));
+              const wLen = winner.beamMesh.userData?.beamLength ?? 240;
+              winner.beamMesh.scale.set(expand, expand, Math.max(0.10, (totalDist * reachRatio) / wLen));
               winner.beamMesh.lookAt(lChest);
           }
           if (loser.beamMesh) {
@@ -4240,6 +4412,238 @@ export class GameEngine {
               if (!p.userData.sharedGeo) p.geometry.dispose();
               (p.material as THREE.Material).dispose();
               this.particles.remove(p);
+          }
+      }
+  }
+
+  private getGroundCrackTexture(): THREE.CanvasTexture {
+      if (this.sharedCrackTex) return this.sharedCrackTex;
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, size, size);
+      const cx = size / 2;
+      const cy = size / 2;
+      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, size * 0.45);
+      grad.addColorStop(0, 'rgba(20, 16, 12, 0.72)');
+      grad.addColorStop(0.55, 'rgba(38, 30, 22, 0.42)');
+      grad.addColorStop(1, 'rgba(38, 30, 22, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(18, 14, 10, 0.88)';
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 10; i++) {
+          const baseAng = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          let r = 18;
+          for (let s = 0; s < 4; s++) {
+              r += 18 + Math.random() * 14;
+              const a = baseAng + (Math.random() - 0.5) * 0.25;
+              ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          }
+          ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.sharedCrackTex = tex;
+      return tex;
+  }
+
+  private clearDebrisAndCracks() {
+      for (const d of this.debrisList) {
+          (d.mesh.material as THREE.Material).dispose();
+          this.debrisGroup.remove(d.mesh);
+      }
+      this.debrisList = [];
+      for (const c of this.crackList) {
+          (c.mesh.material as THREE.Material).dispose();
+          this.debrisGroup.remove(c.mesh);
+      }
+      this.crackList = [];
+  }
+
+  private damageObstacle(obs: DestructibleObstacle, amount: number, hitPos: THREE.Vector3): boolean {
+      if (obs.destroyed) return false;
+      obs.shakeTimer = Math.max(obs.shakeTimer, 0.28);
+      if (obs.indestructible) {
+          this.spawnDebrisBurst(hitPos, obs.material, obs.color, 4, 0.7);
+          this.cameraShake = Math.max(this.cameraShake, 0.22);
+          return false;
+      }
+      obs.hp -= amount;
+      if (obs.hp <= 0) {
+          obs.destroyed = true;
+          obs.mesh.visible = false;
+          if (obs.extraMeshes) {
+              for (const em of obs.extraMeshes) em.visible = false;
+          }
+          const blastPt = new THREE.Vector3(obs.position.x, obs.position.y + Math.min(3.2, obs.height * 0.4), obs.position.z);
+          this.spawnDebrisBurst(blastPt, obs.material, obs.color, 18, 1.35);
+          this.spawnDustRing(blastPt, obs.material === 'WOOD' ? 0xb5aa88 : 0xd5ccc0, Math.min(7.5, Math.max(4.0, obs.radius * 2.2)));
+          this.spawnGroundCrack(obs.position.x, obs.position.y, obs.position.z, Math.min(2.2, Math.max(0.85, obs.radius * 0.55)));
+          this.cameraShake = Math.max(this.cameraShake, 0.95);
+          this.soundManager.playHeavyAttack();
+          return true;
+      }
+      return false;
+  }
+
+  private triggerGroundSlamBurst(x: number, y: number, z: number, power: number) {
+      const pt = new THREE.Vector3(x, y + 0.35, z);
+      const chunkCol =
+          this.currentMap === 'NAMEK' ? 0xd8cdb4 :
+          this.currentMap === 'CANYON' ? 0xb85c34 :
+          this.currentMap === 'WASTELAND' ? 0x4b342b :
+          this.currentMap === 'TIME_CHAMBER' ? 0xdbeafe :
+          this.currentMap === 'NULL_REALM' ? 0x524c6b :
+          this.currentMap === 'RUINS' ? 0x62706b :
+          this.currentMap === 'KAME_HOUSE' ? 0xe8d098 :
+          0x8c7d65;
+      this.spawnDebrisBurst(pt, 'ROCK', chunkCol, Math.round(12 + power * 6), 0.95 + power * 0.35);
+      this.spawnDustRing(new THREE.Vector3(x, y + 0.18, z), chunkCol, 4.4 + power * 2.8);
+      this.spawnGroundCrack(x, y, z, 0.85 + power * 0.55);
+      this.cameraShake = Math.max(this.cameraShake, Math.min(1.45, 0.45 + power * 0.55));
+      this.soundManager.playHit(power > 1.0);
+  }
+
+  private spawnDebrisBurst(pos: THREE.Vector3, material: ObstacleMaterialKind, colorHex: number, count: number, power: number) {
+      const maxDebris = 90;
+      if (this.debrisList.length > maxDebris) return;
+      const altColor = material === 'WOOD' ? 0x6c4625 : material === 'METAL' ? 0x3b444c : 0x5c5346;
+      const actualCount = Math.min(count, maxDebris - this.debrisList.length);
+      for (let i = 0; i < actualCount; i++) {
+          const useAlt = i % 3 === 0;
+          const mat = new THREE.MeshStandardMaterial({
+              color: useAlt ? altColor : colorHex,
+              roughness: material === 'METAL' ? 0.38 : 0.88,
+              metalness: material === 'METAL' ? 0.55 : 0.05,
+              transparent: true,
+              opacity: 1.0,
+          });
+          const mesh = new THREE.Mesh(this.sharedChunkGeo, mat);
+          const sc = (0.45 + Math.random() * 0.95) * Math.min(1.5, 0.75 + power * 0.35);
+          mesh.scale.set(sc * (0.7 + Math.random() * 0.7), sc * (0.6 + Math.random() * 0.8), sc * (0.7 + Math.random() * 0.7));
+          mesh.position.set(
+              pos.x + (Math.random() - 0.5) * 1.4,
+              pos.y + Math.random() * 0.8,
+              pos.z + (Math.random() - 0.5) * 1.4
+          );
+          const ang = Math.random() * Math.PI * 2;
+          const spd = (5.5 + Math.random() * 14.5) * power;
+          const vel = new THREE.Vector3(Math.cos(ang) * spd, (6.5 + Math.random() * 13.5) * power, Math.sin(ang) * spd);
+          const rotVel = new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12);
+          const life = 0.95 + Math.random() * 0.85;
+          this.debrisGroup.add(mesh);
+          this.debrisList.push({ mesh, vel, rotVel, life, maxLife: life, baseScale: sc });
+      }
+  }
+
+  private spawnDustRing(pos: THREE.Vector3, colorHex: number, targetScale: number) {
+      if (this.particles.children.length > 96) return;
+      const mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: 0.58,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+      });
+      const ring = new THREE.Mesh(this.sharedDustRingGeo, mat);
+      ring.position.copy(pos);
+      ring.scale.setScalar(0.65);
+      ring.userData = {
+          life: 0.42,
+          maxLife: 0.42,
+          startOpacity: 0.58,
+          scaleSpeed: targetScale * 2.1,
+          isRing: true,
+          sharedGeo: true,
+      };
+      this.particles.add(ring);
+  }
+
+  private spawnGroundCrack(x: number, y: number, z: number, scale: number) {
+      if (this.crackList.length >= 16) {
+          const old = this.crackList.shift();
+          if (old) {
+              (old.mesh.material as THREE.Material).dispose();
+              this.debrisGroup.remove(old.mesh);
+          }
+      }
+      const mat = new THREE.MeshBasicMaterial({
+          map: this.getGroundCrackTexture(),
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+      });
+      const mesh = new THREE.Mesh(this.sharedCrackGeo, mat);
+      mesh.position.set(x, y + 0.08, z);
+      mesh.rotation.y = Math.random() * Math.PI * 2;
+      mesh.scale.setScalar(scale);
+      this.debrisGroup.add(mesh);
+      this.crackList.push({ mesh, life: 14.0, maxLife: 14.0 });
+  }
+
+  private updateDebrisAndObstacles(dt: number) {
+      // Tremble damaged non-destroyed obstacles
+      for (let i = 0; i < this.obstacles.length; i++) {
+          const obs = this.obstacles[i];
+          if (obs.destroyed || obs.shakeTimer <= 0) continue;
+          obs.shakeTimer = Math.max(0, obs.shakeTimer - dt);
+          if (obs.shakeTimer > 0) {
+              const amp = obs.shakeTimer * 1.1;
+              obs.mesh.position.x = obs.baseX + Math.sin(obs.shakeTimer * 68) * amp;
+              obs.mesh.position.z = obs.baseZ + Math.cos(obs.shakeTimer * 54) * amp;
+          } else {
+              obs.mesh.position.x = obs.baseX;
+              obs.mesh.position.z = obs.baseZ;
+          }
+      }
+      // Update flying rock/wood debris chunks with gravity & bounce
+      for (let i = this.debrisList.length - 1; i >= 0; i--) {
+          const d = this.debrisList[i];
+          d.life -= dt;
+          if (d.life <= 0) {
+              (d.mesh.material as THREE.Material).dispose();
+              this.debrisGroup.remove(d.mesh);
+              this.debrisList.splice(i, 1);
+              continue;
+          }
+          d.vel.y -= 32 * dt;
+          d.mesh.position.addScaledVector(d.vel, dt);
+          d.mesh.rotation.x += d.rotVel.x * dt;
+          d.mesh.rotation.y += d.rotVel.y * dt;
+          d.mesh.rotation.z += d.rotVel.z * dt;
+          const gy = this.calculateTerrainHeight(d.mesh.position.x, d.mesh.position.z) + 0.18;
+          if (d.mesh.position.y < gy) {
+              d.mesh.position.y = gy;
+              d.vel.y = Math.abs(d.vel.y) * 0.36;
+              d.vel.x *= 0.72;
+              d.vel.z *= 0.72;
+              d.rotVel.multiplyScalar(0.65);
+          }
+          if (d.life < 0.35) {
+              const f = d.life / 0.35;
+              (d.mesh.material as THREE.MeshStandardMaterial).opacity = f;
+          }
+      }
+      // Slowly fade old ground crack decals
+      for (let i = this.crackList.length - 1; i >= 0; i--) {
+          const c = this.crackList[i];
+          c.life -= dt;
+          if (c.life <= 0) {
+              (c.mesh.material as THREE.Material).dispose();
+              this.debrisGroup.remove(c.mesh);
+              this.crackList.splice(i, 1);
+          } else if (c.life < 2.5) {
+              (c.mesh.material as THREE.MeshBasicMaterial).opacity = (c.life / 2.5) * 0.78;
           }
       }
   }

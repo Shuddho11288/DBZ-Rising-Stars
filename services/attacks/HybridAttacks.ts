@@ -568,7 +568,7 @@ export const HYBRID_ATTACKS: Record<string, UniqueAttackDef> = {
   'Hope Dragon Slash': {
     id: 'Hope Dragon Slash', tag: 'BLADE', chargeMs: 100, durationMs: 820, signature: 'Giant Spirit Sword mounted inside golden-blue dragon spiral',
     pose: ({ r, p, lerpRot, straightArms }) => {
-      straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.14; r.hips.rotation.z = p * Math.PI * 3;
+      straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.14; r.hips.rotation.z = 0;
       lerpRot(r.rArm, -1.8, 0, 0, 0.55); lerpRot(r.lArm, 1.3, 0, -0.35, 0.45);
     },
     execute: (ctx) => {
@@ -602,7 +602,7 @@ export const HYBRID_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'KID TRUNKS Rush': {
     id: 'KID TRUNKS Rush', tag: 'RUSH', chargeMs: 80, durationMs: 760, signature: 'Cheeky cartwheel kick -> downward chop finish',
-    pose: ({ r, p, lerpRot, upright, stance }) => { r.hips.rotation.z = p < 0.6 ? p * Math.PI * 4 : 0; upright(0.16); lerpRot(r.rLeg, -2.0, 0, -0.25, 0.55); stance(0.16, 0.3, 0.24); },
+    pose: ({ r, lerpRot, upright, stance }) => { r.hips.rotation.z = 0; upright(0.16); lerpRot(r.rLeg, -2.0, 0, -0.25, 0.55); stance(0.16, 0.3, 0.24); },
     execute: (ctx) => {
       ctx.snapToTarget(-2.2, 0.3, 0, 0x38bdf8);
       [0, 1, 2].forEach(i => ctx.schedule(() => { const fin = i === 2; ctx.soundHit(fin); ctx.dealDamage(ctx.special.damage * (fin ? 0.48 : 0.26), fin ? ctx.aimDir().multiplyScalar(46).add(new THREE.Vector3(0, -6, 0)) : new THREE.Vector3(0, 0.8, 0), fin ? 56 : 32); }, 90 + i * 180));
@@ -662,7 +662,7 @@ export const HYBRID_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Super Strike': {
     id: 'Super Strike', tag: 'DRAGON', chargeMs: 100, durationMs: 740, signature: 'Golden meteor fist spear surge',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.14; r.hips.rotation.z = p * Math.PI * 3; lerpRot(r.rArm, -1.7, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.14; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.7, 0, 0, 0.55); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundHeavy();
       const f = buildAuraAvatar({ colorMain: ctx.special.colorMain, colorCore: 0xffffff, variant: 'GOLDEN_FIST', scale: 1.2 });

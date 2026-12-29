@@ -15,9 +15,30 @@ export interface ArenaLightingProfile {
   envIntensity: number;
 }
 
+export type ObstacleMaterialKind = 'WOOD' | 'ROCK' | 'CONCRETE' | 'CRYSTAL' | 'METAL';
+
+export interface DestructibleObstacle {
+  id: number;
+  mesh: THREE.Object3D;
+  extraMeshes?: THREE.Object3D[];
+  position: THREE.Vector3;
+  radius: number;
+  height: number;
+  material: ObstacleMaterialKind;
+  color: number;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  indestructible?: boolean;
+  shakeTimer: number;
+  baseX: number;
+  baseZ: number;
+}
+
 export interface BuiltEnvironment {
   ground: THREE.Mesh;
   mountains: { position: THREE.Vector3; radius: number }[];
+  obstacles: DestructibleObstacle[];
   animatedObjects: {
     obj: THREE.Object3D;
     kind: 'cloud' | 'water' | 'floatSlab' | 'aurora' | 'fire' | 'motes' | 'orb';
@@ -659,7 +680,7 @@ function createSkyDome(opts: {
     depthWrite: false,
     fog: false,
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(880, 36, 24), mat);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1150, 36, 24), mat);
   dome.renderOrder = -10;
   return { mesh: dome, shader: mat };
 }
@@ -1101,6 +1122,39 @@ export function buildArenaEnvironment(
   envGroup.clear();
 
   const mountains: { position: THREE.Vector3; radius: number }[] = [];
+  const obstacles: DestructibleObstacle[] = [];
+  let nextObstacleId = 1;
+  const registerObstacle = (
+    mesh: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    height: number,
+    material: ObstacleMaterialKind,
+    color: number,
+    hp: number,
+    indestructible = false,
+    extraMeshes?: THREE.Object3D[]
+  ) => {
+    obstacles.push({
+      id: nextObstacleId++,
+      mesh,
+      extraMeshes,
+      position: new THREE.Vector3(x, y, z),
+      radius,
+      height,
+      material,
+      color,
+      hp,
+      maxHp: hp,
+      destroyed: false,
+      indestructible,
+      shakeTimer: 0,
+      baseX: mesh.position.x,
+      baseZ: mesh.position.z,
+    });
+  };
   const animatedObjects: BuiltEnvironment['animatedObjects'] = [];
   let oceanShader: THREE.ShaderMaterial | undefined;
   let ambientMotes: THREE.Points | undefined;
@@ -1166,8 +1220,8 @@ export function buildArenaEnvironment(
     horizonHex = 0x2f182e;
     sunHex = 0xffe4ad;
     sunDir = new THREE.Vector3(-0.38, 0.34, -0.86);
-    fogNear = 140;
-    fogFar = 560;
+    fogNear = 280;
+    fogFar = 920;
     addStars = true;
     isNebula = true;
     addFloatingClouds = false;
@@ -1194,8 +1248,8 @@ export function buildArenaEnvironment(
     cloudAmount = 0.82;
     sunHex = 0xfff8dc;
     sunDir = new THREE.Vector3(0.42, 0.52, -0.74);
-    fogNear = 165;
-    fogFar = 600;
+    fogNear = 210;
+    fogFar = 740;
     lighting = {
       hemiSky: 0xd8eeff,
       hemiGround: 0x8a826f,
@@ -1478,10 +1532,11 @@ export function buildArenaEnvironment(
       cliff.position.set(x, -4, z);
       envGroup.add(cliff);
       mountains.push({ position: new THREE.Vector3(x, 0, z), radius: r * 0.9 });
+      registerObstacle(cliff, x, -4, z, r * 0.9, h, 'ROCK', capGrassHex ?? 0x8d6c52, 9999, true);
     }
   };
 
-  // Scattered bump-mapped boulders (InstancedMesh!)
+  // Scattered bump-mapped boulders (InstancedMesh for distant ambience + real destructible boulders inside the playable arena!)
   const addScatterRocks = (count: number, colorHex: number, minDist: number, maxDist: number) => {
     const rockGeo = new THREE.DodecahedronGeometry(1.6, 1);
     const rockMat = new THREE.MeshStandardMaterial({
@@ -1490,29 +1545,53 @@ export function buildArenaEnvironment(
       bumpScale: 0.38,
       roughness: 0.88,
     });
-    const inst = new THREE.InstancedMesh(rockGeo, rockMat, count);
-    const dummy = new THREE.Object3D();
+    const solidCount = Math.min(18, Math.floor(count * 0.4));
+    const instCount = Math.max(0, count - solidCount);
     const baseC = new THREE.Color(colorHex);
     const tmpC = new THREE.Color();
-    for (let i = 0; i < count; i++) {
-      const ang = hashSeed(i * 6.3) * Math.PI * 2;
-      const d = minDist + hashSeed(i * 2.9) * (maxDist - minDist);
+
+    // Real standalone solid & destructible boulders near the fighting ring
+    for (let i = 0; i < solidCount; i++) {
+      const ang = hashSeed(i * 6.3 + 1.7) * Math.PI * 2;
+      const d = Math.max(20, minDist) + hashSeed(i * 2.9 + 0.5) * Math.min(75, Math.max(12, maxDist - minDist) * 0.68);
       const x = Math.cos(ang) * d;
       const z = Math.sin(ang) * d;
       const y = calcHeight(x, z);
-      const s = 0.65 + hashSeed(i * 4.7) * 2.3;
-      dummy.position.set(x, y + s * 0.42, z);
-      dummy.rotation.set(hashSeed(i * 1.1) * 2, hashSeed(i * 3.9) * 6, hashSeed(i * 7.2) * 2);
-      dummy.scale.set(s * 1.25, s * 0.68, s);
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-      tmpC.copy(baseC).offsetHSL(0, 0, (hashSeed(i * 5.5) - 0.5) * 0.14);
-      inst.setColorAt(i, tmpC);
+      const s = 1.45 + hashSeed(i * 4.7 + 0.3) * 1.65;
+      const boulder = new THREE.Mesh(rockGeo, rockMat);
+      boulder.position.set(x, y + s * 0.72, z);
+      boulder.rotation.set(hashSeed(i * 1.1) * 2, hashSeed(i * 3.9) * 6, hashSeed(i * 7.2) * 2);
+      boulder.scale.set(s * 1.18, s * 0.92, s);
+      boulder.castShadow = true;
+      boulder.receiveShadow = true;
+      envGroup.add(boulder);
+      registerObstacle(boulder, x, y, z, s * 1.7, s * 2.8, 'ROCK', colorHex, Math.round(55 + s * 18));
     }
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.computeBoundingSphere();
-    envGroup.add(inst);
+
+    if (instCount > 0) {
+      const inst = new THREE.InstancedMesh(rockGeo, rockMat, instCount);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < instCount; i++) {
+        const j = i + solidCount;
+        const ang = hashSeed(j * 6.3) * Math.PI * 2;
+        const d = Math.max(minDist + 28, minDist) + hashSeed(j * 2.9) * Math.max(10, maxDist - minDist);
+        const x = Math.cos(ang) * d;
+        const z = Math.sin(ang) * d;
+        const y = calcHeight(x, z);
+        const s = 0.65 + hashSeed(j * 4.7) * 2.0;
+        dummy.position.set(x, y + s * 0.42, z);
+        dummy.rotation.set(hashSeed(j * 1.1) * 2, hashSeed(j * 3.9) * 6, hashSeed(j * 7.2) * 2);
+        dummy.scale.set(s * 1.25, s * 0.68, s);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        tmpC.copy(baseC).offsetHSL(0, 0, (hashSeed(j * 5.5) - 0.5) * 0.14);
+        inst.setColorAt(i, tmpC);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      envGroup.add(inst);
+    }
   };
 
   // --- 4. ARENA-SPECIFIC HERO LANDMARKS, DENSE FOLIAGE & ATMOSPHERES ---
@@ -1561,10 +1640,12 @@ export function buildArenaEnvironment(
       const z = Math.sin(ang) * d;
       if (Math.abs(x - 40) < 32) continue;
       const y = calcHeight(x, z);
-      const palm = createNamekPalmTree(trunkMat, leafMat, 12 + hashSeed(i) * 9);
+      const palmH = 12 + hashSeed(i) * 9;
+      const palm = createNamekPalmTree(trunkMat, leafMat, palmH);
       palm.position.set(x, y, z);
       palm.rotation.y = hashSeed(i * 2.1) * Math.PI * 2;
       envGroup.add(palm);
+      registerObstacle(palm, x, y, z, 1.5, palmH + 2.5, 'WOOD', 0x56c8e0, 52);
     }
 
     // White domed Namekian village huts with blue porthole windows!
@@ -1577,37 +1658,38 @@ export function buildArenaEnvironment(
       hut.position.set(hx, hy, hz);
       hut.rotation.y = Math.atan2(-hx, -hz);
       envGroup.add(hut);
+      registerObstacle(hut, hx, hy, hz, 6.2 * hs, 9.5 * hs, 'CONCRETE', 0xf0ece0, 110);
     }
 
     addScatterRocks(42, 0xd8cdb4, 24, 155);
     ambientMotes = createAmbientMotes(260, 0xcff8ff, 110, 38, 0.72);
   } else if (type === 'NULL_REALM') {
-    // HERO REFERENCE 2: Monumental inlaid spinning-top arena + glowing patterned golden orb + floating void monoliths!
+    // HERO REFERENCE 2: Colossal inlaid spinning-top arena (240 radius / 480 diameter!) + glowing golden orb + floating void monoliths!
     const deckTex = getNullRealmDeckTexture();
-    const deckGeo = new THREE.CylinderGeometry(86, 84, 3.2, 72);
+    const deckGeo = new THREE.CylinderGeometry(240, 234, 6.0, 96);
     const deckMat = new THREE.MeshStandardMaterial({
       map: deckTex,
       roughness: 0.48,
       metalness: 0.22,
     });
     const deck = new THREE.Mesh(deckGeo, deckMat);
-    deck.position.y = -1.62;
+    deck.position.y = -3.02;
     deck.receiveShadow = true;
     envGroup.add(deck);
 
     // Tapered dark stone spinning-top underside!
     const coneMat = new THREE.MeshStandardMaterial({ color: 0x262434, roughness: 0.72, metalness: 0.15 });
-    const underCone = new THREE.Mesh(new THREE.CylinderGeometry(84, 10, 48, 48), coneMat);
-    underCone.position.y = -27.2;
+    const underCone = new THREE.Mesh(new THREE.CylinderGeometry(234, 24, 125, 64), coneMat);
+    underCone.position.y = -68.5;
     envGroup.add(underCone);
 
     // Raised ornate stone rim curbing around outer perimeter
     const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(85.2, 1.85, 10, 72),
+      new THREE.TorusGeometry(238.5, 3.6, 12, 96),
       new THREE.MeshStandardMaterial({ color: 0x7b788e, roughness: 0.45, metalness: 0.35 })
     );
     rim.rotation.x = Math.PI / 2;
-    rim.position.y = -0.3;
+    rim.position.y = -0.4;
     envGroup.add(rim);
 
     // Iconic central banded countdown pillar standing tall!
@@ -1622,15 +1704,16 @@ export function buildArenaEnvironment(
     const pillarTex = new THREE.CanvasTexture(pillarCanvas);
     pillarTex.colorSpace = THREE.SRGBColorSpace;
     const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.2, 4.9, 64, 24),
+      new THREE.CylinderGeometry(8.2, 9.6, 112, 28),
       new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.45, metalness: 0.18 })
     );
-    // Placed squarely at exact arena center (0, 30, 0) with solid cylindrical collision!
-    pillar.position.set(0, 30, 0);
+    // Placed squarely at exact arena center (0, 56, 0) with solid cylindrical collision!
+    pillar.position.set(0, 56, 0);
     pillar.castShadow = true;
     pillar.receiveShadow = true;
     envGroup.add(pillar);
-    mountains.push({ position: new THREE.Vector3(0, 0, 0), radius: 5.0 });
+    mountains.push({ position: new THREE.Vector3(0, 0, 0), radius: 9.8 });
+    registerObstacle(pillar, 0, 0, 0, 9.8, 112, 'CONCRETE', 0xb0643b, 9999, true);
 
     // Glowing patterned golden-ivory celestial orb hovering in the nebula (matches Reference 2!)
     const orbCanvas = document.createElement('canvas');
@@ -1654,45 +1737,45 @@ export function buildArenaEnvironment(
     orbTex.colorSpace = THREE.SRGBColorSpace;
     const orbGroup = new THREE.Group();
     const orbMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(28, 32, 24),
+      new THREE.SphereGeometry(48, 32, 24),
       new THREE.MeshBasicMaterial({ map: orbTex, fog: false })
     );
     const orbHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(38, 24, 18),
+      new THREE.SphereGeometry(66, 24, 18),
       new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
     );
     orbGroup.add(orbMesh, orbHalo);
-    orbGroup.position.set(-148, 138, -260);
+    orbGroup.position.set(-290, 220, -480);
     orbGroup.rotation.z = -0.35;
     envGroup.add(orbGroup);
-    animatedObjects.push({ obj: orbGroup, kind: 'orb', baseY: 138, speed: 0.08, phase: 0 });
+    animatedObjects.push({ obj: orbGroup, kind: 'orb', baseY: 220, speed: 0.08, phase: 0 });
 
-    // Distant floating shattered slabs & Grand Priest mini-platform
-    const miniPlat = new THREE.Mesh(new THREE.CylinderGeometry(11, 2, 7, 24), deckMat);
-    miniPlat.position.set(-112, 42, -135);
+    // Distant floating shattered slabs & Grand Priest mini-platform outside the massive arena edge
+    const miniPlat = new THREE.Mesh(new THREE.CylinderGeometry(22, 4, 13, 28), deckMat);
+    miniPlat.position.set(-285, 68, -280);
     envGroup.add(miniPlat);
-    animatedObjects.push({ obj: miniPlat, kind: 'floatSlab', baseY: 42, speed: 0.45, phase: 1.4 });
+    animatedObjects.push({ obj: miniPlat, kind: 'floatSlab', baseY: 68, speed: 0.45, phase: 1.4 });
 
     const slabMat = new THREE.MeshStandardMaterial({ color: 0x2c2838, roughness: 0.72, metalness: 0.14 });
-    for (let i = 0; i < 28; i++) {
-      const ang = (i / 28) * Math.PI * 2;
-      const dist = 102 + hashSeed(i * 5.2) * 145;
-      const slab = new THREE.Mesh(new THREE.DodecahedronGeometry(4 + hashSeed(i) * 8, 1), slabMat);
+    for (let i = 0; i < 32; i++) {
+      const ang = (i / 32) * Math.PI * 2;
+      const dist = 270 + hashSeed(i * 5.2) * 220;
+      const slab = new THREE.Mesh(new THREE.DodecahedronGeometry(6 + hashSeed(i) * 12, 1), slabMat);
       slab.scale.set(1.65, 0.45 + hashSeed(i + 2) * 0.65, 1.35);
-      const baseY = -12 + hashSeed(i * 3.1) * 76;
+      const baseY = -18 + hashSeed(i * 3.1) * 110;
       slab.position.set(Math.cos(ang) * dist, baseY, Math.sin(ang) * dist);
       slab.rotation.set(hashSeed(i) * 0.4, hashSeed(i * 2) * 3, hashSeed(i + 4) * 0.4);
       envGroup.add(slab);
       animatedObjects.push({ obj: slab, kind: 'floatSlab', baseY, speed: 0.4 + hashSeed(i) * 0.7, phase: i });
     }
 
-    ambientMotes = createAmbientMotes(260, 0xd8a8ff, 125, 48, 0.8);
+    ambientMotes = createAmbientMotes(320, 0xd8a8ff, 220, 62, 0.85);
   } else if (type === 'TOURNAMENT') {
-    // HERO REFERENCE 3: World Martial Arts Tournament Ring + Budokai Pavilion + Signboard + Fins + Bleachers + Water Tower + City!
-    const { map: tileMap, bumpMap: tileBump } = getStageTileTextures('#f0ece0', '#6d695d', 8);
+    // HERO REFERENCE 3: Enlarged World Martial Arts Tournament Ring (108x108) + Budokai Pavilion + Signboard + Fins + Bleachers + Water Tower + City!
+    const { map: tileMap, bumpMap: tileBump } = getStageTileTextures('#f0ece0', '#6d695d', 16);
     const ringMat = new THREE.MeshStandardMaterial({ map: tileMap, bumpMap: tileBump, bumpScale: 0.32, roughness: 0.58 });
-    const ring = new THREE.Mesh(new THREE.BoxGeometry(52, 2.2, 52), ringMat);
-    ring.position.y = -1.08;
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(108, 2.8, 108), ringMat);
+    ring.position.y = -1.38;
     ring.receiveShadow = true;
     envGroup.add(ring);
 
@@ -1703,7 +1786,8 @@ export function buildArenaEnvironment(
     const redWallMat = new THREE.MeshStandardMaterial({ color: 0xc2482c, roughness: 0.72 });
 
     const pavilion = new THREE.Group();
-    pavilion.position.set(0, 0, -50);
+    pavilion.position.set(0, 0, -88);
+    pavilion.scale.set(1.55, 1.35, 1.3);
     const baseWall = new THREE.Mesh(new THREE.BoxGeometry(58, 12, 16), wallMat);
     baseWall.position.y = 6;
     baseWall.castShadow = true;
@@ -1776,34 +1860,34 @@ export function buildArenaEnvironment(
     const createFin = (colorHex: number, x: number, z: number, tilt: number) => {
       const shape = new THREE.Shape();
       shape.moveTo(0, 0);
-      shape.lineTo(6.5, 0);
-      shape.quadraticCurveTo(9, 12, 3, 24);
-      shape.quadraticCurveTo(-1, 16, 0, 0);
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false });
+      shape.lineTo(8.5, 0);
+      shape.quadraticCurveTo(12, 16, 4, 32);
+      shape.quadraticCurveTo(-1, 21, 0, 0);
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.8, bevelEnabled: false });
       const fin = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.52 }));
       fin.position.set(x, 0, z);
       fin.rotation.z = tilt;
       fin.castShadow = true;
       envGroup.add(fin);
     };
-    createFin(0xe63928, -32, -45, 0.28);
-    createFin(0xf59124, -40, -40, 0.44);
-    createFin(0xe63928, 28, -45, -0.26);
-    createFin(0xf59124, 36, -40, -0.42);
+    createFin(0xe63928, -56, -78, 0.28);
+    createFin(0xf59124, -68, -70, 0.44);
+    createFin(0xe63928, 52, -78, -0.26);
+    createFin(0xf59124, 64, -70, -0.42);
 
-    // Sloped packed spectator bleachers on left & right!
+    // Sloped packed spectator bleachers on left & right outside the ±54 ring!
     const bleacherMat = new THREE.MeshStandardMaterial({ color: 0xbcb5a6, roughness: 0.85 });
     const buildBleacher = (side: number) => {
       const g = new THREE.Group();
       for (let r = 0; r < 8; r++) {
-        const step = new THREE.Mesh(new THREE.BoxGeometry(8, 2.2 + r * 2.1, 76), bleacherMat);
-        step.position.set(side * (38 + r * 3.8), (2.2 + r * 2.1) * 0.5, -8);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(9.5, 2.6 + r * 2.4, 132), bleacherMat);
+        step.position.set(side * (66 + r * 4.4), (2.6 + r * 2.4) * 0.5, -8);
         step.receiveShadow = true;
         g.add(step);
       }
       // Red front barrier wall
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.2, 76), redWallMat);
-      bar.position.set(side * 33.5, 1.6, -8);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.6, 132), redWallMat);
+      bar.position.set(side * 60.5, 1.8, -8);
       g.add(bar);
       envGroup.add(g);
     };
@@ -1811,9 +1895,9 @@ export function buildArenaEnvironment(
     buildBleacher(1);
 
     // Instanced colorful spectator crowd packing the bleachers!
-    const crowdGeo = new THREE.CapsuleGeometry(0.42, 0.9, 4, 6);
+    const crowdGeo = new THREE.CapsuleGeometry(0.46, 0.96, 4, 6);
     const crowdMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
-    const crowdCount = 460;
+    const crowdCount = 680;
     const crowd = new THREE.InstancedMesh(crowdGeo, crowdMat, crowdCount);
     const cDummy = new THREE.Object3D();
     const shirtPalette = [0xef4444, 0x3b82f6, 0xfacc15, 0x10b981, 0xf97316, 0xec4899, 0xe5e7eb, 0x8b5cf6];
@@ -1821,9 +1905,9 @@ export function buildArenaEnvironment(
     for (let i = 0; i < crowdCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const row = Math.floor((i / 2) % 8);
-      const along = -44 + hashSeed(i * 4.3) * 72;
-      cDummy.position.set(side * (38 + row * 3.8 + (hashSeed(i * 2.1) - 0.5) * 1.4), 2.8 + row * 2.1, along);
-      cDummy.scale.setScalar(0.85 + hashSeed(i * 6.2) * 0.35);
+      const along = -68 + hashSeed(i * 4.3) * 124;
+      cDummy.position.set(side * (66 + row * 4.4 + (hashSeed(i * 2.1) - 0.5) * 1.6), 3.2 + row * 2.4, along);
+      cDummy.scale.setScalar(0.88 + hashSeed(i * 6.2) * 0.35);
       cDummy.updateMatrix();
       crowd.setMatrixAt(i, cDummy.matrix);
       tmpCol.setHex(shirtPalette[i % shirtPalette.length]);
@@ -1836,38 +1920,41 @@ export function buildArenaEnvironment(
 
     // Iconic towering white spherical Capsule-style water tower!
     const wtMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.35, metalness: 0.1 });
-    const wtShaft = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.2, 34, 20), wtMat);
-    wtShaft.position.set(-64, 17, -64);
+    const wtShaft = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.8, 48, 20), wtMat);
+    wtShaft.position.set(-108, 24, -108);
     envGroup.add(wtShaft);
-    const wtSphere = new THREE.Mesh(new THREE.SphereGeometry(14.5, 28, 22), wtMat);
-    wtSphere.position.set(-64, 44, -64);
+    const wtSphere = new THREE.Mesh(new THREE.SphereGeometry(19.5, 28, 22), wtMat);
+    wtSphere.position.set(-108, 60, -108);
     envGroup.add(wtSphere);
+    registerObstacle(wtShaft, -108, 0, -108, 7.2, 76, 'CONCRETE', 0xf4f6fa, 9999, true, [wtSphere]);
 
-    // Palm trees flanking the arena
+    // Palm trees flanking the expanded arena perimeter
     const palmT = new THREE.MeshStandardMaterial({ color: 0x8b6239, roughness: 0.9 });
     const palmL = new THREE.MeshStandardMaterial({ color: 0x2f9c3e, roughness: 0.65, side: THREE.DoubleSide });
-    [[-34, -56], [-44, -48], [34, -56], [44, -48], [-38, 32], [38, 32]].forEach(([px, pz], idx) => {
-      const p = createTropicalPalm(palmT, palmL, 1.25 + (idx % 2) * 0.25);
+    [[-64, -84], [-78, -72], [64, -84], [78, -72], [-66, 62], [66, 62]].forEach(([px, pz], idx) => {
+      const sc = 1.45 + (idx % 2) * 0.25;
+      const p = createTropicalPalm(palmT, palmL, sc);
       p.position.set(px, 0, pz);
       p.rotation.y = idx * 1.1;
       envGroup.add(p);
+      registerObstacle(p, px, 0, pz, 1.8 * sc, 12.5 * sc, 'WOOD', 0x8b6239, 58);
     });
 
     // Colorful distant city skyline towers behind the stadium!
     const skyColors = [0xe8eff8, 0xf6c944, 0x5c80d4, 0xe86e5c, 0x9cd2d0];
-    for (let i = 0; i < 16; i++) {
-      const sx = -110 + i * 16 + (hashSeed(i * 3.1) - 0.5) * 6;
-      const sz = -135 - hashSeed(i * 6.7) * 55;
-      const sh = 32 + hashSeed(i * 2.3) * 68;
+    for (let i = 0; i < 18; i++) {
+      const sx = -195 + i * 24 + (hashSeed(i * 3.1) - 0.5) * 8;
+      const sz = -185 - hashSeed(i * 6.7) * 65;
+      const sh = 42 + hashSeed(i * 2.3) * 82;
       const tower = new THREE.Mesh(
-        new THREE.BoxGeometry(10 + hashSeed(i) * 8, sh, 10 + hashSeed(i + 4) * 6),
+        new THREE.BoxGeometry(12 + hashSeed(i) * 10, sh, 12 + hashSeed(i + 4) * 8),
         new THREE.MeshStandardMaterial({ color: skyColors[i % skyColors.length], roughness: 0.55, metalness: 0.15 })
       );
       tower.position.set(sx, sh * 0.5, sz);
       envGroup.add(tower);
     }
 
-    ambientMotes = createAmbientMotes(200, 0xfff8dc, 90, 32, 0.52);
+    ambientMotes = createAmbientMotes(220, 0xfff8dc, 135, 36, 0.52);
   } else if (type === 'PLAINS' || type === 'VALLEY') {
     const earthTex = getLimestoneCliffTexture('earth_cliff', '#708452', '#8ea368', '#4f603a');
     placeCliffRing(26, 170, 295, earthTex, 0x4ba63f, 44, 118);
@@ -1893,9 +1980,12 @@ export function buildArenaEnvironment(
       const x = Math.cos(ang) * d;
       const z = Math.sin(ang) * d;
       if (type === 'VALLEY' && Math.abs(x - 40) < 36) continue;
-      const tree = createLeafyOak(tMat, lA, lB, 6 + hashSeed(i) * 4);
-      tree.position.set(x, calcHeight(x, z), z);
+      const treeH = 6 + hashSeed(i) * 4;
+      const ty = calcHeight(x, z);
+      const tree = createLeafyOak(tMat, lA, lB, treeH);
+      tree.position.set(x, ty, z);
       envGroup.add(tree);
+      registerObstacle(tree, x, ty, z, 2.0, treeH + 4.8, 'WOOD', 0x3a963e, 56);
     }
     ambientMotes = createAmbientMotes(220, 0xfff5c0, 100, 32, 0.56);
   } else if (type === 'CANYON') {
@@ -1910,31 +2000,33 @@ export function buildArenaEnvironment(
     addScatterRocks(60, 0x4b342b, 22, 135);
     ambientMotes = createAmbientMotes(220, 0xff9a62, 105, 34, 0.68);
   } else if (type === 'CELL_ARENA') {
-    const { map: tileMap, bumpMap: tileBump } = getStageTileTextures('#ece9de', '#54524c', 6);
+    // Enlarged Cell Games ring (96x96 — spacious, smaller than Tournament & Null Realm!)
+    const { map: tileMap, bumpMap: tileBump } = getStageTileTextures('#ece9de', '#54524c', 12);
     const stageMat = new THREE.MeshStandardMaterial({ map: tileMap, bumpMap: tileBump, bumpScale: 0.36, roughness: 0.56 });
-    const stage = new THREE.Mesh(new THREE.BoxGeometry(46, 1.8, 46), stageMat);
-    stage.position.y = -0.88;
+    const stage = new THREE.Mesh(new THREE.BoxGeometry(96, 2.2, 96), stageMat);
+    stage.position.y = -1.08;
     stage.receiveShadow = true;
     envGroup.add(stage);
 
     const rimMat = new THREE.MeshStandardMaterial({ color: 0x3b3e46, roughness: 0.5, metalness: 0.15 });
-    [-23, 23].forEach((cx) => {
-      [-23, 23].forEach((cz) => {
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.6, 3.4), rimMat);
-        pillar.position.set(cx, 0.4, cz);
+    [-48, 48].forEach((cx) => {
+      [-48, 48].forEach((cz) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(4.8, 6.8, 4.8), rimMat);
+        pillar.position.set(cx, 1.3, cz);
         pillar.castShadow = true;
         envGroup.add(pillar);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.7, 4.0), stageMat);
-        cap.position.set(cx, 2.8, cz);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.9, 5.6), stageMat);
+        cap.position.set(cx, 4.9, cz);
         envGroup.add(cap);
+        registerObstacle(pillar, cx, 0, cz, 3.3, 6.2, 'CONCRETE', 0xece9de, 92, false, [cap]);
       });
     });
 
     const earthTex = getLimestoneCliffTexture('cell_cliff', '#827b66', '#a49b82', '#5b5648');
-    placeCliffRing(24, 155, 285, earthTex, 0x5ba84c, 42, 112);
-    envGroup.add(createInstancedGrassTufts(540, 0x46983c, 0x76c858, 28, 130, calcHeight));
-    addScatterRocks(36, 0x726b5c, 36, 150);
-    ambientMotes = createAmbientMotes(180, 0xfff6d2, 95, 28, 0.52);
+    placeCliffRing(24, 175, 315, earthTex, 0x5ba84c, 46, 118);
+    envGroup.add(createInstancedGrassTufts(640, 0x46983c, 0x76c858, 56, 160, calcHeight, (x, z) => Math.abs(x) < 52 && Math.abs(z) < 52));
+    addScatterRocks(42, 0x726b5c, 68, 175);
+    ambientMotes = createAmbientMotes(200, 0xfff6d2, 120, 32, 0.52);
   } else if (type === 'TIME_CHAMBER') {
     // REFERENCE-MATCHED: Tiered pale-blue tiled deck, golden-domed palace w/ clock face, pink vaulted side wings, giant emerald hourglasses & green globe lamps!
     const { map: tcTileMap, bumpMap: tcTileBump } = getStageTileTextures('#bdd2dc', '#8fa6b2', 10);
@@ -2125,6 +2217,7 @@ export function buildArenaEnvironment(
     const templeCrown = new THREE.Mesh(new THREE.CylinderGeometry(42, 18, 18, 18), new THREE.MeshStandardMaterial({ color: 0xd8b478, roughness: 0.6 }));
     templeCrown.position.set(0, 58, -138);
     envGroup.add(templeCrown);
+    registerObstacle(trunk, 0, 0, -138, 34, 68, 'WOOD', 0x7a5232, 9999, true, [templeCrown]);
 
     // Reflective temple moat pool
     oceanShader = createRealisticWaterMaterial(0x1f3a6e, 0x4b74b8, horizonHex, 0xd4a4cf, sunDir, 0);
@@ -2248,6 +2341,7 @@ export function buildArenaEnvironment(
       bGroup.position.set(bx, 0, bz);
       bGroup.rotation.set((hashSeed(i) - 0.5) * 0.12, hashSeed(i * 3) * 3, (hashSeed(i + 2) - 0.5) * 0.14);
       envGroup.add(bGroup);
+      registerObstacle(bGroup, bx, 0, bz, w * 0.65, h * 0.92, 'CONCRETE', 0x62706b, 165);
     }
 
     // Overturned & wrecked retro cars + red hovercar along the street edges!
@@ -2265,6 +2359,7 @@ export function buildArenaEnvironment(
       car.rotation.set(rotX, rotY, rotZ);
       car.castShadow = true;
       envGroup.add(car);
+      registerObstacle(car, x, 0, z, 3.8, 4.2, 'METAL', color, 68);
     };
     addWreckedCar(-19, -28, 0xd8be46, 0.08, 0.55, 0.18);   // Wrecked yellow taxi
     addWreckedCar(-22, -38, 0xb84654, 0.45, -0.3, -0.38);  // Red hovercar nose-up
@@ -2281,6 +2376,7 @@ export function buildArenaEnvironment(
         const arm = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.32, 0.42), rubbleMat);
         arm.position.set(lx + (sIdx === 0 ? 1.8 : -1.8), 12.6, lz);
         envGroup.add(pole, arm);
+        registerObstacle(pole, lx, 0, lz, 0.9, 13, 'METAL', 0x62706b, 40, false, [arm]);
       });
     });
 
@@ -2295,6 +2391,7 @@ export function buildArenaEnvironment(
       palm.position.set(px, 0, pz);
       palm.rotation.y = idx * 1.1;
       envGroup.add(palm);
+      registerObstacle(palm, px, 0, pz, 1.6 * sc, 12 * sc, 'WOOD', 0x5c4c38, 52);
     });
 
     addScatterRocks(60, 0x5a6864, 18, 118);
@@ -2314,6 +2411,7 @@ export function buildArenaEnvironment(
       tower.add(ring);
     }
     envGroup.add(tower);
+    registerObstacle(tower, 0, 0, -108, 5.0, 210, 'CONCRETE', 0xf4f0e8, 9999, true);
 
     const earthTex = getLimestoneCliffTexture('korin_cliff', '#3d6e42', '#569058', '#254a2a');
     placeCliffRing(22, 165, 295, earthTex, 0x368c3e, 46, 120);
@@ -2360,10 +2458,13 @@ export function buildArenaEnvironment(
       const dist = 36 + hashSeed(i * 5.2) * 118;
       const sx = Math.cos(ang) * dist;
       const sz = Math.sin(ang) * dist;
-      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(2.8 + hashSeed(i) * 2.8, 1), shrubMat);
+      const sy = calcHeight(sx, sz);
+      const sScale = 2.8 + hashSeed(i) * 2.8;
+      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(sScale, 1), shrubMat);
       shrub.scale.set(1.4, 0.78, 1.2);
-      shrub.position.set(sx, calcHeight(sx, sz) + 1.2, sz);
+      shrub.position.set(sx, sy + 1.2, sz);
       envGroup.add(shrub);
+      registerObstacle(shrub, sx, sy, sz, sScale * 1.25, sScale * 1.6, 'WOOD', 0x226840, 34);
     }
 
     // Scattered warm tan sandstone boulders
@@ -2508,6 +2609,7 @@ export function buildArenaEnvironment(
     house.add(sign);
     envGroup.add(house);
     mountains.push({ position: new THREE.Vector3(0, 0, -24), radius: 8.5 });
+    registerObstacle(house, 0, 0, -24, 8.6, 14, 'CONCRETE', 0xf48fb1, 9999, true);
 
     // Multi-part curved tropical palm trees
     const pTrunk = new THREE.MeshStandardMaterial({ color: 0x8d6338, roughness: 0.9 });
@@ -2517,10 +2619,12 @@ export function buildArenaEnvironment(
       [23, -12, -1.7], [19, 10, -2.5], [-10, -31, 0.9], [11, -30, -1.1],
     ];
     for (const [px, pz, yaw] of palmSpots) {
+      const py = calcHeight(px, pz);
       const palm = createTropicalPalm(pTrunk, pLeaf, 1.0);
-      palm.position.set(px, calcHeight(px, pz), pz);
+      palm.position.set(px, py, pz);
       palm.rotation.y = yaw;
       envGroup.add(palm);
+      registerObstacle(palm, px, py, pz, 1.45, 11.5, 'WOOD', 0x35a83c, 50);
     }
     addScatterRocks(20, 0xcab898, 22, 34);
 
@@ -2544,6 +2648,7 @@ export function buildArenaEnvironment(
   return {
     ground,
     mountains,
+    obstacles,
     animatedObjects,
     oceanShader,
     skyShader: skyBuilt.shader,

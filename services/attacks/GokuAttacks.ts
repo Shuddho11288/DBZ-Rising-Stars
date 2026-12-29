@@ -841,7 +841,7 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     id: 'Dragon Fist', tag: 'DRAGON', chargeMs: 120, durationMs: 760, signature: 'SSJ3 golden eastern horned dragon corkscrew pierce',
     pose: ({ r, elapsedMs, lerpRot, straightArms }) => {
       straightArms(0.5);
-      r.hips.rotation.x = Math.PI / 2 - 0.12; r.hips.rotation.z = elapsedMs * 0.014;
+      r.hips.rotation.x = Math.PI / 2 - 0.12; r.hips.rotation.z = 0;
       lerpRot(r.head, -Math.PI / 2 + 0.2, 0, 0, 0.45);
       lerpRot(r.rArm, -Math.PI / 2 - 0.12, 0, 0, 0.52);
       lerpRot(r.lArm, 1.48, 0, -0.35, 0.48);
@@ -890,7 +890,7 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     id: 'Blue Dragon Fist', tag: 'DRAGON', chargeMs: 110, durationMs: 740, signature: 'SSB cobalt soaring phoenix-dragon upward launch',
     pose: ({ r, p, lerpRot, straightArms }) => {
       straightArms(0.5);
-      r.hips.rotation.x = Math.PI / 2 - 0.52; r.hips.rotation.z = -p * Math.PI * 3;
+      r.hips.rotation.x = Math.PI / 2 - 0.18; r.hips.rotation.z = 0;
       lerpRot(r.rArm, -2.15, 0, 0, 0.55); lerpRot(r.lArm, 1.25, 0, -0.35, 0.45);
     },
     execute: (ctx) => {
@@ -913,7 +913,7 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     id: 'Crimson Dragon Fist', tag: 'DRAGON', chargeMs: 100, durationMs: 760, signature: 'KKx20 roaring demon-crimson dragon spiral slam',
     pose: ({ r, elapsedMs, lerpRot, straightArms }) => {
       straightArms(0.55);
-      r.hips.rotation.x = Math.PI / 2; r.hips.rotation.z = elapsedMs * 0.022;
+      r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0;
       lerpRot(r.rArm, -1.65, 0, 0, 0.55); lerpRot(r.lArm, -1.65, 0, 0, 0.55);
     },
     execute: (ctx) => {
@@ -960,7 +960,7 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     id: 'Ultra Dragon Fist', tag: 'DRAGON', chargeMs: 90, durationMs: 800, signature: 'MUI transcendent radiant white dragon meteor punch',
     pose: ({ r, p, lerpRot, straightArms }) => {
       straightArms(0.5);
-      r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = p * Math.PI * 4;
+      r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0;
       lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.55); lerpRot(r.lArm, 1.6, 0, -0.3, 0.5);
     },
     execute: (ctx) => {

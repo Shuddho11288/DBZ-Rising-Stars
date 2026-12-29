@@ -133,7 +133,7 @@ export const FUSION_GOD_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Soul Punisher': {
     id: 'Soul Punisher', tag: 'DRAGON', chargeMs: 100, durationMs: 780, signature: 'High-spin rainbow phoenix surge straight through opponent',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = p * Math.PI * 4; lerpRot(r.rArm, -1.7, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.7, 0, 0, 0.55); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam(); ctx.fov(72);
       const p = buildAuraAvatar({ colorMain: 0x00e5ff, colorCore: 0xf0abfc, variant: 'PHOENIX', scale: 1.25 });
@@ -146,7 +146,7 @@ export const FUSION_GOD_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Golden Soul Strike': {
     id: 'Golden Soul Strike', tag: 'DRAGON', chargeMs: 100, durationMs: 780, signature: 'Golden rainbow stardust serpent pierce',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.12; r.hips.rotation.z = -p * Math.PI * 4; lerpRot(r.lArm, -1.7, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.12; r.hips.rotation.z = 0; lerpRot(r.lArm, -1.7, 0, 0, 0.55); lerpRot(r.rArm, 1.25, 0, 0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam();
       const s = buildAuraAvatar({ colorMain: 0xffd700, colorCore: 0xf0abfc, variant: 'SERPENT', scale: 1.28 });
@@ -159,7 +159,7 @@ export const FUSION_GOD_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'God Punisher Dragon': {
     id: 'God Punisher Dragon', tag: 'DRAGON', chargeMs: 90, durationMs: 800, signature: 'Gogeta Blue colossal cyan-prism eastern dragon strike',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.08; r.hips.rotation.z = p * Math.PI * 4.5; lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.56); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.08; r.hips.rotation.z = 0; lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.56); lerpRot(r.lArm, 1.28, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.slowMo(0.45, 0.35); ctx.soundBeam(); ctx.fov(74);
       const d = buildAuraAvatar({ colorMain: 0x00e5ff, colorCore: 0xffffff, variant: 'EASTERN_DRAGON', scale: 1.38 });
@@ -298,7 +298,7 @@ export const FUSION_GOD_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Omega Final Strike': {
     id: 'Omega Final Strike', tag: 'BLADE', chargeMs: 90, durationMs: 840, signature: 'Vegito Blue cyan-gold spirit blade crossed inside eastern dragon',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = p * Math.PI * 3.5; lerpRot(r.rArm, -1.78, 0, 0, 0.56); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.78, 0, 0, 0.56); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam(); ctx.fov(74);
       ctx.char.attachEnergyWeapon(buildWeaponMesh(0x00e5ff, 0xffe033, 'SWORD'));

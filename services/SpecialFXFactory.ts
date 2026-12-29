@@ -7,44 +7,54 @@ import { SpecialAttack } from '../types';
  * rainbow prisms, coiled horned dragons, Hakai void spheres, flying shockwave fists, time-skip rings).
  */
 
+export const STANDARD_BEAM_LEN = 240;
+
 export function buildCorkscrewBeam(special: SpecialAttack): THREE.Group {
     const beamGroup = new THREE.Group();
-    const len = 48;
+    const len = STANDARD_BEAM_LEN;
+    const startZ = 2.2;
+    const mainLen = len - startZ;
+    const eff = Math.min(2.0, 0.85 + Math.pow(Math.max(0.2, special.scale), 0.55) * 0.6);
+    beamGroup.userData.beamLength = len;
 
-    // 1. Razor-sharp thin central piercing laser core
-    const coreGeo = new THREE.CylinderGeometry(0.14 * special.scale, 0.16 * special.scale, len, 12);
+    // 1. Sharp piercing laser core (starting cleanly ahead of outstretched fingers)
+    const coreR = 0.24 * eff;
+    const coreGeo = new THREE.CylinderGeometry(coreR * 0.9, coreR, mainLen, 14);
     coreGeo.rotateX(-Math.PI / 2);
-    coreGeo.translate(0, 0, len / 2);
-    beamGroup.add(new THREE.Mesh(
-        coreGeo,
-        new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.98 })
-    ));
+    coreGeo.translate(0, 0, startZ + mainLen / 2);
+    const coreMat = new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.94 });
+    beamGroup.add(new THREE.Mesh(coreGeo, coreMat));
 
-    // 2. Tight translucent aura sheath
-    const sheathGeo = new THREE.CylinderGeometry(0.32 * special.scale, 0.36 * special.scale, len, 14, 1, true);
+    const nozzleCore = new THREE.CylinderGeometry(coreR, 0.12, startZ + 0.15, 12);
+    nozzleCore.rotateX(Math.PI / 2);
+    nozzleCore.translate(0, 0, startZ / 2);
+    beamGroup.add(new THREE.Mesh(nozzleCore, coreMat));
+
+    // 2. Translucent aura sheath
+    const sheathGeo = new THREE.CylinderGeometry(coreR * 2.1, coreR * 2.4, mainLen, 16, 1, true);
     sheathGeo.rotateX(-Math.PI / 2);
-    sheathGeo.translate(0, 0, len / 2);
+    sheathGeo.translate(0, 0, startZ + mainLen / 2);
     beamGroup.add(new THREE.Mesh(
         sheathGeo,
-        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.34, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.30, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
     ));
 
     // 3. Signature Makankosappo animated helical corkscrew coil wrapping the core!
     const spiralPts: THREE.Vector3[] = [];
-    const turns = 14;
-    const segs = 96;
-    const coilR = 0.56 * special.scale;
+    const turns = 34;
+    const segs = 160;
+    const coilR = Math.min(1.45, 0.78 * eff);
     for (let i = 0; i <= segs; i++) {
         const u = i / segs;
         const a = u * Math.PI * 2 * turns;
-        const taper = 0.45 + Math.min(1, u * 6) * 0.55;
-        spiralPts.push(new THREE.Vector3(Math.cos(a) * coilR * taper, Math.sin(a) * coilR * taper, u * len));
+        const taper = 0.35 + Math.min(1, u * 12) * 0.65;
+        spiralPts.push(new THREE.Vector3(Math.cos(a) * coilR * taper, Math.sin(a) * coilR * taper, 1.0 + u * (len - 1.0)));
     }
     const curve = new THREE.CatmullRomCurve3(spiralPts);
-    const coilGeo = new THREE.TubeGeometry(curve, 110, 0.085 * special.scale, 6, false);
+    const coilGeo = new THREE.TubeGeometry(curve, 180, Math.min(0.18, 0.1 * eff), 6, false);
     const coilMesh = new THREE.Mesh(
         coilGeo,
-        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.80, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     coilMesh.userData.isCorkscrew = true;
     const particleWrapper = new THREE.Group();
@@ -53,11 +63,11 @@ export function buildCorkscrewBeam(special: SpecialAttack): THREE.Group {
 
     // 4. Electric snap rings sliding along the drill beam
     const ringGroup = new THREE.Group();
-    const rGeo = new THREE.TorusGeometry(0.76 * special.scale, 0.045 * special.scale, 6, 18);
-    const rMat = new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false });
-    for (let i = 0; i < 10; i++) {
+    const rGeo = new THREE.TorusGeometry(Math.min(1.75, 0.96 * eff), 0.08, 6, 20);
+    const rMat = new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.64, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 22; i++) {
         const r = new THREE.Mesh(rGeo, rMat);
-        r.position.z = i * 4.6;
+        r.position.z = startZ + i * 10.6;
         ringGroup.add(r);
     }
     beamGroup.add(ringGroup);
@@ -66,37 +76,49 @@ export function buildCorkscrewBeam(special: SpecialAttack): THREE.Group {
 
 export function buildWideFlashBeam(special: SpecialAttack, widthMult = 1.65): THREE.Group {
     const beamGroup = new THREE.Group();
-    const len = 48;
-    const s = special.scale * widthMult;
+    const len = STANDARD_BEAM_LEN;
+    const startZ = 2.6;
+    const mainLen = len - startZ;
+    const eff = Math.min(2.35, 0.92 + Math.pow(Math.max(0.2, special.scale * widthMult), 0.58) * 0.65);
+    beamGroup.userData.beamLength = len;
 
-    const coreGeo = new THREE.CylinderGeometry(0.42 * s, 0.48 * s, len, 16);
+    const coreR = 0.44 * eff;
+    const coreMat = new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.94 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.34, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+
+    const nozzleCore = new THREE.CylinderGeometry(coreR, 0.24, startZ + 0.15, 16);
+    nozzleCore.rotateX(Math.PI / 2);
+    nozzleCore.translate(0, 0, startZ / 2);
+    beamGroup.add(new THREE.Mesh(nozzleCore, coreMat));
+
+    const coreGeo = new THREE.CylinderGeometry(coreR * 0.92, coreR, mainLen, 18);
     coreGeo.rotateX(-Math.PI / 2);
-    coreGeo.translate(0, 0, len / 2);
-    beamGroup.add(new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.98 })));
+    coreGeo.translate(0, 0, startZ + mainLen / 2);
+    beamGroup.add(new THREE.Mesh(coreGeo, coreMat));
 
-    const glowGeo = new THREE.CylinderGeometry(0.95 * s, 1.12 * s, len, 20, 1, true);
+    const glowGeo = new THREE.CylinderGeometry(coreR * 1.95, coreR * 2.15, mainLen, 22, 1, true);
     glowGeo.rotateX(-Math.PI / 2);
-    glowGeo.translate(0, 0, len / 2);
-    beamGroup.add(new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.48, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));
+    glowGeo.translate(0, 0, startZ + mainLen / 2);
+    beamGroup.add(new THREE.Mesh(glowGeo, glowMat));
 
     const sparkGroup = new THREE.Group();
-    const sGeo = new THREE.BoxGeometry(0.08 * s, 0.08 * s, 2.6);
-    const sMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-    for (let i = 0; i < 28; i++) {
+    const sGeo = new THREE.BoxGeometry(0.11, 0.11, 3.6);
+    const sMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 42; i++) {
         const sp = new THREE.Mesh(sGeo, sMat);
         const a = Math.random() * Math.PI * 2;
-        const rr = 0.75 * s;
-        sp.position.set(Math.cos(a) * rr, Math.sin(a) * rr, Math.random() * len);
+        const rr = 0.95 * eff;
+        sp.position.set(Math.cos(a) * rr, Math.sin(a) * rr, startZ + Math.random() * mainLen);
         sparkGroup.add(sp);
     }
     beamGroup.add(sparkGroup);
 
     const ringGroup = new THREE.Group();
-    const rGeo = new THREE.TorusGeometry(1.0 * s, 0.075 * s, 6, 20);
-    const rMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
-    for (let i = 0; i < 11; i++) {
+    const rGeo = new THREE.TorusGeometry(Math.min(2.15, 1.02 * eff), 0.12, 6, 22);
+    const rMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 22; i++) {
         const r = new THREE.Mesh(rGeo, rMat);
-        r.position.z = i * 4.4;
+        r.position.z = startZ + i * 10.6;
         ringGroup.add(r);
     }
     beamGroup.add(ringGroup);
@@ -105,31 +127,51 @@ export function buildWideFlashBeam(special: SpecialAttack, widthMult = 1.65): TH
 
 export function buildStandardBeam(special: SpecialAttack): THREE.Group {
     const beamGroup = new THREE.Group();
-    const len = 44;
+    const len = STANDARD_BEAM_LEN;
+    const startZ = 2.6;
+    const mainLen = len - startZ;
+    const eff = Math.min(2.25, 0.92 + Math.pow(Math.max(0.2, special.scale), 0.58) * 0.65);
+    beamGroup.userData.beamLength = len;
 
-    const beamGeo = new THREE.CylinderGeometry(0.32 * special.scale, 0.36 * special.scale, len, 14);
+    const coreR = 0.44 * eff;
+    const coreMat = new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.94 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.34, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+
+    const nozzleCore = new THREE.CylinderGeometry(coreR, 0.24, startZ + 0.15, 14);
+    nozzleCore.rotateX(Math.PI / 2);
+    nozzleCore.translate(0, 0, startZ / 2);
+    beamGroup.add(new THREE.Mesh(nozzleCore, coreMat));
+
+    const nozzleGlow = new THREE.CylinderGeometry(coreR * 1.95, 0.42, startZ + 0.2, 16, 1, true);
+    nozzleGlow.rotateX(Math.PI / 2);
+    nozzleGlow.translate(0, 0, startZ / 2);
+    beamGroup.add(new THREE.Mesh(nozzleGlow, glowMat));
+
+    const beamGeo = new THREE.CylinderGeometry(coreR * 0.92, coreR, mainLen, 16);
     beamGeo.rotateX(-Math.PI / 2);
-    beamGeo.translate(0, 0, len / 2);
-    beamGroup.add(new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.96 })));
+    beamGeo.translate(0, 0, startZ + mainLen / 2);
+    beamGroup.add(new THREE.Mesh(beamGeo, coreMat));
 
-    const glowGeo = new THREE.CylinderGeometry(0.82 * special.scale, 0.95 * special.scale, len, 18, 1, true);
+    const glowGeo = new THREE.CylinderGeometry(coreR * 1.95, coreR * 2.15, mainLen, 20, 1, true);
     glowGeo.rotateX(-Math.PI / 2);
-    glowGeo.translate(0, 0, len / 2);
-    beamGroup.add(new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.48, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));
+    glowGeo.translate(0, 0, startZ + mainLen / 2);
+    beamGroup.add(new THREE.Mesh(glowGeo, glowMat));
 
-    // Palm-mouth spherical muzzle flare
+    // Compact palm-mouth flare (never clips backward into fighter's body!)
+    const flareR = Math.min(0.72, 0.34 * eff);
     const flare = new THREE.Mesh(
-        new THREE.SphereGeometry(0.95 * special.scale, 14, 12),
+        new THREE.SphereGeometry(flareR, 14, 12),
         new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    flare.position.z = 0.08;
     beamGroup.add(flare);
 
     const spiralGroup = new THREE.Group();
-    const ringGeo = new THREE.TorusGeometry(0.72 * special.scale, 0.065 * special.scale, 6, 16);
-    const ringMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false });
-    for (let i = 0; i < 9; i++) {
+    const ringGeo = new THREE.TorusGeometry(Math.min(2.0, 0.96 * eff), 0.11, 6, 18);
+    const ringMat = new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 20; i++) {
         const ring = new THREE.Mesh(ringGeo, ringMat);
-        ring.position.z = i * 5;
+        ring.position.z = startZ + i * 11.6;
         ring.rotation.z = Math.random() * Math.PI;
         spiralGroup.add(ring);
     }
@@ -140,13 +182,13 @@ export function buildStandardBeam(special: SpecialAttack): THREE.Group {
 export function buildDeathBeamBolt(special: SpecialAttack): THREE.Group {
     const g = new THREE.Group();
     const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.08, 4.6, 8),
+        new THREE.CylinderGeometry(0.16, 0.16, 6.8, 10),
         new THREE.MeshBasicMaterial({ color: special.colorCore })
     );
     core.rotation.x = Math.PI / 2;
     const glow = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.20, 0.24, 4.8, 10, 1, true),
-        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.72, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.CylinderGeometry(0.42, 0.50, 7.2, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.76, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     glow.rotation.x = Math.PI / 2;
     g.add(core, glow);

@@ -469,6 +469,12 @@ export class CharacterController {
                       sp('Final Explosion', 'SPHERE', 40, 0xf59e0b, 0xffffff, 2.6, 132, 950),
                       sp('Pride Final Flash', 'BEAM', 38, 0xffe033, 0xffffff, 1.95, 124, 780),
                   ]),
+                  makeForm('SSG', 80, 1.66, 1.46, 0xff2a4b, 0xff3b2f, 0, [
+                      sp('God Galick Gun', 'BEAM', 24, 0xff3b52, 0xffffff, 1.68, 92, 620),
+                      sp('Prominence Rush', 'RUSH', 26, 0xff5a36, 0xffe0b2, 1.38, 102, 200),
+                      sp('God Big Bang', 'SPHERE', 38, 0xff2a4b, 0xffccd5, 2.5, 130, 880),
+                      sp('Prominence Flash', 'BEAM', 40, 0xff4526, 0xfff0c2, 1.92, 138, 840),
+                  ]),
                   makeForm('SSB', 100, 1.78, 1.42, 0x00d9ff, 0x00e5ff, 1, [
                       sp('Gamma Burst', 'BEAM', 25, 0x00e5ff, 0xffffff, 1.85, 96, 640),
                       sp('Royal Blue Rush', 'RUSH', 28, 0x00b4d8, 0xffffff, 1.45, 108, 200),
@@ -770,37 +776,75 @@ export class CharacterController {
               ];
               break;
           default: {
-              // Build a bespoke 4-slot moveset for every remaining roster fighter!
-              const auraDefault =
-                ['PICCOLO','ZAMASU','FUSED_ZAMASU','KALE'].includes(style) ? 0x4ade80 :
-                ['FRIEZA','HIT','BEERUS','DYSPO','TOPPO'].includes(style) ? 0xa855f7 :
-                ['FAT_BUU','CAULIFLA','KEFLA'].includes(style) ? 0xff69b4 :
-                ['WHIS','ANDROID_18'].includes(style) ? 0x38bdf8 :
-                0xffd700;
+              const canonMap: Record<string, { aura: number; b: string; r: string; s: string; u: string; uk?: 'DRAGON_FIST' | 'BEAM' | 'SPHERE' | 'RUSH'; bk?: 'BEAM' | 'SPHERE' | 'RUSH'; cCore?: number }> = {
+                  BEERUS:       { aura: 0xa855f7, b: 'Hakai Beam',              r: 'Destroyer Rush',      s: 'Sphere of Destruction',  u: 'Wrath of Destruction', uk: 'BEAM', cCore: 0xffd1ff },
+                  WHIS:         { aura: 0x38bdf8, b: 'Angelic Symphony',        r: 'Temporal Dance',      s: 'Divine Reset Orb',       u: 'Strike of Revelation', uk: 'RUSH', cCore: 0xe0f2fe },
+                  HIT:          { aura: 0x8b5cf6, b: 'Time-Skip Flash',         r: 'Vital Point Rush',    s: 'Cage of Time',           u: 'Time-Skip Molotov',    uk: 'RUSH', cCore: 0xede9fe },
+                  ZAMASU:       { aura: 0x4ade80, b: 'Heavenly Arrow',          r: 'God Split Cut',       s: 'Holy Wrath',             u: 'Blades of Judgment',   uk: 'SPHERE', cCore: 0xffffff },
+                  FUSED_ZAMASU: { aura: 0xfacc15, b: 'Lightning of Absolution', r: 'Eternal Justice',     s: 'Blades of Judgment',     u: 'Wrath of God',         uk: 'BEAM', cCore: 0xe9d5ff },
+                  MORO:         { aura: 0x38bdf8, b: 'Planetary Rupture',       r: 'Magic Drain Rush',    s: 'Life Absorb',            u: 'Shattering Tempest',   uk: 'SPHERE', cCore: 0xbfdbfe },
+                  GRANOLAH:     { aura: 0x22c55e, b: 'Snipe Shot',              r: 'Vital Strike Rush',   s: 'Avenge Orb',             u: 'Deadly Precision',     uk: 'BEAM', cCore: 0xfef08a },
+                  KRILLIN:      { aura: 0x38bdf8, b: kame.name,                 r: 'Solar Flare Rush',    s: 'Destructo Disc',         u: 'Scatter Kamehameha',   uk: 'BEAM', cCore: 0xffffff },
+                  ANDROID_16:   { aura: 0xf59e0b, b: "Hell's Flash",            r: 'Rocket Punch',        s: 'Self-Destruct Wave',     u: "Max Hell's Flash",     uk: 'BEAM', cCore: 0x4ade80 },
+                  ANDROID_17:   { aura: 0x38bdf8, b: 'Photon Flash',            r: 'Super Electric Strike', s: 'Barrier Bomb',         u: 'Endgame Rush',         uk: 'RUSH', cCore: 0x86efac },
+                  ANDROID_18:   { aura: 0x60a5fa, b: 'Power Blitz',             r: 'Sadistic 18',         s: 'Energy Field',           u: 'Accel Dance',          uk: 'RUSH', cCore: 0xfef08a },
+                  DR_GERO:      { aura: 0xef4444, b: 'Eye Laser Beam',          r: 'Energy Drain Rush',   s: 'Bionic Punisher',        u: 'Android Surge',        uk: 'BEAM', cCore: 0xffffff },
+                  GOTEN:        { aura: 0xffd700, b: 'Kamekameha',              r: 'Charge Rush',         s: 'Super Energy Orb',       u: 'Super Kamekameha',     uk: 'BEAM', cCore: 0xffffff },
+                  KID_TRUNKS:   { aura: 0x38bdf8, b: 'Double Buster',           r: 'Rapid Blitz',         s: 'Finish Buster',          u: 'Victory Cannon',       uk: 'BEAM', cCore: 0xffffff },
+                  GOTENKS:      { aura: 0xfacc15, b: 'Super Ghost Kamehameha',  r: 'Die Die Missile',     s: 'Galactic Donut',         u: 'Ultra Volleyball',     uk: 'SPHERE', cCore: 0xffffff },
+                  CAULIFLA:     { aura: 0xf43f5e, b: 'Crush Cannon',            r: 'Burst of Energy',     s: 'Ray Blast',              u: 'Saiyan Rampage',       uk: 'BEAM', cCore: 0xfde047 },
+                  KALE:         { aura: 0x22c55e, b: 'Gigantic Impact',         r: 'Rampage Rush',        s: 'Blaster Meteor',         u: 'Berserk Fury',         uk: 'SPHERE', cCore: 0xd9f99d },
+                  KEFLA:        { aura: 0x4ade80, b: 'Gigantic Burst',          r: 'Cannonball Rush',     s: 'Fist of Fury',           u: 'Gigantic Ray',         uk: 'BEAM', cCore: 0xfda4af },
+                  TOPPO:        { aura: 0xa855f7, b: 'Justice Flash',           r: 'Justice Tornado',     s: 'Justice Sphere',         u: 'Hakai Surge',          uk: 'DRAGON_FIST', cCore: 0xffffff },
+                  DYSPO:        { aura: 0xa855f7, b: 'Justice Crusher',         r: 'Light Speed Rush',    s: 'Circle Flash Orb',       u: 'Circle Flash',         uk: 'DRAGON_FIST', cCore: 0xffffff },
+                  NAPPA:        { aura: 0xfacc15, b: 'DX Bomber',               r: 'Giant Storm',         s: 'Break Cannon',           u: 'Blazing Storm',        uk: 'BEAM', cCore: 0xf97316 },
+                  RADITZ:       { aura: 0xc084fc, b: 'Double Sunday',           r: 'Saturday Crush',      s: 'Shining Friday',         u: 'Vacation Delete',      uk: 'BEAM', cCore: 0xfef08a },
+                  GINYU:        { aura: 0xc084fc, b: 'Milky Cannon',            r: 'Ginyu Strike',        s: 'Milky Energy Orb',       u: 'Force Power Surge',    uk: 'BEAM', cCore: 0xfbcfe8 },
+                  JEICE:        { aura: 0xef4444, b: 'Crusher Beam',            r: 'Red Magma Rush',      s: 'Crusher Ball',           u: 'Purple Comet',         uk: 'SPHERE', cCore: 0xfdba74 },
+                  BURTER:       { aura: 0x38bdf8, b: 'Blue Hurricane',          r: 'Mach Kick Rush',      s: 'Mach Sphere',            u: 'Purple Comet',         uk: 'RUSH', cCore: 0xffffff },
+                  RECOOME:      { aura: 0xfacc15, b: 'Eraser Gun',              r: 'Recoome Kick',        s: 'Ultra Fighting Bomber',  u: 'Boom Cannon',          uk: 'BEAM', cCore: 0xfca5a5 },
+                  ZARBON:       { aura: 0x22c55e, b: 'Elegant Blaster',         r: 'Monster Rush',        s: 'Starlight Orb',          u: 'Beauty Strike',        uk: 'BEAM', cCore: 0xf5d0fe },
+                  DODORIA:      { aura: 0xec4899, b: 'Maximum Buster',          r: 'Dodoria Headbutt',    s: 'Buster Sphere',          u: 'Brute Force Surge',    uk: 'BEAM', cCore: 0xfef08a },
+                  FAT_BUU:      { aura: 0xff69b4, b: 'Innocence Cannon',        r: 'Candy Rush',          s: 'Angry Explosion',        u: 'Super Breath',         uk: 'BEAM', cCore: 0xffffff },
+                  COOLER:       { aura: 0xf97316, b: 'Death Beam',              r: 'Sauzer Rush',         s: 'Supernova Cooler',       u: 'Chaotic Dead End',     uk: 'SPHERE', cCore: 0xe9d5ff },
+                  METAL_COOLER: { aura: 0x38bdf8, b: 'Lock-On Buster',          r: 'Instant Rush',        s: 'Supernova Core',         u: 'Metal Surge',          uk: 'BEAM', cCore: 0xe9d5ff },
+              };
+              const def = canonMap[style] || {
+                  aura: 0xffd700,
+                  b: 'Energy Wave',
+                  r: `${style.replace('_', ' ')} Rush`,
+                  s: 'Super Energy Orb',
+                  u: 'Full-Power Blast',
+                  uk: 'BEAM' as const,
+                  cCore: 0xffffff,
+              };
+              const auraDefault = def.aura;
+              const coreDefault = def.cCore ?? 0xffffff;
               const baseSpecs = [
-                  sp(style === 'RADITZ' ? 'Double Sunday' : style === 'NAPPA' ? 'DX Bomber' : style === 'TOPPO' ? 'Justice Flash' : style === 'DYSPO' ? 'Justice Crusher' : style === 'GRANOLAH' ? 'Snipe Shot' : kame.name, 'BEAM', 22, auraDefault, 0xffffff, 1.25, 72, 700),
-                  sp(`${style.replace('_', ' ')} Rush`, 'RUSH', 26, auraDefault, 0xffffff, 1.2, 86, 220),
-                  sp(style === 'FAT_BUU' ? 'Angry Explosion' : style === 'MORO' ? 'Life Absorb' : 'Super Energy Orb', 'SPHERE', 36, auraDefault, 0xffffff, 2.3, 118, 920),
-                  sp(style === 'TOPPO' ? 'Hakai Surge' : style === 'DYSPO' ? 'Circle Flash' : 'Ultimate Impact', 'DRAGON_FIST', 42, auraDefault, 0xffffff, 2.1, 138, 360),
+                  sp(def.b, def.bk ?? 'BEAM', 22, auraDefault, coreDefault, 1.25, 72, 700),
+                  sp(def.r, 'RUSH', 26, auraDefault, coreDefault, 1.2, 86, 220),
+                  sp(def.s, 'SPHERE', 36, auraDefault, coreDefault, 2.3, 118, 920),
+                  sp(def.u, def.uk ?? 'BEAM', 42, auraDefault, coreDefault, 1.9, 138, 620),
               ];
               const formsList = [
                   makeForm('Base', 0, 1.08, 1.08, this.baseHairColor, auraDefault, 0, baseSpecs),
               ];
               if (['GOTEN', 'KID_TRUNKS', 'CAULIFLA', 'KALE', 'KEFLA', 'GOTENKS'].includes(style)) {
+                  const isKameKid = style === 'GOTEN' || style === 'GOTENKS';
                   formsList.push(makeForm('SSJ', 45, 1.38, 1.28, 0xffd700, 0xffe033, 1, [
-                      sp('Super Energy Wave', 'BEAM', 24, 0xffe033, 0xffffff, 1.5, 84, 620),
+                      sp(isKameKid ? 'Super Kamehameha' : style === 'CAULIFLA' ? 'Super Crush Cannon' : style === 'KALE' ? 'Legendary Gigantic Roar' : style === 'KEFLA' ? 'Gigantic Burst Max' : 'Super Double Buster', 'BEAM', 24, 0xffe033, 0xffffff, 1.5, 84, 620),
                       sp('Full-Power Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.35, 98, 200),
                       sp('Gigantic Blast', 'SPHERE', 38, style === 'KALE' || style === 'KEFLA' ? 0x22c55e : 0xfacc15, 0xffffff, 2.6, 128, 880),
-                      sp('Super Strike', 'DRAGON_FIST', 42, 0xffd700, 0xffffff, 2.2, 142, 340),
+                      sp(style === 'KALE' || style === 'KEFLA' ? 'Berserk Blast' : 'Super Strike', style === 'KALE' || style === 'KEFLA' ? 'BEAM' : 'DRAGON_FIST', 42, 0xffd700, 0xffffff, 2.0, 142, 520),
                   ]));
               }
-              if (['TOPPO', 'DYSPO', 'MORO', 'GRANOLAH'].includes(style)) {
-                  formsList.push(makeForm(style === 'TOPPO' ? 'God of Destruction' : style === 'DYSPO' ? 'Light Speed' : 'Full Power', 85, 1.68, 1.36, this.baseHairColor, auraDefault, 0, [
-                      sp(style === 'TOPPO' ? 'Hakai Beam' : 'Full-Power Wave', 'BEAM', 26, auraDefault, 0xffffff, 1.85, 96, 620),
+              if (['TOPPO', 'DYSPO', 'MORO', 'GRANOLAH', 'COOLER'].includes(style)) {
+                  formsList.push(makeForm(style === 'TOPPO' ? 'God of Destruction' : style === 'DYSPO' ? 'Light Speed' : style === 'COOLER' ? 'Final Form' : 'Full Power', 85, 1.68, 1.36, this.baseHairColor, auraDefault, 0, [
+                      sp(style === 'TOPPO' ? 'Hakai Beam' : style === 'COOLER' ? 'Super Death Beam' : style === 'DYSPO' ? 'Light Bullet' : style === 'GRANOLAH' ? 'Full Snipe Shot' : 'Full-Power Rupture', 'BEAM', 26, auraDefault, coreDefault, 1.85, 96, 620),
                       sp('Hyper Blitz', 'RUSH', 28, auraDefault, 0xffffff, 1.5, 112, 180),
-                      sp(style === 'TOPPO' ? 'Hakai Sphere' : 'Cataclysm Orb', 'SPHERE', 40, auraDefault, 0x111111, 2.8, 138, 920),
-                      sp('Apex Dragon', 'DRAGON_FIST', 44, auraDefault, 0xffffff, 2.35, 152, 320),
-                  ], style === 'TOPPO' ? 1.24 : 1.0));
+                      sp(style === 'TOPPO' ? 'Hakai Sphere' : style === 'COOLER' ? 'Golden Supernova' : 'Cataclysm Orb', 'SPHERE', 40, auraDefault, 0x111111, 2.8, 138, 920),
+                      sp(style === 'TOPPO' ? 'Destroyer Surge' : 'Apex Impact', style === 'TOPPO' ? 'BEAM' : 'DRAGON_FIST', 44, auraDefault, coreDefault, 2.2, 152, 520),
+                  ], style === 'TOPPO' || style === 'COOLER' ? 1.24 : 1.0));
               }
               this.forms = formsList;
               break;
@@ -926,6 +970,39 @@ export class CharacterController {
       else if (['FRIEZA'].includes(this.style)) baseScale = 0.85;
       else if (['CELL', 'BUU', 'BEERUS', 'WHIS', 'ZARBON'].includes(this.style)) baseScale = 1.1;
       
+      // Per-form physique adjustments: bulky muscular Super Vegeta, sleeker SSG, clean reset on others!
+      if (this.style === 'VEGETA' && form.name === 'Super Vegeta') {
+          this.rig.spine.scale.set(1.12, 1.04, 1.12);
+          this.rig.chest.scale.set(1.24, 1.10, 1.24);
+          this.rig.head.scale.set(1 / 1.24, 1 / 1.10, 1 / 1.24);
+          this.rig.lArm.scale.set(1.24, 1.04, 1.24);
+          this.rig.rArm.scale.set(1.24, 1.04, 1.24);
+          this.rig.lForearm.scale.set(1.02, 1.0, 1.02);
+          this.rig.rForearm.scale.set(1.02, 1.0, 1.02);
+          this.rig.lLeg.scale.set(1.14, 1.02, 1.14);
+          this.rig.rLeg.scale.set(1.14, 1.02, 1.14);
+      } else if (this.style === 'VEGETA' && form.name === 'SSG') {
+          this.rig.spine.scale.set(0.96, 1.0, 0.96);
+          this.rig.chest.scale.set(0.94, 1.0, 0.94);
+          this.rig.head.scale.set(1 / 0.94, 1.0, 1 / 0.94);
+          this.rig.lArm.scale.set(0.95, 1.0, 0.95);
+          this.rig.rArm.scale.set(0.95, 1.0, 0.95);
+          this.rig.lForearm.scale.set(1.0, 1.0, 1.0);
+          this.rig.rForearm.scale.set(1.0, 1.0, 1.0);
+          this.rig.lLeg.scale.set(0.96, 1.0, 0.96);
+          this.rig.rLeg.scale.set(0.96, 1.0, 0.96);
+      } else {
+          this.rig.spine.scale.set(1, 1, 1);
+          this.rig.chest.scale.set(1, 1, 1);
+          this.rig.head.scale.set(1, 1, 1);
+          this.rig.lArm.scale.set(1, 1, 1);
+          this.rig.rArm.scale.set(1, 1, 1);
+          this.rig.lForearm.scale.set(1, 1, 1);
+          this.rig.rForearm.scale.set(1, 1, 1);
+          this.rig.lLeg.scale.set(1, 1, 1);
+          this.rig.rLeg.scale.set(1, 1, 1);
+      }
+
       this.mesh.scale.setScalar(baseScale * formScale);
   }
 

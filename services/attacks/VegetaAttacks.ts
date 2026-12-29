@@ -7,6 +7,88 @@ import { buildCustomBeam, buildCustomSphere, buildAuraAvatar, buildBoltMesh, bui
  * with distinct Saiyan prince/destroyer body mechanics and custom 3D VFX.
  */
 export const VEGETA_ATTACKS: Record<string, UniqueAttackDef> = {
+  'God Galick Gun': {
+    id: 'God Galick Gun', tag: 'BEAM', chargeMs: 620, durationMs: 2050, signature: 'Crimson God aura diagonal pullback -> fiery red-gold spiraling Galick cannon',
+    pose: ({ r, phase, lerpRot, upright, stance, straightArms }) => {
+      if (phase === 'PREP') {
+        upright(-0.08);
+        lerpRot(r.hips, 0.08, -0.82, 0.14, 0.36); lerpRot(r.spine, -0.22, -0.7, 0.18, 0.36);
+        lerpRot(r.lArm, -1.9, 0.54, 0.58, 0.36); lerpRot(r.rArm, -1.66, -0.44, 0.4, 0.36);
+        lerpRot(r.lForearm, -1.14, 0, 0, 0.36); lerpRot(r.rForearm, -0.96, 0, 0, 0.36);
+        stance(0.22, 0.46, 0.44);
+      } else {
+        upright(0.28); r.hips.position.z = 0.28;
+        lerpRot(r.spine, 0.36, 0, 0, 0.5);
+        lerpRot(r.lArm, -1.58, 0.4, 0.42, 0.52); lerpRot(r.rArm, -1.58, -0.4, -0.42, 0.52);
+        straightArms(0.5); stance(0.22, 0.52, 0.34);
+      }
+    },
+    execute: (ctx) => {
+      ctx.soundCharge(); ctx.fov(53);
+      const orb = buildCustomSphere({ colorMain: 0xff3b52, colorCore: 0xffe0b2, radius: 0.48, style: 'SOLAR_FLARE' });
+      ctx.registerChargingSphere(orb, new THREE.Vector3(0.44, 1.56, -0.18), ctx.chargeMs / 1000, 0.9);
+      ctx.schedule(() => {
+        ctx.removeChargingSphere(orb); ctx.soundBeam(); ctx.shake(1.45); ctx.fov(70);
+        const beam = buildCustomBeam({ colorMain: 0xff3b52, colorCore: 0xfff0d6, scale: ctx.special.scale, widthMult: 1.45, helixCount: 2, helixTurns: 9, ringShape: 'DIAMOND', hasForks: true, sparkCount: 20 });
+        ctx.attachBeam(beam, 1.28, 1400);
+      }, ctx.chargeMs);
+    },
+  },
+
+  'Prominence Flash': {
+    id: 'Prominence Flash', tag: 'BEAM', chargeMs: 840, durationMs: 2280, signature: 'Crossed palms flare outward -> roaring crimson-gold Super Saiyan God Final Flash',
+    pose: ({ r, phase, elapsedMs, lerpRot, upright, stance, straightArms }) => {
+      const sh = Math.sin(elapsedMs * 0.085) * 0.04;
+      if (phase === 'PREP') {
+        upright(0.02); r.hips.position.x = sh;
+        lerpRot(r.spine, -0.14, 0, 0, 0.32);
+        lerpRot(r.lArm, -0.42, 0, -1.62, 0.34); lerpRot(r.rArm, -0.42, 0, 1.62, 0.34);
+        lerpRot(r.lForearm, -0.22, 0, 0, 0.34); lerpRot(r.rForearm, -0.22, 0, 0, 0.34);
+        stance(0.28, 0.34, 0.38);
+      } else {
+        upright(0.32); r.hips.position.z = 0.28;
+        lerpRot(r.spine, 0.36, 0, 0, 0.52);
+        lerpRot(r.lArm, -1.56, 0.22, 0.14, 0.56); lerpRot(r.rArm, -1.56, -0.22, -0.14, 0.56);
+        straightArms(0.56); stance(0.28, 0.56, 0.34);
+      }
+    },
+    execute: (ctx) => {
+      ctx.soundCharge(); ctx.fov(51);
+      const oL = buildCustomSphere({ colorMain: 0xff4526, colorCore: 0xfff0c2, radius: 0.42, style: 'SOLAR_FLARE' });
+      const oR = buildCustomSphere({ colorMain: 0xff4526, colorCore: 0xfff0c2, radius: 0.42, style: 'SOLAR_FLARE' });
+      ctx.registerChargingSphere(oL, new THREE.Vector3(-1.14, 1.24, 0.18), ctx.chargeMs / 1000, 0.9);
+      ctx.registerChargingSphere(oR, new THREE.Vector3(1.14, 1.24, 0.18), ctx.chargeMs / 1000, 0.9);
+      ctx.schedule(() => {
+        ctx.removeChargingSphere(oL); ctx.removeChargingSphere(oR);
+        ctx.soundBeam(); ctx.shake(1.8); ctx.fov(73);
+        const beam = buildCustomBeam({ colorMain: 0xff4526, colorCore: 0xfff5d6, scale: ctx.special.scale, widthMult: 1.72, helixCount: 2, sparkCount: 26, hasForks: true, ringCount: 11 });
+        ctx.attachBeam(beam, 1.32, 1480);
+      }, ctx.chargeMs);
+    },
+  },
+
+  'Prominence Rush': {
+    id: 'Prominence Rush', tag: 'RUSH', chargeMs: 85, durationMs: 820, signature: 'Blazing SSG swift palm-and-knee volley ending in a fiery uppercut launch',
+    pose: ({ r, elapsedMs, p, lerpRot, upright, stance, straightArms }) => {
+      if (p < 0.72) {
+        const s = Math.sin(elapsedMs * 0.058);
+        upright(0.26); lerpRot(r.spine, 0.28, s * 0.56, 0, 0.6);
+        lerpRot(r.lArm, -1.62, 0, -0.18, 0.62); lerpRot(r.rArm, -1.62, 0, 0.18, 0.62); straightArms(0.6);
+      } else {
+        upright(-0.24); lerpRot(r.rArm, -2.15, 0, 0.18, 0.62); straightArms(0.6);
+      }
+      stance(0.22, 0.44, 0.32);
+    },
+    execute: (ctx) => {
+      ctx.snapToTarget(-2.2, 0, 0, 0xff4526);
+      [0, 1, 2, 3, 4].forEach(i => ctx.schedule(() => {
+        const fin = i === 4; ctx.soundHit(fin); ctx.shake(fin ? 1.65 : 0.36);
+        if (ctx.target && fin) ctx.explosion(ctx.target.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xff4526);
+        ctx.dealDamage(ctx.special.damage * (fin ? 0.36 : 0.16), fin ? ctx.aimDir().multiplyScalar(50).add(new THREE.Vector3(0, 10, 0)) : new THREE.Vector3(0, 0.3, 0), fin ? 60 : 32);
+      }, 75 + i * 125));
+    },
+  },
+
   'Galick Gun': {
     id: 'Galick Gun', tag: 'BEAM', chargeMs: 760, durationMs: 2100, signature: 'Diagonal over-shoulder curled wrists -> violet lunge beam',
     pose: ({ r, phase, lerpRot, upright, stance, straightArms }) => {
@@ -375,7 +457,7 @@ export const VEGETA_ATTACKS: Record<string, UniqueAttackDef> = {
   'Super Galick Cannon': {
     id: 'Super Galick Cannon', tag: 'DRAGON', chargeMs: 120, durationMs: 760, signature: 'Violet-gold horned energy beast dive straight through opponent',
     pose: ({ r, elapsedMs, lerpRot, straightArms }) => {
-      straightArms(0.5); r.hips.rotation.x = Math.PI / 2 - 0.14; r.hips.rotation.z = -elapsedMs * 0.015;
+      straightArms(0.5); r.hips.rotation.x = Math.PI / 2 - 0.14; r.hips.rotation.z = 0;
       lerpRot(r.lArm, -1.6, 0, -0.2, 0.5); lerpRot(r.rArm, -1.6, 0, 0.2, 0.5);
     },
     execute: (ctx) => {
@@ -397,7 +479,7 @@ export const VEGETA_ATTACKS: Record<string, UniqueAttackDef> = {
   'Final God Flash': {
     id: 'Final God Flash', tag: 'DRAGON', chargeMs: 110, durationMs: 780, signature: 'Electric cyan-gold comet spear dive through target',
     pose: ({ r, p, lerpRot, straightArms }) => {
-      straightArms(0.55); r.hips.rotation.x = Math.PI / 2; r.hips.rotation.z = p * Math.PI * 5;
+      straightArms(0.55); r.hips.rotation.x = Math.PI / 2 - 0.08; r.hips.rotation.z = 0;
       lerpRot(r.rArm, -1.65, 0, 0, 0.55); lerpRot(r.lArm, 1.5, 0, -0.35, 0.48);
     },
     execute: (ctx) => {
@@ -497,7 +579,7 @@ export const VEGETA_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Impulse Burst': {
     id: 'Impulse Burst', tag: 'DRAGON', chargeMs: 100, durationMs: 740, signature: 'Corkscrew amethyst lance lunge',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.16; r.hips.rotation.z = p * Math.PI * 3; lerpRot(r.rArm, -1.65, 0, 0, 0.52); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.16; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.65, 0, 0, 0.52); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundHeavy();
       const m = buildAuraAvatar({ colorMain: 0xa855f7, colorCore: 0xffffff, variant: 'METEOR_COMET', scale: 1.05 });
@@ -636,7 +718,7 @@ export const VEGETA_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Dragon Stream': {
     id: 'Dragon Stream', tag: 'DRAGON', chargeMs: 100, durationMs: 740, signature: 'Golden eastern serpent straight spiral pierce',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = p * Math.PI * 3.5; lerpRot(r.rArm, -1.65, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -1.65, 0, 0, 0.55); lerpRot(r.lArm, 1.25, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam();
       const s = buildAuraAvatar({ colorMain: 0xffe033, colorCore: 0xffffff, variant: 'SERPENT', scale: 1.15 });
@@ -780,7 +862,7 @@ export const VEGETA_ATTACKS: Record<string, UniqueAttackDef> = {
 
   'Brave Dragon Fist': {
     id: 'Brave Dragon Fist', tag: 'DRAGON', chargeMs: 100, durationMs: 760, signature: 'Golden-cyan winged phoenix dragon strike',
-    pose: ({ r, p, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = -p * Math.PI * 3.5; lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.55); },
+    pose: ({ r, lerpRot, straightArms }) => { straightArms(); r.hips.rotation.x = Math.PI / 2 - 0.1; r.hips.rotation.z = 0; lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.55); lerpRot(r.lArm, 1.28, 0, -0.32, 0.45); },
     execute: (ctx) => {
       ctx.soundBeam(); ctx.fov(72);
       const p = buildAuraAvatar({ colorMain: 0xffd700, colorCore: 0x00bfff, variant: 'PHOENIX', scale: 1.25 });

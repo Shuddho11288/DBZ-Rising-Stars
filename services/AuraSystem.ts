@@ -396,13 +396,30 @@ interface KakarotPalette {
   core: number;
   streak: number;
   showDiagonalStreaks: boolean;
+  isDualBlueRed?: boolean;
 }
+
+const SSB_KK_OUTER_EDGE = new THREE.Color(0xff1026);
+const SSB_KK_OUTER_MID = new THREE.Color(0xff3852);
+const SSB_KK_OUTER_CORE = new THREE.Color(0xb818ff);
+const SSB_KK_MIX_EDGE = new THREE.Color(0xa620ff);
+const SSB_KK_MIX_MID = new THREE.Color(0xff288c);
+const SSB_KK_MIX_CORE = new THREE.Color(0x38dcff);
+const SSB_KK_INNER_EDGE = new THREE.Color(0x00b8ff);
+const SSB_KK_INNER_MID = new THREE.Color(0x45e8ff);
+const SSB_KK_INNER_CORE = new THREE.Color(0xf0feff);
+const SSB_KK_RED_BLEND = new THREE.Color(0xff2244);
+const SSB_KK_LIGHT_RED = new THREE.Color(0xff1e3c);
 
 function resolveAuraPalette(baseHex: number, formName: string): KakarotPalette {
   const fn = formName.toUpperCase();
   if (fn.includes('SSG') || fn.includes('GOD') && !fn.includes('BLUE') && !fn.includes('SSB')) {
     // Panel 3: Iconic fiery orange-red jagged crown + pale pinkish-white core + crimson diagonal speed streaks!
     return { edge: 0xff6a00, mid: 0xff3b52, core: 0xfff0f2, streak: 0xc81e14, showDiagonalStreaks: true };
+  }
+  if ((fn.includes('SSB') || fn.includes('BLUE')) && (fn.includes('KK') || fn.includes('KAIOKEN'))) {
+    // Super Saiyan Blue Kaioken: Outer crimson-red Kaioken + magenta/violet blend + inner electric cyan-blue SSB!
+    return { edge: 0xff1128, mid: 0xb026ff, core: 0x3ce8ff, streak: 0xff1e42, showDiagonalStreaks: true, isDualBlueRed: true };
   }
   if (fn.includes('KAIOKEN')) {
     return { edge: 0xff2218, mid: 0xff5a4a, core: 0xfff0ee, streak: 0xd91820, showDiagonalStreaks: true };
@@ -878,6 +895,7 @@ export class CharacterAuraSystem {
     this.colCore.setHex(pal.core);
     this.colStreak.setHex(pal.streak);
 
+    const isDualBR = !!pal.isDualBlueRed;
     const isActiveBurst = opts.isTransforming || opts.isCharging;
     // IMPORTANT: While dashing horizontally, turn OFF the vertical standing crown so it never pokes awkwardly through the flying fighter!
     const targetIntensity = opts.isDashing
@@ -885,15 +903,15 @@ export class CharacterAuraSystem {
       : opts.isTransforming
         ? 1.18
         : opts.isCharging
-          ? 0.96
+          ? (isDualBR ? 1.08 : 0.96)
           : opts.isTransformed
-            ? 0.16
+            ? (isDualBR ? 0.44 : 0.16)
             : opts.isSparking
               ? 0.12
               : 0.0;
 
     this.intensity = THREE.MathUtils.lerp(this.intensity, targetIntensity, Math.min(1, dt * (opts.isDashing ? 20 : 11)));
-    const speed = opts.isTransforming ? 1.85 : opts.isCharging ? 1.35 : 0.72;
+    const speed = opts.isTransforming ? 1.85 : opts.isCharging ? 1.35 : isDualBR ? 1.05 : 0.72;
 
     const showCrown = this.intensity > 0.02;
     this.outerCrown.visible = showCrown;
@@ -903,38 +921,56 @@ export class CharacterAuraSystem {
 
     if (showCrown) {
       const pulse = 1.0 + Math.sin(this.clockTime * 20.0) * 0.04;
-      const spread = isActiveBurst ? 1.06 + this.intensity * 0.10 : 0.86;
-      const heightBoost = isActiveBurst ? 0.96 + this.intensity * 0.16 : 0.74;
+      const spread = isActiveBurst ? 1.06 + this.intensity * 0.10 : isDualBR ? 0.96 : 0.86;
+      const heightBoost = isActiveBurst ? 0.96 + this.intensity * 0.16 : isDualBR ? 0.86 : 0.74;
 
-      this.outerCrown.scale.set(spread * pulse, heightBoost, spread * pulse);
-      this.midCrown.scale.set(spread * 0.96 * pulse, heightBoost * 0.96, spread * 0.96 * pulse);
-      this.innerCrown.scale.set(spread * 0.92, heightBoost * 0.90, spread * 0.92);
+      // For SSB Kaioken, flare the outer crimson Kaioken shell wider around the crisp electric-blue inner SSB shell!
+      this.outerCrown.scale.set(spread * (isDualBR ? 1.18 : 1.0) * pulse, heightBoost * (isDualBR ? 1.12 : 1.0), spread * (isDualBR ? 1.18 : 1.0) * pulse);
+      this.midCrown.scale.set(spread * (isDualBR ? 1.04 : 0.96) * pulse, heightBoost * (isDualBR ? 1.02 : 0.96), spread * (isDualBR ? 1.04 : 0.96) * pulse);
+      this.innerCrown.scale.set(spread * (isDualBR ? 0.88 : 0.92), heightBoost * 0.90, spread * (isDualBR ? 0.88 : 0.92));
       this.bowlMesh.scale.set(spread * 1.04 * pulse, isActiveBurst ? 0.96 : 0.76, spread * 1.04 * pulse);
 
-      this.outerCrown.rotation.y += dt * (isActiveBurst ? 0.55 : 0.18);
-      this.midCrown.rotation.y -= dt * (isActiveBurst ? 0.72 : 0.22);
+      this.outerCrown.rotation.y += dt * (isActiveBurst ? 0.55 : isDualBR ? 0.34 : 0.18);
+      this.midCrown.rotation.y -= dt * (isActiveBurst ? 0.72 : isDualBR ? 0.42 : 0.22);
 
-      const syncBlade = (mat: THREE.ShaderMaterial, timeOff: number, spdMult: number, intMult: number) => {
+      const syncBlade = (
+        mat: THREE.ShaderMaterial,
+        timeOff: number,
+        spdMult: number,
+        intMult: number,
+        edgeC: THREE.Color,
+        midC: THREE.Color,
+        coreC: THREE.Color
+      ) => {
         mat.uniforms.uTime.value = this.clockTime + timeOff;
         mat.uniforms.uIntensity.value = this.intensity * intMult;
         mat.uniforms.uSpeed.value = speed * spdMult;
-        mat.uniforms.uColorEdge.value.copy(this.colEdge);
-        mat.uniforms.uColorMid.value.copy(this.colMid);
-        mat.uniforms.uColorCore.value.copy(this.colCore);
+        mat.uniforms.uColorEdge.value.copy(edgeC);
+        mat.uniforms.uColorMid.value.copy(midC);
+        mat.uniforms.uColorCore.value.copy(coreC);
       };
-      syncBlade(this.outerCrownMat, 0.0, 1.0, 0.96);
-      syncBlade(this.midCrownMat, 1.9, 1.16, 0.78);
-      syncBlade(this.innerCrownMat, 3.6, 1.32, 0.74);
+      if (isDualBR) {
+        // Outer layer = blazing Crimson Kaioken | Mid layer = Blue+Red mixed Violet-Magenta glow | Inner layer = Electric Cyan SSB!
+        syncBlade(this.outerCrownMat, 0.0, 1.18, 1.02, SSB_KK_OUTER_EDGE, SSB_KK_OUTER_MID, SSB_KK_OUTER_CORE);
+        syncBlade(this.midCrownMat, 1.9, 1.28, 0.92, SSB_KK_MIX_EDGE, SSB_KK_MIX_MID, SSB_KK_MIX_CORE);
+        syncBlade(this.innerCrownMat, 3.6, 1.4, 0.98, SSB_KK_INNER_EDGE, SSB_KK_INNER_MID, SSB_KK_INNER_CORE);
+        this.bowlMat.uniforms.uColorEdge.value.setHex(0xff1838);
+        this.bowlMat.uniforms.uColorCore.value.setHex(0x2ce4ff);
+      } else {
+        syncBlade(this.outerCrownMat, 0.0, 1.0, 0.96, this.colEdge, this.colMid, this.colCore);
+        syncBlade(this.midCrownMat, 1.9, 1.16, 0.78, this.colEdge, this.colMid, this.colCore);
+        syncBlade(this.innerCrownMat, 3.6, 1.32, 0.74, this.colEdge, this.colMid, this.colCore);
+        this.bowlMat.uniforms.uColorEdge.value.copy(this.colEdge);
+        this.bowlMat.uniforms.uColorCore.value.copy(this.colCore);
+      }
 
       this.bowlMat.uniforms.uTime.value = this.clockTime;
-      this.bowlMat.uniforms.uIntensity.value = isActiveBurst ? this.intensity * 0.85 : this.intensity * 0.30;
-      this.bowlMat.uniforms.uColorEdge.value.copy(this.colEdge);
-      this.bowlMat.uniforms.uColorCore.value.copy(this.colCore);
+      this.bowlMat.uniforms.uIntensity.value = isActiveBurst ? this.intensity * 0.85 : this.intensity * (isDualBR ? 0.56 : 0.30);
     }
 
     // Tall vertical wispy sky plumes soaring far above the jagged crown tips!
-    const showPlumes = this.intensity > 0.12 && isActiveBurst;
-    for (const p of this.plumes) {
+    const showPlumes = this.intensity > 0.12 && (isActiveBurst || isDualBR);
+    this.plumes.forEach((p, idx) => {
       if (showPlumes) {
         p.mesh.visible = true;
         p.mesh.position.y += p.speed * speed * dt;
@@ -942,16 +978,21 @@ export class CharacterAuraSystem {
           p.mesh.position.y = 1.9 + Math.random() * 0.8;
         }
         const frac = Math.min(1, Math.max(0, (p.mesh.position.y - 1.9) / 3.9));
-        p.mat.color.copy(this.colCore).lerp(this.colEdge, frac * 0.4);
-        p.mat.opacity = Math.sin(frac * Math.PI) * Math.min(0.45, this.intensity * 0.42);
+        if (isDualBR) {
+          const mode = idx % 3;
+          p.mat.color.setHex(mode === 0 ? 0x00d9ff : mode === 1 ? 0xff1e3c : 0xc028ff);
+        } else {
+          p.mat.color.copy(this.colCore).lerp(this.colEdge, frac * 0.4);
+        }
+        p.mat.opacity = Math.sin(frac * Math.PI) * Math.min(0.52, this.intensity * 0.46);
       } else {
         p.mesh.visible = false;
       }
-    }
+    });
 
     // Diagonal God-form razor velocity streaks (prominent on SSG / Blue / Rosé / UI / Kaioken!)
-    const showStreaks = isActiveBurst && this.intensity > 0.2 && (pal.showDiagonalStreaks || opts.isTransforming);
-    for (const st of this.streaks) {
+    const showStreaks = (isActiveBurst || isDualBR) && this.intensity > 0.2 && (pal.showDiagonalStreaks || opts.isTransforming);
+    this.streaks.forEach((st, idx) => {
       if (showStreaks) {
         st.mesh.visible = true;
         st.mesh.position.y += st.speed * dt;
@@ -961,20 +1002,29 @@ export class CharacterAuraSystem {
           st.mesh.position.set(Math.cos(st.angle) * r - 0.55, 0.15 + Math.random() * 0.8, Math.sin(st.angle) * r);
         }
         const hFrac = Math.min(1, Math.max(0, st.mesh.position.y / 4.2));
-        st.mat.color.copy(this.colStreak);
-        st.mat.opacity = Math.sin(hFrac * Math.PI) * Math.min(0.72, this.intensity * 0.65);
+        if (isDualBR) {
+          st.mat.color.setHex(idx % 3 === 0 ? 0x00dcff : idx % 3 === 1 ? 0xff1e3c : 0xc428ff);
+        } else {
+          st.mat.color.copy(this.colStreak);
+        }
+        st.mat.opacity = Math.sin(hFrac * Math.PI) * Math.min(0.76, this.intensity * 0.68);
       } else {
         st.mesh.visible = false;
       }
-    }
+    });
 
     // Swirling flat water-wake / wind displacement ring beneath hovering fighter
-    const wakeTarget = opts.isTransforming ? 1.05 : opts.isCharging ? 0.92 : opts.isDashing ? 0.45 : opts.isTransformed ? 0.18 : 0.0;
+    const wakeTarget = opts.isTransforming ? 1.05 : opts.isCharging ? 0.92 : opts.isDashing ? 0.45 : opts.isTransformed ? (isDualBR ? 0.34 : 0.18) : 0.0;
     const wakeCur = THREE.MathUtils.lerp(this.wakeRingMat.uniforms.uIntensity.value, wakeTarget, Math.min(1, dt * 8));
     this.wakeRing.visible = wakeCur > 0.02;
     this.wakeRingMat.uniforms.uIntensity.value = wakeCur;
     this.wakeRingMat.uniforms.uTime.value = this.clockTime;
-    this.wakeRingMat.uniforms.uColor.value.copy(this.colCore);
+    if (isDualBR) {
+      const mix = 0.5 + 0.5 * Math.sin(this.clockTime * 7.0);
+      this.wakeRingMat.uniforms.uColor.value.setHex(0x00d9ff).lerp(SSB_KK_RED_BLEND, mix);
+    } else {
+      this.wakeRingMat.uniforms.uColor.value.copy(this.colCore);
+    }
 
     // Floating levitating rock pebbles during power-up / transform
     const showDebris = opts.isCharging || opts.isTransforming;
@@ -1000,25 +1050,29 @@ export class CharacterAuraSystem {
         /SSJ2|SSJ3|SSB|UI|MUI|Ultra|Beast|Rosé|LSSJ|Full Power|Super Perfect|Orange|God/.test(opts.formName)) ||
       (opts.isCharging && opts.isSparking);
 
-    for (const l of this.lightningLines) {
+    this.lightningLines.forEach((l, idx) => {
       if (hasLightning) {
         l.timer -= dt;
         if (l.timer <= 0) {
           l.timer = 0.04 + Math.random() * 0.08;
           this.regenerateLightningArc(l.line);
           l.mat.opacity = 0.78 + Math.random() * 0.22;
-          l.mat.color.copy(opts.formName.includes('SSJ') ? new THREE.Color(0x9be8ff) : this.colCore);
+          if (isDualBR) {
+            l.mat.color.setHex(idx % 2 === 0 ? 0x3ce8ff : 0xff2858);
+          } else {
+            l.mat.color.copy(opts.formName.includes('SSJ') ? new THREE.Color(0x9be8ff) : this.colCore);
+          }
         } else {
           l.mat.opacity *= 0.85;
         }
       } else {
         l.mat.opacity = 0;
       }
-    }
+    });
 
     // Crisp tiny rising Ki flecks (razor energy slivers)
     const fleckVis = this.intensity > 0.08;
-    for (const f of this.flecks) {
+    this.flecks.forEach((f, idx) => {
       if (fleckVis) {
         f.mesh.position.y += f.speed * speed * dt;
         f.mesh.position.x += Math.sin(this.clockTime * 6 + f.phase) * 0.4 * dt;
@@ -1028,13 +1082,18 @@ export class CharacterAuraSystem {
           f.mesh.position.set(Math.cos(ang) * rad, 0.05, Math.sin(ang) * rad);
         }
         const hFrac = f.mesh.position.y / 3.6;
-        f.mat.color.copy(this.colCore).lerp(this.colEdge, hFrac * 0.65);
-        f.mat.opacity = Math.min(0.88, this.intensity * (1 - hFrac) * (isActiveBurst ? 1.1 : 0.6));
+        if (isDualBR) {
+          const m = idx % 3;
+          f.mat.color.setHex(m === 0 ? 0x00dcff : m === 1 ? 0xff1e3c : 0xc628ff);
+        } else {
+          f.mat.color.copy(this.colCore).lerp(this.colEdge, hFrac * 0.65);
+        }
+        f.mat.opacity = Math.min(0.88, this.intensity * (1 - hFrac) * (isActiveBurst || isDualBR ? 1.1 : 0.6));
         f.mesh.visible = true;
       } else {
         f.mesh.visible = false;
       }
-    }
+    });
 
     // Sparking! ZERO Dragon Dash Mach Cone & Sonic Boom Rings — aligned precisely to actual velocity vector!
     const dashTarget = opts.isDashing ? 1.0 : 0.0;
@@ -1052,15 +1111,15 @@ export class CharacterAuraSystem {
 
       this.dashConeMat.uniforms.uTime.value = this.clockTime;
       this.dashConeMat.uniforms.uIntensity.value = this.dashIntensity;
-      this.dashConeMat.uniforms.uColorOuter.value.copy(this.colEdge);
-      this.dashConeMat.uniforms.uColorCore.value.copy(this.colCore);
+      this.dashConeMat.uniforms.uColorOuter.value.setHex(isDualBR ? 0xff1a3c : pal.edge);
+      this.dashConeMat.uniforms.uColorCore.value.setHex(isDualBR ? 0x3ce8ff : pal.core);
 
       for (const mr of this.machRings) {
         mr.phase += dt * 3.8;
         if (mr.phase > 1.0) mr.phase -= 1.0;
         mr.mesh.position.set(0, 0, 1.6 - mr.phase * 5.2);
         mr.mesh.scale.setScalar(0.45 + mr.phase * 1.55);
-        mr.mat.color.copy(this.colCore);
+        mr.mat.color.setHex(isDualBR ? (mr.phase < 0.5 ? 0x3ce8ff : 0xff2244) : pal.core);
         mr.mat.opacity = (1.0 - mr.phase) * this.dashIntensity * 0.78;
       }
 
@@ -1070,7 +1129,7 @@ export class CharacterAuraSystem {
           const ang = Math.random() * Math.PI * 2;
           const r = 0.45 + Math.random() * 0.95;
           sp.mesh.position.set(Math.cos(ang) * r, Math.sin(ang) * r, 1.4 + Math.random() * 0.8);
-          sp.mat.color.copy(Math.random() > 0.4 ? this.colCore : this.colEdge);
+          sp.mat.color.setHex(isDualBR ? (Math.random() > 0.5 ? 0x3ce8ff : 0xff1e3c) : (Math.random() > 0.4 ? pal.core : pal.edge));
           sp.mat.opacity = 0.85 * this.dashIntensity;
         }
         sp.mat.opacity *= 0.92;
@@ -1078,9 +1137,14 @@ export class CharacterAuraSystem {
     }
 
     // Dynamic Ki bounce light illuminating fighter back & surrounding ocean/ground
-    this.auraLight.color.copy(this.colEdge);
+    if (isDualBR) {
+      const wave = 0.5 + 0.5 * Math.sin(this.clockTime * 6.5);
+      this.auraLight.color.setHex(0x00c8ff).lerp(SSB_KK_LIGHT_RED, wave);
+    } else {
+      this.auraLight.color.copy(this.colEdge);
+    }
     this.auraLight.intensity = this.intensity > 0.04
-      ? (isActiveBurst ? this.intensity * 4.5 : this.intensity * 1.05)
+      ? (isActiveBurst ? this.intensity * 4.5 : this.intensity * (isDualBR ? 2.6 : 1.05))
       : 0;
 
     // Fade melee smear slash arc

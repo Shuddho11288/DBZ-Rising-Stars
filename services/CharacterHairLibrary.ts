@@ -142,24 +142,36 @@ export function buildExtendedCharacterHair(
       return true;
     }
 
-    // --- MORO: Massive curving ram horns + thick shaggy goat mane! ---
+    // --- MORO: Massive curving ribbed ivory ram horns sweeping past cheeks + shaggy white beard! ---
     case 'MORO': {
-      const hornMat = new THREE.MeshToonMaterial({ color: 0xe2d8c0, flatShading: true });
+      const hornMat = new THREE.MeshToonMaterial({ color: 0xe6dcc2, flatShading: true });
+      const furMat = new THREE.MeshToonMaterial({ color: 0xecf0f6, flatShading: true });
       [-1, 1].forEach((side) => {
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 0.11, 0.12, 0.02),
-          new THREE.Vector3(side * 0.24, 0.24, -0.04),
-          new THREE.Vector3(side * 0.32, 0.16, -0.16),
-          new THREE.Vector3(side * 0.26, 0.0, -0.18),
+          new THREE.Vector3(side * 0.10, 0.125, 0.02),
+          new THREE.Vector3(side * 0.24, 0.255, -0.02),
+          new THREE.Vector3(side * 0.34, 0.19, -0.15),
+          new THREE.Vector3(side * 0.31, 0.02, -0.20),
+          new THREE.Vector3(side * 0.24, -0.08, -0.08),
+          new THREE.Vector3(side * 0.20, -0.06, 0.06),
         ]);
-        const horn = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.042, 7, false), hornMat);
+        const horn = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.048, 8, false), hornMat);
         hairGroup.add(horn);
+        // Side cheek goat fur tufts
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.18, 5), furMat);
+        tuft.position.set(side * 0.13, -0.08, 0.07);
+        tuft.rotation.set(Math.PI, 0, side * 0.32);
+        hairGroup.add(tuft);
       });
-      // Goat goatee beard
-      const beard = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.19, 6), hairMat);
-      beard.position.set(0, -0.15, 0.12);
-      beard.rotation.x = Math.PI;
+      // Thick shaggy white wizard goat beard
+      const beard = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.30, 7), furMat);
+      beard.position.set(0, -0.19, 0.125);
+      beard.rotation.x = Math.PI - 0.12;
       hairGroup.add(beard);
+      const subBeard = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.20, 6), furMat);
+      subBeard.position.set(0, -0.26, 0.11);
+      subBeard.rotation.x = Math.PI;
+      hairGroup.add(subBeard);
       return true;
     }
 
@@ -172,14 +184,40 @@ export function buildExtendedCharacterHair(
       return true;
     }
 
-    // --- GAS: Windswept Heeter side hair (wild spiked crest on Awakened!) ---
+    // --- GAS: Canon long flowing vibrant violet-purple dreadlocks (wilder & longer when Awakened!) ---
     case 'GAS': {
-      addHairCap(1.02, -0.022);
-      const tall = styleIndex >= 1 ? 1.55 : 1.0;
-      addSpike(0.0, 0.15, -0.01, -0.32, 0, 0.25, 0.3 * tall, 0.098, 0.062);
-      addSpike(0.08, 0.13, 0.0, -0.25, 0, -0.58, 0.26 * tall, 0.082, 0.055);
-      addSpike(-0.08, 0.13, 0.0, -0.25, 0, 0.58, 0.26 * tall, 0.082, 0.055);
-      addBackSpikes(0.85 * tall);
+      const dreadMat = new THREE.MeshToonMaterial({ color: styleIndex >= 1 ? 0x8b46d4 : 0x7a34b8, flatShading: true });
+      const dreadCap = new THREE.Mesh(new THREE.SphereGeometry(0.158, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), dreadMat);
+      dreadCap.position.set(0, 0.052, -0.014);
+      dreadCap.scale.set(1.0, 0.92, 1.04);
+      hairGroup.add(dreadCap);
+      const isAwak = styleIndex >= 1;
+      const lenMul = isAwak ? 1.32 : 1.0;
+      const locs = 9;
+      for (let i = 0; i < locs; i++) {
+        const frac = (i / (locs - 1)) - 0.5; // -0.5..+0.5 across back & sides
+        const ang = frac * Math.PI * 1.18;
+        const x0 = Math.sin(ang) * 0.138;
+        const z0 = -Math.cos(ang) * 0.122 - 0.02;
+        const sway = (i % 2 === 0 ? 1 : -1) * 0.045;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(x0, 0.10, z0),
+          new THREE.Vector3(x0 * 1.28, -0.04, z0 - 0.09 * lenMul),
+          new THREE.Vector3(x0 * 1.36 + sway, -0.24 * lenMul, z0 - 0.16 * lenMul),
+          new THREE.Vector3(x0 * 1.18 + sway * 1.4, -0.44 * lenMul, z0 - 0.21 * lenMul),
+        ]);
+        const loc = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, isAwak ? 0.032 : 0.027, 6, false), dreadMat);
+        hairGroup.add(loc);
+      }
+      // Side framing shorter dreadlocks flanking cheeks
+      [-1, 1].forEach((side) => {
+        const sideCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.14, 0.095, 0.05),
+          new THREE.Vector3(side * 0.165, -0.04, 0.04),
+          new THREE.Vector3(side * 0.155, -0.20 * lenMul, 0.02),
+        ]);
+        hairGroup.add(new THREE.Mesh(new THREE.TubeGeometry(sideCurve, 8, 0.022, 6, false), dreadMat));
+      });
       return true;
     }
 

@@ -50,7 +50,7 @@ export type CharacterStyle =
   | 'UUB' | 'PAN' | 'RADITZ' | 'NAPPA' | 'GREAT_APE' | 'BARDOCK' | 'KING_VEGETA'
   | 'KING_KAI' | 'ZARBON' | 'DODORIA' | 'GINYU' | 'RECOOME' | 'BURTER' | 'JEICE'
   | 'GULDO' | 'FRIEZA' | 'KING_COLD' | 'ANDROID_16' | 'ANDROID_17' | 'ANDROID_18'
-  | 'ANDROID_19' | 'DR_GERO' | 'CELL' | 'CELL_JR' | 'FAT_BUU' | 'BUU'
+  | 'ANDROID_19' | 'DR_GERO' | 'CELL' | 'CELL_JR' | 'FAT_BUU' | 'EVIL_BUU' | 'BUU'
   // --- SUPER (32) ---
   | 'BEERUS' | 'WHIS' | 'CHAMPA' | 'VADOS' | 'GRAND_PRIEST' | 'JIREN' | 'TOPPO'
   | 'DYSPO' | 'HIT' | 'CABBA' | 'CAULIFLA' | 'KALE' | 'KEFLA' | 'FROST' | 'BOTAMO'
@@ -330,15 +330,22 @@ export const ROSTER_DATA: RosterEntry[] = [
     id: 'FAT_BUU', name: 'FAT BUU', saga: 'DBZ', colorClass: 'bg-pink-300', hex: 0xf9a8d4,
     baseScale: 1.24, baseHairColor: 0xf472b6, stats: { atk: 8, spd: 6, ki: 9 },
     canonMoves: { aura: 0xff69b4, cCore: 0xffffff, b: 'Innocence Cannon', r: 'Candy Rush', s: 'Angry Explosion', u: 'Super Breath', uk: 'BEAM' },
-    extraForms: [
-      { name: 'Evil Buu', kiCost: 50, damageMult: 1.32, speedMult: 1.28, hairColor: 0x8f8892, auraColor: 0xd946ef, hairStyleIndex: 0, modelScale: 0.96, moves: { b: 'Guilty Flash', u: 'Vice Shout' } },
-      { name: 'Super Buu', kiCost: 85, damageMult: 1.56, speedMult: 1.32, hairColor: 0xf472b6, auraColor: 0xff2d96, hairStyleIndex: 0, modelScale: 1.12, moves: { b: 'Revenge Death Bomber', s: 'Human Extinction' } },
-    ],
   },
   {
-    id: 'BUU', name: 'KID BUU', saga: 'DBZ', colorClass: 'bg-pink-500', hex: 0xff69b4,
-    baseScale: 0.92, baseHairColor: 0xff69b4, stats: { atk: 9, spd: 9, ki: 9 },
-    canonMoves: { aura: 0xff69b4, cCore: 0xffffff, b: 'Majin Kamehameha', r: 'Mystic Ball Attack', s: 'Planet Burst', u: 'Vanishing Ball', uk: 'SPHERE' },
+    id: 'EVIL_BUU', name: 'EVIL BUU', saga: 'DBZ', colorClass: 'bg-zinc-500', hex: 0x8d8298,
+    baseScale: 1.12, baseHairColor: 0x766c82, stats: { atk: 9, spd: 9, ki: 9 },
+    canonMoves: { aura: 0xc084fc, cCore: 0xf5d0fe, b: 'Guilty Flash', r: 'Evil Rush', s: 'Evil Explosion', u: 'Super Breath', uk: 'BEAM' },
+  },
+  {
+    id: 'BUU', name: 'SUPER BUU', saga: 'DBZ', colorClass: 'bg-pink-500', hex: 0xff69b4,
+    baseScale: 1.12, baseHairColor: 0xff69b4, stats: { atk: 9, spd: 9, ki: 9 },
+    canonMoves: { aura: 0xff69b4, cCore: 0xffffff, b: 'Super Ghost Beam', r: 'Illusion Rush', s: 'Human Extinction', u: 'Vice Shout', uk: 'BEAM' },
+    extraForms: [
+      { name: 'Buuccolo', kiCost: 40, damageMult: 1.32, speedMult: 1.24, hairColor: 0xf472b6, auraColor: 0xa855f7, hairStyleIndex: 0, modelScale: 1.04 },
+      { name: 'Buutenks', kiCost: 70, damageMult: 1.54, speedMult: 1.34, hairColor: 0xf472b6, auraColor: 0xfacc15, hairStyleIndex: 0, modelScale: 1.08, moves: { b: 'Super Ghost Kamehameha', u: 'Galactic Donut' } },
+      { name: 'Buuhan', kiCost: 100, damageMult: 1.76, speedMult: 1.4, hairColor: 0xf472b6, auraColor: 0xef4444, hairStyleIndex: 0, modelScale: 1.1, moves: { b: 'Super Kamehameha', s: 'Super Ghost Kamikaze' } },
+      { name: 'Kid Buu', kiCost: 120, damageMult: 1.88, speedMult: 1.52, hairColor: 0xff69b4, auraColor: 0xff1493, hairStyleIndex: 0, modelScale: 0.85, moves: { s: 'Planet Burst', u: 'Vanishing Ball' } },
+    ],
   },
 
   // ===================== DRAGON BALL SUPER (32) =====================
@@ -401,6 +408,11 @@ export const ROSTER_DATA: RosterEntry[] = [
     id: 'KALE', name: 'KALE', saga: 'SUPER', colorClass: 'bg-green-700', hex: 0x15803d,
     baseScale: 0.86, baseHairColor: 0x16141a, stats: { atk: 9, spd: 8, ki: 9 },
     canonMoves: { aura: 0x22c55e, cCore: 0xd9f99d, b: 'Gigantic Impact', r: 'Rampage Rush', s: 'Blaster Meteor', u: 'Berserk Fury', uk: 'SPHERE' },
+    extraForms: [
+      { name: 'SSJ', kiCost: 35, damageMult: 1.3, speedMult: 1.24, hairColor: 0xfacc15, auraColor: 0xffe033, hairStyleIndex: 1 },
+      { name: 'LSSJ Berserk', kiCost: 75, damageMult: 1.72, speedMult: 1.22, hairColor: 0x64d632, auraColor: 0x4ade80, hairStyleIndex: 1, modelScale: 1.34, eyeColor: 0xffffff },
+      { name: 'LSSJ Controlled', kiCost: 110, damageMult: 1.88, speedMult: 1.44, hairColor: 0x4cd45c, auraColor: 0x84cc16, hairStyleIndex: 1, modelScale: 1.06, eyeColor: 0x22c55e },
+    ],
   },
   {
     id: 'KEFLA', name: 'KEFLA', saga: 'SUPER', colorClass: 'bg-green-500', hex: 0x22c55e,

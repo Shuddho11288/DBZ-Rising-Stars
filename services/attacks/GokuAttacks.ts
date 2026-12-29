@@ -13,29 +13,31 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     id: 'Kamehameha', tag: 'BEAM', chargeMs: 760, durationMs: 2150, signature: 'Classic right-hip cupped pull -> forward twin-palm push',
     pose: ({ r, phase, p, lerpRot, upright, stance, straightArms }) => {
       if (phase === 'PREP') {
-        upright(0.12);
-        lerpRot(r.hips, 0.10, -0.70 * p, 0, 0.34);
-        lerpRot(r.spine, 0.18, -0.60 * p, 0.08, 0.34);
-        lerpRot(r.lArm, -0.42, 0.72, 0.96, 0.34);
-        lerpRot(r.rArm, -0.48, -0.65, -0.88, 0.34);
-        lerpRot(r.lForearm, -0.92, 0, 0, 0.34);
-        lerpRot(r.rForearm, -0.88, 0, 0, 0.34);
-        stance(0.16, 0.48, 0.56);
+        upright(0.14);
+        lerpRot(r.hips, 0.08, -0.58 * p, 0, 0.34);
+        lerpRot(r.spine, 0.16, -0.52 * p, 0.06, 0.34);
+        // Both hands swept together cupping the energy orb at the right hip (-X)!
+        lerpRot(r.lArm, -0.06, -0.18, -0.12, 0.38);
+        lerpRot(r.lForearm, -1.35, 0.25, 0.0, 0.38);
+        lerpRot(r.rArm, -0.68, 0.0, -0.78, 0.38);
+        lerpRot(r.rForearm, -0.95, 0.0, -0.42, 0.38);
+        stance(0.18, 0.48, 0.56);
       } else {
         upright(0.24);
         r.hips.position.z = 0.24;
-        lerpRot(r.hips, 0.18, 0, 0, 0.42);
-        lerpRot(r.spine, 0.28, 0, 0, 0.42);
-        lerpRot(r.lArm, -1.58, 0.46, 0.46, 0.46);
-        lerpRot(r.rArm, -1.58, -0.46, -0.46, 0.46);
-        straightArms(0.45);
-        stance(0.15, 0.54, 0.32);
+        lerpRot(r.hips, 0.14, 0, 0, 0.46);
+        lerpRot(r.spine, 0.24, 0, 0, 0.46);
+        // Twin palms thrust straight forward meeting cleanly at the center beam mouth!
+        lerpRot(r.lArm, -1.55, 0.0, 0.44, 0.52);
+        lerpRot(r.rArm, -1.55, 0.0, -0.44, 0.52);
+        straightArms(0.55);
+        stance(0.18, 0.54, 0.32);
       }
     },
     execute: (ctx) => {
       ctx.soundCharge(); ctx.fov(55);
       const orb = buildCustomSphere({ colorMain: ctx.special.colorMain, colorCore: ctx.special.colorCore, radius: 0.36 * ctx.special.scale, style: 'SPIRIT' });
-      ctx.registerChargingSphere(orb, new THREE.Vector3(0.28, 1.02, 0.22), ctx.chargeMs / 1000, 0.75);
+      ctx.registerChargingSphere(orb, new THREE.Vector3(-0.34, 1.04, 0.12), ctx.chargeMs / 1000, 0.75);
       ctx.schedule(() => {
         ctx.removeChargingSphere(orb);
         ctx.soundBeam(); ctx.shake(0.95); ctx.fov(66);
@@ -53,27 +55,27 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
       if (phase === 'PREP') {
         upright(0.22);
         r.hips.position.x = vib;
-        lerpRot(r.hips, 0.22, -0.82, -0.1, 0.4);
-        lerpRot(r.spine, 0.32, -0.68, 0.14, 0.4);
-        lerpRot(r.lArm, -0.35, 0.85, 1.02, 0.4);
-        lerpRot(r.rArm, -0.38, -0.78, -0.96, 0.4);
-        lerpRot(r.lForearm, -1.05, 0, 0, 0.4);
-        lerpRot(r.rForearm, -1.05, 0, 0, 0.4);
+        lerpRot(r.hips, 0.18, -0.68, -0.06, 0.4);
+        lerpRot(r.spine, 0.26, -0.58, 0.1, 0.4);
+        lerpRot(r.lArm, -0.08, -0.22, -0.14, 0.44);
+        lerpRot(r.lForearm, -1.42, 0.28, 0.0, 0.44);
+        lerpRot(r.rArm, -0.72, 0.0, -0.82, 0.44);
+        lerpRot(r.rForearm, -1.0, 0.0, -0.45, 0.44);
         stance(0.24, 0.58, 0.72);
       } else {
         upright(0.32);
         r.hips.position.set(vib * 0.6, 0.84, 0.32);
-        lerpRot(r.spine, 0.38, 0, 0, 0.48);
-        lerpRot(r.lArm, -1.62, 0.42, 0.42, 0.5);
-        lerpRot(r.rArm, -1.62, -0.42, -0.42, 0.5);
-        straightArms(0.5);
+        lerpRot(r.spine, 0.36, 0, 0, 0.48);
+        lerpRot(r.lArm, -1.56, 0.0, 0.44, 0.52);
+        lerpRot(r.rArm, -1.56, 0.0, -0.44, 0.52);
+        straightArms(0.55);
         stance(0.22, 0.62, 0.42);
       }
     },
     execute: (ctx) => {
       ctx.soundCharge(); ctx.fov(52); ctx.shake(0.45);
       const orb = buildCustomSphere({ colorMain: 0xff2222, colorCore: 0xffffff, radius: 0.42 * ctx.special.scale, style: 'SOLAR_FLARE' });
-      ctx.registerChargingSphere(orb, new THREE.Vector3(0.32, 0.96, 0.2), ctx.chargeMs / 1000, 0.9);
+      ctx.registerChargingSphere(orb, new THREE.Vector3(-0.36, 0.98, 0.14), ctx.chargeMs / 1000, 0.9);
       ctx.schedule(() => {
         ctx.removeChargingSphere(orb);
         ctx.soundBeam(); ctx.shake(1.35); ctx.fov(69);
@@ -91,18 +93,20 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
       if (phase === 'PREP') {
         upright(-0.18);
         r.hips.position.set(jit, 0.92, -0.15);
-        lerpRot(r.spine, -0.34, -0.58, 0, 0.42);
-        lerpRot(r.head, -0.52, 0, 0, 0.42);
-        lerpRot(r.lArm, -0.25, 0.9, 1.15, 0.42);
-        lerpRot(r.rArm, -0.25, -0.9, -1.15, 0.42);
+        lerpRot(r.spine, -0.26, -0.58, 0, 0.42);
+        lerpRot(r.head, -0.42, 0, 0, 0.42);
+        lerpRot(r.lArm, -0.04, -0.18, -0.12, 0.44);
+        lerpRot(r.lForearm, -1.38, 0.26, 0.0, 0.44);
+        lerpRot(r.rArm, -0.70, 0.0, -0.80, 0.44);
+        lerpRot(r.rForearm, -0.98, 0.0, -0.42, 0.44);
         stance(0.26, 0.56, 0.65);
       } else {
         upright(0.36);
         r.hips.position.set(jit * 0.4, 0.98 + Math.sin(p * Math.PI) * 0.35, 0.42);
-        lerpRot(r.spine, 0.48, 0, 0, 0.5);
-        lerpRot(r.lArm, -1.52, 0.38, 0.32, 0.55);
-        lerpRot(r.rArm, -1.52, -0.38, -0.32, 0.55);
-        straightArms(0.55);
+        lerpRot(r.spine, 0.42, 0, 0, 0.5);
+        lerpRot(r.lArm, -1.54, 0.0, 0.44, 0.55);
+        lerpRot(r.rArm, -1.54, 0.0, -0.44, 0.55);
+        straightArms(0.58);
         stance(0.28, 0.66, 0.28);
       }
     },
@@ -159,16 +163,18 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
       if (phase === 'PREP') {
         upright(0.32);
         r.hips.position.y = 0.74;
-        lerpRot(r.spine, 0.48, -0.72, 0, 0.45);
-        lerpRot(r.lArm, -0.5, 0.72, 0.85, 0.45);
-        lerpRot(r.rArm, -0.5, -0.72, -0.85, 0.45);
+        lerpRot(r.spine, 0.42, -0.62, 0, 0.45);
+        lerpRot(r.lArm, -0.06, -0.2, -0.12, 0.46);
+        lerpRot(r.lForearm, -1.36, 0.24, 0.0, 0.46);
+        lerpRot(r.rArm, -0.66, 0.0, -0.78, 0.46);
+        lerpRot(r.rForearm, -0.95, 0.0, -0.42, 0.46);
         stance(0.28, 0.65, 0.88);
       } else {
         upright(0.18);
         r.hips.position.y = 0.88;
         lerpRot(r.spine, 0.14, 0, 0, 0.58);
-        lerpRot(r.lArm, -1.58, 0.44, 0.44, 0.6);
-        lerpRot(r.rArm, -1.58, -0.44, -0.44, 0.6);
+        lerpRot(r.lArm, -1.56, 0.0, 0.44, 0.6);
+        lerpRot(r.rArm, -1.56, 0.0, -0.44, 0.6);
         straightArms(0.6);
         stance(0.18, 0.44, 0.38);
       }
@@ -220,18 +226,20 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     pose: ({ r, phase, lerpRot, upright, stance, straightArms }) => {
       if (phase === 'PREP') {
         upright(0.16);
-        lerpRot(r.hips, 0.12, -0.88, 0, 0.38);
-        lerpRot(r.spine, 0.22, -0.78, 0.12, 0.38);
-        lerpRot(r.lArm, -0.52, 0.78, 0.92, 0.38);
-        lerpRot(r.rArm, -0.52, -0.78, -0.92, 0.38);
+        lerpRot(r.hips, 0.12, -0.72, 0, 0.38);
+        lerpRot(r.spine, 0.2, -0.62, 0.08, 0.38);
+        lerpRot(r.lArm, -0.06, -0.2, -0.14, 0.42);
+        lerpRot(r.lForearm, -1.38, 0.26, 0.0, 0.42);
+        lerpRot(r.rArm, -0.7, 0.0, -0.8, 0.42);
+        lerpRot(r.rForearm, -0.96, 0.0, -0.44, 0.42);
         stance(0.30, 0.56, 0.60);
       } else {
         upright(0.28);
         r.hips.position.z = 0.28;
-        lerpRot(r.spine, 0.34, 0, 0, 0.48);
-        lerpRot(r.lArm, -1.56, 0.50, 0.45, 0.5);
-        lerpRot(r.rArm, -1.56, -0.50, -0.45, 0.5);
-        straightArms(0.5);
+        lerpRot(r.spine, 0.32, 0, 0, 0.48);
+        lerpRot(r.lArm, -1.55, 0.0, 0.44, 0.54);
+        lerpRot(r.rArm, -1.55, 0.0, -0.44, 0.54);
+        straightArms(0.55);
         stance(0.28, 0.62, 0.36);
       }
     },
@@ -252,17 +260,19 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
       if (phase === 'PREP') {
         upright(0.06);
         r.hips.position.y = 1.05 + Math.sin(elapsedMs * 0.02) * 0.05;
-        lerpRot(r.spine, 0.14, -0.95, 0.18, 0.36);
-        lerpRot(r.lArm, -0.7, 0.7, 1.05, 0.36);
-        lerpRot(r.rArm, -0.7, -0.7, -1.05, 0.36);
+        lerpRot(r.spine, 0.14, -0.72, 0.12, 0.36);
+        lerpRot(r.lArm, -0.06, -0.2, -0.14, 0.42);
+        lerpRot(r.lForearm, -1.38, 0.26, 0.0, 0.42);
+        lerpRot(r.rArm, -0.7, 0.0, -0.8, 0.42);
+        lerpRot(r.rForearm, -0.96, 0.0, -0.44, 0.42);
         stance(0.22, 0.42, 0.48);
       } else {
         upright(0.3);
         r.hips.position.y = 0.96;
-        lerpRot(r.spine, 0.42, 0, 0, 0.46);
-        lerpRot(r.lArm, -1.62, 0.48, 0.46, 0.48);
-        lerpRot(r.rArm, -1.62, -0.48, -0.46, 0.48);
-        straightArms(0.48);
+        lerpRot(r.spine, 0.38, 0, 0, 0.46);
+        lerpRot(r.lArm, -1.56, 0.0, 0.44, 0.52);
+        lerpRot(r.rArm, -1.56, 0.0, -0.44, 0.52);
+        straightArms(0.55);
         stance(0.26, 0.58, 0.28);
       }
     },
@@ -291,9 +301,9 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
       } else {
         upright(0.18);
         lerpRot(r.spine, 0.22, 0, 0, 0.44);
-        lerpRot(r.lArm, -1.56, 0.42, 0.35, 0.48);
-        lerpRot(r.rArm, -1.56, -0.42, -0.35, 0.48);
-        straightArms(0.48);
+        lerpRot(r.lArm, -1.55, 0.0, 0.44, 0.52);
+        lerpRot(r.rArm, -1.55, 0.0, -0.44, 0.52);
+        straightArms(0.55);
         stance(0.16, 0.42, 0.24);
       }
     },
@@ -315,18 +325,20 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     pose: ({ r, phase, p, lerpRot, upright, stance, straightArms }) => {
       if (phase === 'PREP') {
         upright(0.14);
-        lerpRot(r.hips, 0.1, -0.92 + Math.sin(p * Math.PI) * 0.25, 0.1, 0.36);
-        lerpRot(r.spine, 0.18, -0.82, 0.16, 0.36);
-        lerpRot(r.lArm, -0.62, 0.72, 0.96, 0.38);
-        lerpRot(r.rArm, -0.62, -0.72, -0.96, 0.38);
+        lerpRot(r.hips, 0.1, -0.72 + Math.sin(p * Math.PI) * 0.2, 0.08, 0.36);
+        lerpRot(r.spine, 0.18, -0.62, 0.1, 0.36);
+        lerpRot(r.lArm, -0.06, -0.2, -0.14, 0.42);
+        lerpRot(r.lForearm, -1.38, 0.26, 0.0, 0.42);
+        lerpRot(r.rArm, -0.7, 0.0, -0.8, 0.42);
+        lerpRot(r.rForearm, -0.96, 0.0, -0.44, 0.42);
         stance(0.24, 0.54, 0.58);
       } else {
         upright(0.32);
         r.hips.position.z = 0.34;
-        lerpRot(r.spine, 0.38, 0, 0, 0.5);
-        lerpRot(r.lArm, -1.60, 0.42, 0.38, 0.52);
-        lerpRot(r.rArm, -1.60, -0.42, -0.38, 0.52);
-        straightArms(0.52);
+        lerpRot(r.spine, 0.34, 0, 0, 0.5);
+        lerpRot(r.lArm, -1.56, 0.0, 0.44, 0.54);
+        lerpRot(r.rArm, -1.56, 0.0, -0.44, 0.54);
+        straightArms(0.56);
         stance(0.28, 0.64, 0.34);
       }
     },
@@ -347,17 +359,19 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
       if (phase === 'PREP') {
         upright(0.28);
         r.hips.position.set(sh, 0.78, -0.1);
-        lerpRot(r.spine, 0.42, -0.88, -0.14, 0.45);
-        lerpRot(r.lArm, -0.32, 0.88, 1.08, 0.45);
-        lerpRot(r.rArm, -0.32, -0.88, -1.08, 0.45);
+        lerpRot(r.spine, 0.36, -0.66, -0.1, 0.45);
+        lerpRot(r.lArm, -0.06, -0.22, -0.14, 0.46);
+        lerpRot(r.lForearm, -1.42, 0.28, 0.0, 0.46);
+        lerpRot(r.rArm, -0.72, 0.0, -0.82, 0.46);
+        lerpRot(r.rForearm, -0.98, 0.0, -0.44, 0.46);
         stance(0.32, 0.62, 0.78);
       } else {
         upright(0.36);
         r.hips.position.set(sh * 0.5, 0.88, 0.36);
-        lerpRot(r.spine, 0.46, 0, 0, 0.52);
-        lerpRot(r.lArm, -1.58, 0.38, 0.36, 0.55);
-        lerpRot(r.rArm, -1.58, -0.38, -0.36, 0.55);
-        straightArms(0.55);
+        lerpRot(r.spine, 0.42, 0, 0, 0.52);
+        lerpRot(r.lArm, -1.56, 0.0, 0.44, 0.56);
+        lerpRot(r.rArm, -1.56, 0.0, -0.44, 0.56);
+        straightArms(0.58);
         stance(0.32, 0.68, 0.4);
       }
     },
@@ -379,16 +393,18 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
         r.hips.position.y = 0.98;
         lerpRot(r.hips, 0, -0.45, 0.08 * Math.sin(p * Math.PI), 0.28);
         lerpRot(r.spine, -0.04, -0.35, 0.06, 0.28);
-        lerpRot(r.lArm, -0.55, 0.65, 0.85, 0.3);
-        lerpRot(r.rArm, -0.55, -0.65, -0.85, 0.3);
+        lerpRot(r.lArm, -0.06, -0.18, -0.12, 0.34);
+        lerpRot(r.lForearm, -1.32, 0.24, 0.0, 0.34);
+        lerpRot(r.rArm, -0.66, 0.0, -0.78, 0.34);
+        lerpRot(r.rForearm, -0.92, 0.0, -0.42, 0.34);
         stance(0.10, 0.20, 0.16);
       } else {
         upright(0.12);
         r.hips.position.y = 0.96;
-        lerpRot(r.spine, 0.12, -0.18, 0.05, 0.38);
-        lerpRot(r.lArm, -1.62, 0.42, 0.38, 0.42);
-        lerpRot(r.rArm, -1.62, -0.42, -0.38, 0.42);
-        straightArms(0.42);
+        lerpRot(r.spine, 0.12, -0.10, 0.0, 0.42);
+        lerpRot(r.lArm, -1.56, 0.0, 0.44, 0.48);
+        lerpRot(r.rArm, -1.56, 0.0, -0.44, 0.48);
+        straightArms(0.52);
         stance(0.12, 0.28, 0.14);
       }
     },
@@ -410,18 +426,20 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
       if (phase === 'PREP') {
         upright(-0.04);
         r.hips.position.y = 1.15 + Math.sin(elapsedMs * 0.008) * 0.06;
-        lerpRot(r.spine, -0.08, -0.32, 0, 0.28);
+        lerpRot(r.spine, -0.06, -0.42, 0, 0.32);
         lerpRot(r.head, 0.12, 0, 0, 0.28);
-        lerpRot(r.lArm, -0.68, 0.62, 0.92, 0.3);
-        lerpRot(r.rArm, -0.68, -0.62, -0.92, 0.3);
+        lerpRot(r.lArm, -0.06, -0.18, -0.12, 0.34);
+        lerpRot(r.lForearm, -1.32, 0.24, 0.0, 0.34);
+        lerpRot(r.rArm, -0.66, 0.0, -0.78, 0.34);
+        lerpRot(r.rForearm, -0.92, 0.0, -0.42, 0.34);
         stance(0.08, 0.18, 0.18);
       } else {
         upright(0.16);
         r.hips.position.y = 1.06;
-        lerpRot(r.spine, 0.20, 0, 0, 0.4);
-        lerpRot(r.lArm, -1.58, 0.48, 0.42, 0.45);
-        lerpRot(r.rArm, -1.58, -0.48, -0.42, 0.45);
-        straightArms(0.45);
+        lerpRot(r.spine, 0.20, 0, 0, 0.44);
+        lerpRot(r.lArm, -1.55, 0.0, 0.44, 0.5);
+        lerpRot(r.rArm, -1.55, 0.0, -0.44, 0.5);
+        straightArms(0.55);
         stance(0.10, 0.22, 0.16);
       }
     },

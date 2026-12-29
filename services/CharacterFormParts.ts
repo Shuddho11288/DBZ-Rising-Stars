@@ -174,10 +174,10 @@ export function applyFormVisualOverlays(
   t.lLeg.scale.set(1, 1, 1);
   t.rLeg.scale.set(1, 1, 1);
 
-  // Restore any base extras previously hidden (e.g., Android 13 cap, tails, gi flaps)
-  head.traverse((o) => { if (o.userData.isCapOrHat) o.visible = true; });
+  // Restore any base extras previously hidden (e.g., Android 13 cap, tails, gi flaps, Gas coat tails, Buu tentacle)
+  head.traverse((o) => { if (o.userData.isCapOrHat) o.visible = true; if (o.userData.isBaseBuuTentacle) o.visible = true; });
   chest.traverse((o) => { if (o.userData.isBaseChestExtra) o.visible = true; });
-  hips.traverse((o) => { if (o.userData.isBaseTail) o.visible = true; });
+  hips.traverse((o) => { if (o.userData.isBaseTail || o.userData.isBaseChestExtra) o.visible = true; });
 
   // === 1. GT GOKU -> ICONIC SSJ4 TRANSFORMATION! ===
   if (style === 'GT_GOKU' && fn.includes('ssj4')) {
@@ -261,103 +261,178 @@ export function applyFormVisualOverlays(
     return { overrideEyeStyle: 'SSJ4', overrideSkinHex: bareTanHex };
   }
 
-  // === 2. COOLER -> FINAL FORM (White mask + 4 royal horns + shoulder blades) & METAL COOLER ===
+  // === 2. COOLER -> BASE (vivid royal purple) / FINAL FORM (white faceplate + 4 royal horns + sapphire gem) / METAL COOLER (bright chrome silver-cyan!) ===
   if (style === 'COOLER') {
+    const sapphireGemMat = new THREE.MeshBasicMaterial({ color: 0x22a8ff });
     if (fn.includes('final')) {
-      const whiteArmor = new THREE.MeshToonMaterial({ color: 0xf4f4f8 });
-      const darkPurple = new THREE.MeshToonMaterial({ color: 0x452068 });
-      const mask = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.115, 0.085), whiteArmor);
-      mask.position.set(0, -0.052, 0.135);
+      const whiteArmor = new THREE.MeshToonMaterial({ color: 0xf8f8ff, emissive: 0x281840, emissiveIntensity: 0.08 });
+      const brightPurple = new THREE.MeshToonMaterial({ color: 0x8238c8, emissive: 0x421478, emissiveIntensity: 0.18 });
+      // Sleek white faceplate mask covering jaw/mouth
+      const mask = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.125, 0.095), whiteArmor);
+      mask.position.set(0, -0.052, 0.138);
       tagAdd(head, mask);
+      const maskRidge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.085, 0.03), whiteArmor);
+      maskRidge.position.set(0, 0.02, 0.17);
+      tagAdd(head, maskRidge);
+      // Iconic 4 sweeping white royal horns + wide shoulder blades
       [-1, 1].forEach((side) => {
-        const bigHorn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.42, 5), whiteArmor);
-        bigHorn.position.set(side * 0.14, 0.23, -0.04);
+        const bigHorn = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.46, 5), whiteArmor);
+        bigHorn.position.set(side * 0.145, 0.24, -0.04);
         bigHorn.rotation.set(-0.35, 0, side * -0.45);
         tagAdd(head, bigHorn);
-        const lowHorn = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.28, 5), whiteArmor);
-        lowHorn.position.set(side * 0.17, 0.09, -0.02);
+        const lowHorn = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.30, 5), whiteArmor);
+        lowHorn.position.set(side * 0.175, 0.09, -0.02);
         lowHorn.rotation.set(-0.2, 0, side * -0.85);
         tagAdd(head, lowHorn);
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.095, 0.24), whiteArmor);
-        blade.position.set(side * 0.34, 0.36, 0);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.25), whiteArmor);
+        blade.position.set(side * 0.35, 0.36, 0);
         blade.rotation.z = side * -0.35;
         tagAdd(chest, blade);
       });
-      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.17, 0.19), darkPurple);
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.175, 0.195), brightPurple);
       crest.position.set(0, 0.165, -0.02);
       tagAdd(head, crest);
-      setAllTorso(t, 0x5c2e8a, true);
-      setAllPants(t, 0x5c2e8a);
-      setAllSkin(t, 0x6b3a9c);
-      t.chest.scale.set(1.2, 1.08, 1.18);
-      t.head.scale.set(1 / 1.2, 1 / 1.08, 1 / 1.18);
-      return { overrideEyeStyle: 'FRIEZA', overrideSkinHex: 0x6b3a9c };
+      const gem = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), sapphireGemMat);
+      gem.scale.set(0.9, 1.2, 0.55);
+      gem.position.set(0, 0.155, 0.092);
+      tagAdd(head, gem);
+      setAllTorso(t, 0x8238c8, true, 0x421478, 0.18);
+      setAllPants(t, 0x8238c8, 0x421478, 0.16);
+      setAllSkin(t, 0x9b54e0, 0x421478, 0.16);
+      setAllBoots(t, 0xf6f6fc);
+      overrideMatSolid(t.wristMat, 0xf6f6fc);
+      overrideMatSolid(t.secMat, 0x521c8a);
+      t.chest.scale.set(1.22, 1.09, 1.2);
+      t.head.scale.set(1 / 1.22, 1 / 1.09, 1 / 1.2);
+      return { overrideEyeStyle: 'FRIEZA', overrideSkinHex: 0x9b54e0 };
     } else if (fn.includes('metal')) {
-      setAllSkin(t, 0xb8c8dc, 0x38bdf8, 0.14);
-      setAllTorso(t, 0x94a3b8, true, 0x38bdf8, 0.12);
-      setAllPants(t, 0x8ea0b8, 0x38bdf8, 0.1);
-      setAllBoots(t, 0x64748b);
-      overrideMatSolid(t.wristMat, 0x64748b);
-      overrideMatSolid(t.secMat, 0x64748b);
-      return { overrideSkinHex: 0xaab8cc, overrideEyeStyle: 'FRIEZA' };
+      // Gleaming liquid-chrome silver-cyan Metal Cooler with dark violet joints!
+      setAllSkin(t, 0xdce8f8, 0x38bdf8, 0.28);
+      setAllTorso(t, 0xc8daf0, true, 0x38bdf8, 0.24);
+      setAllPants(t, 0xc0d4ec, 0x38bdf8, 0.22);
+      setAllBoots(t, 0x9cb4d0);
+      overrideMatSolid(t.wristMat, 0x4c5c78);
+      overrideMatSolid(t.secMat, 0x2e1e48);
+      return { overrideSkinHex: 0xdce8f8, overrideEyeStyle: 'FRIEZA' };
+    } else {
+      // Vivid bright high-contrast Base 4th Form Cooler!
+      setAllSkin(t, 0xf8f8ff, 0x421478, 0.08);
+      setAllTorso(t, 0x8238c8, true, 0x421478, 0.22);
+      setAllPants(t, 0x8238c8, 0x421478, 0.20);
+      setAllBoots(t, 0x8238c8);
+      overrideMatSolid(t.wristMat, 0x8238c8);
+      overrideMatSolid(t.secMat, 0x521c8a);
+      return { overrideSkinHex: 0xf8f8ff, overrideEyeStyle: 'FRIEZA' };
     }
   }
 
   // === 3. FRIEZA -> 1st / 2nd / 3rd / Final / Full Power / Mecha / Golden / Black ===
   if (style === 'FRIEZA') {
-    const whiteMat = new THREE.MeshToonMaterial({ color: 0xf4f4f8 });
+    const whiteMat = new THREE.MeshToonMaterial({ color: 0xf6f6fc });
     const blackMat = new THREE.MeshToonMaterial({ color: 0x18181e });
+    const armorBrown = new THREE.MeshToonMaterial({ color: 0xa47448 });
+    const pinkSkin = 0xf4a4c8;
+    const addBattleArmor = (scaleW = 1.0) => {
+      // Iconic white & tan/gold Frieza Force chestplate + hip guards on 1st-3rd forms!
+      [-1, 1].forEach((side) => {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24 * scaleW, 0.08, 0.24), armorBrown);
+        pad.position.set(side * 0.26 * scaleW, 0.34, 0);
+        pad.rotation.z = side * -0.22;
+        tagAdd(chest, pad);
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.26, 0.042), armorBrown);
+        strap.position.set(side * 0.12 * scaleW, 0.24, 0.155 * scaleW);
+        tagAdd(chest, strap);
+      });
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.32 * scaleW, 0.22, 0.06), whiteMat);
+      plate.position.set(0, 0.20, 0.135 * scaleW);
+      tagAdd(chest, plate);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8a38b8 }));
+      orb.scale.set(1.2, 0.9, 0.5);
+      orb.position.set(0, 0.21, 0.168 * scaleW);
+      tagAdd(chest, orb);
+    };
     if (fn.includes('1st') || fn.includes('first')) {
+      setAllSkin(t, pinkSkin);
+      setAllTorso(t, 0xf4f4f8, true);
+      setAllPants(t, pinkSkin);
+      setAllBoots(t, 0xf4f4f8);
+      overrideMatSolid(t.secMat, 0x8a38b8);
+      addBattleArmor(0.95);
       [-1, 1].forEach((side) => {
-        const h = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.2, 5), blackMat);
-        h.position.set(side * 0.14, 0.12, 0);
-        h.rotation.z = side * -0.78;
+        const h = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.24, 5), blackMat);
+        h.position.set(side * 0.145, 0.125, 0);
+        h.rotation.z = side * -0.82;
         tagAdd(head, h);
       });
+      return { overrideSkinHex: pinkSkin, overrideEyeStyle: 'FRIEZA' };
     } else if (fn.includes('2nd') || fn.includes('second')) {
+      setAllSkin(t, pinkSkin);
+      setAllTorso(t, 0xf6f6fc, true);
+      setAllPants(t, pinkSkin);
+      setAllBoots(t, 0xf6f6fc);
+      overrideMatSolid(t.secMat, 0x8a38b8);
       [-1, 1].forEach((side) => {
-        const h = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.34, 5), blackMat);
-        h.position.set(side * 0.14, 0.2, 0);
-        h.rotation.z = side * -0.35;
+        const h = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.42, 5), blackMat);
+        h.position.set(side * 0.145, 0.24, 0);
+        h.rotation.z = side * -0.32;
         tagAdd(head, h);
       });
-      t.chest.scale.set(1.22, 1.12, 1.2);
-      t.head.scale.set(1 / 1.22, 1 / 1.12, 1 / 1.2);
+      t.chest.scale.set(1.24, 1.14, 1.22);
+      t.head.scale.set(1 / 1.24, 1 / 1.14, 1 / 1.22);
+      return { overrideSkinHex: pinkSkin, overrideEyeStyle: 'FRIEZA' };
     } else if (fn.includes('3rd') || fn.includes('third')) {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), whiteMat);
-      dome.scale.set(1.0, 1.1, 2.2);
-      dome.position.set(0, 0.14, -0.2);
+      setAllSkin(t, pinkSkin);
+      setAllTorso(t, 0xf6f6fc, true);
+      setAllPants(t, pinkSkin);
+      setAllBoots(t, 0xf6f6fc);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), whiteMat);
+      dome.scale.set(1.02, 1.08, 2.55);
+      dome.position.set(0, 0.145, -0.25);
       tagAdd(head, dome);
-      t.chest.scale.set(1.26, 1.1, 1.24);
-      t.head.scale.set(1 / 1.26, 1 / 1.1, 1 / 1.24);
+      [-1, 1].forEach((side) => {
+        const spike = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.24), whiteMat);
+        spike.position.set(side * 0.30, 0.36, 0);
+        spike.rotation.z = side * -0.28;
+        tagAdd(chest, spike);
+      });
+      t.chest.scale.set(1.28, 1.12, 1.26);
+      t.head.scale.set(1 / 1.28, 1 / 1.12, 1 / 1.26);
+      return { overrideSkinHex: pinkSkin, overrideEyeStyle: 'FRIEZA' };
     } else if (fn.includes('full power')) {
       // Buffed 100% Frieza physique!
-      t.chest.scale.set(1.34, 1.14, 1.3);
-      t.head.scale.set(1 / 1.34, 1 / 1.14, 1 / 1.3);
-      t.lArm.scale.set(1.36, 1.06, 1.36);
-      t.rArm.scale.set(1.36, 1.06, 1.36);
+      t.chest.scale.set(1.36, 1.16, 1.32);
+      t.head.scale.set(1 / 1.36, 1 / 1.16, 1 / 1.32);
+      t.lArm.scale.set(1.38, 1.06, 1.38);
+      t.rArm.scale.set(1.38, 1.06, 1.38);
       t.lLeg.scale.set(1.16, 1.04, 1.16);
       t.rLeg.scale.set(1.16, 1.04, 1.16);
       return { overrideEyeStyle: 'FRIEZA' };
     } else if (fn.includes('mecha')) {
-      const metal = new THREE.MeshToonMaterial({ color: 0xb8c0cc });
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.26), metal);
-      plate.position.set(-0.08, 0.08, 0.02);
+      const metal = new THREE.MeshToonMaterial({ color: 0xb8c4d2 });
+      const orangeJoint = new THREE.MeshToonMaterial({ color: 0xd97706 });
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.25, 0.27), metal);
+      plate.position.set(-0.085, 0.085, 0.02);
       tagAdd(head, plate);
-      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2020 }));
-      lens.position.set(-0.06, 0.03, 0.155);
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2020 }));
+      lens.position.set(-0.06, 0.03, 0.16);
       tagAdd(head, lens);
-      setAllTorso(t, 0x9aa4b2, true);
-      setAllPants(t, 0x9aa4b2);
+      // Orange-gold cybernetic waist & shoulder seams
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.024, 6, 14), orangeJoint);
+      seam.rotation.x = Math.PI / 2;
+      seam.position.set(0, 0.16, 0);
+      tagAdd(hips, seam);
+      setAllTorso(t, 0x9aa8b8, true);
+      setAllPants(t, 0x9aa8b8);
+      return { overrideEyeStyle: 'FRIEZA' };
     } else if (fn.includes('golden')) {
-      setAllSkin(t, 0xf2c62a, 0xf59e0b, 0.18);
-      setAllTorso(t, 0xf5c420, false, 0xf59e0b, 0.16);
-      setAllPants(t, 0xe6b41c, 0xf59e0b, 0.12);
+      setAllSkin(t, 0xf2c62a, 0xf59e0b, 0.2);
+      setAllTorso(t, 0xf5c420, false, 0xf59e0b, 0.18);
+      setAllPants(t, 0xe6b41c, 0xf59e0b, 0.14);
       overrideMatSolid(t.secMat, 0x7e22ce);
       return { overrideSkinHex: 0xf2c62a, overrideEyeStyle: 'FRIEZA' };
     } else if (fn.includes('black')) {
-      setAllSkin(t, 0x26262e, 0x80389c, 0.16);
-      setAllTorso(t, 0x1e1e26, false, 0x452068, 0.16);
+      setAllSkin(t, 0x26262e, 0x80389c, 0.18);
+      setAllTorso(t, 0x1e1e26, false, 0x452068, 0.18);
       setAllPants(t, 0x181820);
       overrideMatSolid(t.secMat, 0x9333ea);
       return { overrideSkinHex: 0x2c2c36, overrideEyeStyle: 'FRIEZA' };
@@ -404,15 +479,124 @@ export function applyFormVisualOverlays(
     }
   }
 
-  // === 6. BUU -> KID BUU (Sleeker feral frame + bright bubblegum pink!) ===
-  if (style === 'BUU' && fn.includes('kid')) {
-    const pinkSkin = 0xff76b8;
-    setAllSkin(t, pinkSkin);
-    setAllPants(t, 0xf4f4f8);
-    overrideMatSolid(t.wristMat, 0x1e2028);
-    t.chest.scale.set(0.9, 0.92, 0.9);
-    t.head.scale.set(1 / 0.9, 1 / 0.92, 1 / 0.9);
-    return { overrideSkinHex: pinkSkin, overrideEyeStyle: 'SMIRK_EVIL' };
+  // === 6. SUPER BUU ABSORPTIONS -> Buuccolo / Buutenks / Buuhan / Kid Buu ===
+  if (style === 'BUU') {
+    const pinkSkin = 0xf472a8;
+    const addLongTentacle = () => {
+      head.traverse((o) => { if (o.userData.isBaseBuuTentacle) o.visible = false; });
+      const tentCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.15, -0.02),
+        new THREE.Vector3(0, 0.24, -0.22),
+        new THREE.Vector3(0, 0.08, -0.44),
+        new THREE.Vector3(0, -0.24, -0.52),
+      ]);
+      const extraTent = new THREE.Mesh(
+        new THREE.TubeGeometry(tentCurve, 12, 0.056, 8, false),
+        new THREE.MeshToonMaterial({ color: pinkSkin })
+      );
+      tagAdd(head, extraTent);
+    };
+    if (fn.includes('buuccolo')) {
+      // Piccolo's iconic white weighted shoulder mantle + flowing white cape over bare pink Super Buu!
+      const mantleMat = new THREE.MeshToonMaterial({ color: 0xf6f6fc });
+      const mantle = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.10, 0.34), mantleMat);
+      mantle.position.set(0, 0.34, -0.02);
+      tagAdd(chest, mantle);
+      const capeGeo = new THREE.BoxGeometry(0.58, 0.80, 0.044);
+      capeGeo.translate(0, -0.40, 0);
+      const cape = new THREE.Mesh(capeGeo, mantleMat);
+      cape.position.set(0, 0.31, -0.18);
+      cape.rotation.x = 0.22;
+      tagAdd(chest, cape);
+      setAllSkin(t, pinkSkin);
+      setAllPants(t, 0xf6f6fc);
+      return { overrideSkinHex: pinkSkin, overrideEyeStyle: 'SMIRK_EVIL' };
+    } else if (fn.includes('buutenks')) {
+      // Gotenks' cropped black & golden-yellow Metamoran Fusion vest + puffy shoulder bolsters + EXTRA long tentacle!
+      const vestMat = new THREE.MeshToonMaterial({ color: 0x1a1c24 });
+      const goldMat = new THREE.MeshToonMaterial({ color: 0xf5c41c });
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.25, 0.085), vestMat);
+      back.position.set(0, 0.225, -0.125);
+      tagAdd(chest, back);
+      [-1, 1].forEach((side) => {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.23, 0.295), vestMat);
+        sp.position.set(side * 0.205, 0.225, -0.002);
+        sp.rotation.y = side * 0.14;
+        tagAdd(chest, sp);
+        const ft = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.22, 0.068), vestMat);
+        ft.position.set(side * 0.132, 0.22, 0.138);
+        ft.rotation.y = side * 0.24;
+        tagAdd(chest, ft);
+        const rollCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.095, 0.11, 0.158),
+          new THREE.Vector3(side * 0.128, 0.27, 0.155),
+          new THREE.Vector3(side * 0.165, 0.365, 0.04),
+          new THREE.Vector3(side * 0.162, 0.35, -0.10),
+          new THREE.Vector3(side * 0.122, 0.22, -0.168),
+        ]);
+        tagAdd(chest, new THREE.Mesh(new THREE.TubeGeometry(rollCurve, 14, 0.046, 8, false), goldMat));
+      });
+      addLongTentacle();
+      setAllSkin(t, pinkSkin);
+      setAllPants(t, 0xf6f6fc);
+      return { overrideSkinHex: pinkSkin, overrideEyeStyle: 'SMIRK_EVIL' };
+    } else if (fn.includes('buuhan')) {
+      // Ultimate Gohan's bright orange gi top + navy V-neck undershirt & lapels + long head tentacle!
+      const giOrange = 0xf07818;
+      const navyMat = new THREE.MeshToonMaterial({ color: 0x1e3a8a });
+      const orangeMat = new THREE.MeshToonMaterial({ color: giOrange });
+      setAllSkin(t, pinkSkin);
+      setAllTorso(t, giOrange, false);
+      setAllPants(t, 0xf6f6fc);
+      const vNeckShape = new THREE.Shape();
+      vNeckShape.moveTo(-0.125, 0.34);
+      vNeckShape.lineTo(0.125, 0.34);
+      vNeckShape.lineTo(0, 0.055);
+      vNeckShape.closePath();
+      const vNeck = new THREE.Mesh(new THREE.ExtrudeGeometry(vNeckShape, { depth: 0.04, bevelEnabled: false }), navyMat);
+      vNeck.position.set(0, 0, 0.125);
+      tagAdd(chest, vNeck);
+      [-1, 1].forEach((side) => {
+        const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.30, 0.036), orangeMat);
+        lapel.position.set(side * 0.074, 0.205, 0.164);
+        lapel.rotation.z = side * -0.4;
+        tagAdd(chest, lapel);
+        const flap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.22), orangeMat);
+        flap.position.set(side * 0.24, 0.33, 0);
+        flap.rotation.z = side * -0.25;
+        tagAdd(chest, flap);
+      });
+      addLongTentacle();
+      return { overrideSkinHex: pinkSkin, overrideEyeStyle: 'SMIRK_EVIL' };
+    } else if (fn.includes('kid')) {
+      const kidPink = 0xff76b8;
+      setAllSkin(t, kidPink);
+      setAllPants(t, 0xf4f4f8);
+      overrideMatSolid(t.wristMat, 0x1e2028);
+      t.chest.scale.set(0.9, 0.92, 0.9);
+      t.head.scale.set(1 / 0.9, 1 / 0.92, 1 / 0.9);
+      return { overrideSkinHex: kidPink, overrideEyeStyle: 'SMIRK_EVIL' };
+    }
+  }
+
+  // === 6b. KALE -> LSSJ BERSERK (massive towering hulk + white eyes!) & LSSJ CONTROLLED (sleek emerald!) ===
+  if (style === 'KALE') {
+    if (fn.includes('berserk')) {
+      t.spine.scale.set(1.14, 1.06, 1.12);
+      t.chest.scale.set(1.38, 1.14, 1.32);
+      t.head.scale.set(1 / 1.38, 1 / 1.14, 1 / 1.32);
+      t.lArm.scale.set(1.42, 1.06, 1.42);
+      t.rArm.scale.set(1.42, 1.06, 1.42);
+      t.lLeg.scale.set(1.16, 1.02, 1.16);
+      t.rLeg.scale.set(1.16, 1.02, 1.16);
+      return { overrideEyeStyle: 'SMIRK_EVIL' };
+    } else if (fn.includes('controlled')) {
+      t.chest.scale.set(1.06, 1.04, 1.06);
+      t.head.scale.set(1 / 1.06, 1 / 1.04, 1 / 1.06);
+      t.lArm.scale.set(1.06, 1.02, 1.06);
+      t.rArm.scale.set(1.06, 1.02, 1.06);
+      return {};
+    }
   }
 
   // === 7. TOPPO -> GOD OF DESTRUCTION (Bare plum-violet muscular chest + Hakai rune!) ===
@@ -534,10 +718,32 @@ export function applyFormVisualOverlays(
     return { overrideSkinHex: 0xd8ecff };
   }
   if (style === 'GAS' && fn.includes('awakened')) {
-    setAllSkin(t, 0xc2d8e8, 0x7dd3fc, 0.18);
-    t.chest.scale.set(1.14, 1.08, 1.12);
-    t.head.scale.set(1 / 1.14, 1 / 1.08, 1 / 1.12);
-    return { overrideSkinHex: 0xc2d8e8 };
+    // Awakened / Strongest Mortal Gas: headband shattered off, twin downward-curving temple horns, knee-length red coat tails!
+    head.traverse((o) => { if (o.userData.isCapOrHat) o.visible = false; });
+    hips.traverse((o) => { if (o.userData.isBaseChestExtra) o.visible = false; });
+    const hornMat = new THREE.MeshToonMaterial({ color: 0x202634, flatShading: true });
+    [-1, 1].forEach((side) => {
+      const hCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.135, 0.085, 0.06),
+        new THREE.Vector3(side * 0.195, 0.065, 0.095),
+        new THREE.Vector3(side * 0.215, -0.02, 0.115),
+      ]);
+      tagAdd(head, new THREE.Mesh(new THREE.TubeGeometry(hCurve, 8, 0.028, 6, false), hornMat));
+      // Extended crimson Heeter jacket tails past knees
+      const longTail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.165, 0.56, 0.048),
+        new THREE.MeshToonMaterial({ color: 0xb8242c, emissive: 0x4c0d14, emissiveIntensity: 0.14 })
+      );
+      longTail.position.set(side * 0.115, -0.22, -0.128);
+      longTail.rotation.x = 0.16;
+      tagAdd(hips, longTail);
+    });
+    setAllSkin(t, 0x86c8d8, 0x7dd3fc, 0.22);
+    t.chest.scale.set(1.18, 1.09, 1.16);
+    t.head.scale.set(1 / 1.18, 1 / 1.09, 1 / 1.16);
+    t.lArm.scale.set(1.18, 1.04, 1.18);
+    t.rArm.scale.set(1.18, 1.04, 1.18);
+    return { overrideSkinHex: 0x86c8d8, overrideEyeStyle: 'SMIRK_EVIL' };
   }
   if (style === 'BOJACK' && fn.includes('full')) {
     setAllSkin(t, 0x208860);

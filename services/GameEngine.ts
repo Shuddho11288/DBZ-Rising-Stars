@@ -23,6 +23,7 @@ import {
 import { SpecialAnimStyle } from '../types';
 import { getUniqueAttack } from './attacks/AttackRegistry';
 import { ExecContext } from './attacks/AttackAnimTypes';
+import { buildCustomBeam } from './attacks/AttackVFXKit';
 
 interface Mountain {
     position: THREE.Vector3;
@@ -2940,14 +2941,24 @@ export class GameEngine {
           this.cameraShake = Math.max(this.cameraShake, animStyle === 'FINAL_FLASH' ? 1.35 : 0.9);
           this.cameraFovTarget = animStyle === 'FINAL_FLASH' ? 71 : 67;
 
-          const beamGroup =
-              animStyle === 'SPECIAL_BEAM_CANNON' ? buildCorkscrewBeam(special) :
+          const isThinRodBeam = /dodon|death beam|ice ray|darkness eye/i.test(special.name);
+          const beamGroup = isThinRodBeam
+              ? buildCustomBeam({
+                  colorMain: special.colorMain,
+                  colorCore: special.colorCore,
+                  scale: special.scale,
+                  isThinRod: true,
+                  ringCount: 0,
+                  sparkCount: 0,
+                  flareScale: 0.48,
+                })
+              : animStyle === 'SPECIAL_BEAM_CANNON' ? buildCorkscrewBeam(special) :
               animStyle === 'FINAL_FLASH' ? buildWideFlashBeam(special, 1.75) :
               animStyle === 'MOUTH_WAVE' ? buildWideFlashBeam(special, 1.45) :
               buildStandardBeam(special);
 
-          const legacyYOffset = animStyle === 'SPECIAL_BEAM_CANNON' ? 1.46 : animStyle === 'MOUTH_WAVE' ? 1.52 : 1.28;
-          this.aimBeamGroupAtTarget(beamGroup, char, target, legacyYOffset, 1.55);
+          const legacyYOffset = animStyle === 'SPECIAL_BEAM_CANNON' ? 1.46 : animStyle === 'MOUTH_WAVE' ? 1.52 : isThinRodBeam ? 1.38 : 1.28;
+          this.aimBeamGroupAtTarget(beamGroup, char, target, legacyYOffset, isThinRodBeam ? 0.92 : 1.55);
           char.mesh.add(beamGroup);
           char.beamMesh = beamGroup;
 

@@ -798,13 +798,14 @@ export function getOutfitConfig(style: string): OutfitConfig {
       break;
     case 'BUU':
     case 'FAT_BUU':
-      cfg.skinColor = 0xf48fb1;
-      cfg.clothColor = 0xf4f4f6;
-      cfg.secColor = 0x1c1c22;
-      cfg.beltColor = 0x1c1c22;
-      cfg.wristColor = 0x1c1c22;
-      cfg.gloveColor = style === 'FAT_BUU' ? 0xf5d020 : null;
-      cfg.bootColor = style === 'FAT_BUU' ? 0xf5d020 : 0x24242a;
+    case 'EVIL_BUU':
+      cfg.skinColor = style === 'EVIL_BUU' ? 0x8d8298 : 0xf48fb1;
+      cfg.clothColor = style === 'EVIL_BUU' ? 0x282430 : 0xf4f4f6;
+      cfg.secColor = style === 'EVIL_BUU' ? 0x282430 : 0x1c1c22;
+      cfg.beltColor = style === 'EVIL_BUU' ? 0x201c26 : 0x1c1c22;
+      cfg.wristColor = style === 'EVIL_BUU' ? 0x282430 : 0x1c1c22;
+      cfg.gloveColor = style === 'FAT_BUU' ? 0xf5d020 : style === 'EVIL_BUU' ? 0x282430 : null;
+      cfg.bootColor = style === 'FAT_BUU' ? 0xf5d020 : 0x201c26;
       cfg.bootStripeColor = null;
       cfg.bootTrimColor = 0x1c1c22;
       cfg.bootRopeColor = null;
@@ -1000,19 +1001,20 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.defaultIrisHex = 0xc82028;
       break;
     case 'MORO':
-      cfg.skinColor = 0x2d4888;
-      cfg.clothColor = 0x721c2c;
-      cfg.secColor = 0xeeeef2;
-      cfg.beltColor = 0xeeeef2;
-      cfg.wristColor = 0x721c2c;
-      cfg.bootColor = 0x222634;
+      // Canon Moro: steel-blue humanoid goat skin, dark navy-black tattered sorcerer robe, white shoulder fur trim, golden eyes
+      cfg.skinColor = 0x3c68a8;
+      cfg.clothColor = 0x1e2436;
+      cfg.secColor = 0xe8eef6;
+      cfg.beltColor = 0xe8eef6;
+      cfg.wristColor = 0x1e2436;
+      cfg.bootColor = 0x1a1d28;
       cfg.bootStripeColor = null;
       cfg.bootTrimColor = null;
       cfg.bootRopeColor = null;
       cfg.sleeveColor = null;
       cfg.isWideBody = true;
       cfg.outfitType = 'ROBE';
-      cfg.defaultIrisHex = 0xf5d020;
+      cfg.defaultIrisHex = 0xfacc15;
       break;
     case 'DR_GERO':
       cfg.skinColor = 0xebd0bd;
@@ -1176,9 +1178,10 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.wristColor = 0x6b2024; cfg.bootColor = 0x281e1e; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
       cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'CASUAL'; break;
     case 'GAS':
-      cfg.skinColor = 0x98b4c8; cfg.clothColor = 0x224a78; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0x1e2028;
-      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0x1e2028; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf0c438;
-      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'ARMOR'; break;
+      // Canon Heeter Force Gas: turquoise-teal skin, crimson-red jacket/tunic over white bodysuit, blue boots w/ gold trim!
+      cfg.skinColor = 0x5ca8a8; cfg.clothColor = 0xb8242c; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0x1e2028;
+      cfg.wristColor = 0xf0c438; cfg.bootColor = 0x264878; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf0c438;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'ROBE'; cfg.defaultIrisHex = 0xef4444; break;
     case 'MERUS':
       cfg.skinColor = 0xa8d4e8; cfg.clothColor = 0x1e3a8a; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0xdc2626;
       cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
@@ -1219,9 +1222,15 @@ export function getOutfitConfig(style: string): OutfitConfig {
     // === MOVIES & SPECIALS ===
     case 'COOLER':
     case 'METAL_COOLER':
-      cfg.skinColor = 0xf0edf8; cfg.clothColor = 0x6b3a9c; cfg.secColor = 0x281e36; cfg.beltColor = 0x6b3a9c;
-      cfg.wristColor = 0x6b3a9c; cfg.bootColor = 0x6b3a9c; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
-      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'FRIEZA'; cfg.defaultIrisHex = 0xdc2626; break;
+      // Vivid high-contrast royal violet-purple + bright pearl-white bio-armor + sharp red eyes!
+      cfg.skinColor = style === 'METAL_COOLER' ? 0xdce8f8 : 0xf6f6fc;
+      cfg.clothColor = style === 'METAL_COOLER' ? 0xa8bcd4 : 0x8238c8;
+      cfg.secColor = style === 'METAL_COOLER' ? 0x2e1e48 : 0x521c8a;
+      cfg.beltColor = style === 'METAL_COOLER' ? 0x94a3b8 : 0x8238c8;
+      cfg.wristColor = style === 'METAL_COOLER' ? 0x64748b : 0x8238c8;
+      cfg.bootColor = style === 'METAL_COOLER' ? 0xb4c6dc : 0x8238c8;
+      cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'FRIEZA'; cfg.defaultIrisHex = 0xef4444; break;
     case 'JANEMBA':
       cfg.skinColor = 0xc83e54; cfg.clothColor = 0x80389c; cfg.secColor = 0x3b184c; cfg.beltColor = 0x80389c;
       cfg.wristColor = 0x80389c; cfg.bootColor = 0xc83e54; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
@@ -1459,7 +1468,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
     ? new THREE.MeshToonMaterial({ color: 0xffffff, map: getPantsTexture(0xf2f2f6), gradientMap: toonGrad })
     : (cfg.outfitType === 'BIO' && ['JIREN', 'TOPPO', 'DYSPO'].includes(style))
       ? new THREE.MeshToonMaterial({ color: 0xffffff, map: getPantsTexture(0x18181d), gradientMap: toonGrad })
-      : (style === 'BUU' || style === 'FAT_BUU')
+      : (style === 'BUU' || style === 'FAT_BUU' || style === 'EVIL_BUU')
         ? new THREE.MeshToonMaterial({ color: 0xffffff, map: getPantsTexture(0xf4f4f6), gradientMap: toonGrad })
         : (cfg.outfitType === 'ARMOR' && !['VEGETA', 'BROLY'].includes(style))
           ? secMat
@@ -1483,31 +1492,32 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
   hips.add(beltMesh);
 
   // Optional knot + dynamic hanging obi sash tails visible from both front & over-the-shoulder rear!
-  if (cfg.outfitType === 'GI' && style !== 'FAT_BUU' && style !== 'BUU' && style !== 'BEERUS') {
-    const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.056, 0.042), beltMat);
-    tieKnot.position.set(0, 0.152, 0.128 * wide * fat);
-    tieKnot.rotation.z = 0.22;
+  if ((cfg.outfitType === 'GI' && style !== 'FAT_BUU' && style !== 'BUU' && style !== 'EVIL_BUU' && style !== 'BEERUS') || cfg.outfitType === 'FUSION') {
+    const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.058, 0.044), beltMat);
+    tieKnot.position.set(0, 0.152, 0.130 * wide * fat);
+    tieKnot.rotation.z = 0.18;
     attachAnimeOutline(tieKnot, 0.006);
     hips.add(tieKnot);
 
     [-1, 1].forEach((s) => {
+      const tailLen = cfg.outfitType === 'FUSION' ? -0.34 : -0.22;
       const tailShape = new THREE.Shape();
-      tailShape.moveTo(-0.022, 0);
-      tailShape.lineTo(0.022, 0);
-      tailShape.lineTo(0.032 * s + 0.012, -0.22);
-      tailShape.lineTo(0.032 * s - 0.018, -0.20);
+      tailShape.moveTo(-0.024, 0);
+      tailShape.lineTo(0.024, 0);
+      tailShape.lineTo(0.042 * s + 0.014, tailLen);
+      tailShape.lineTo(0.042 * s - 0.020, tailLen + 0.02);
       tailShape.closePath();
       const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.016, bevelEnabled: false });
       const tail = new THREE.Mesh(tailGeo, beltMat);
-      tail.position.set(s * 0.038, 0.14, 0.132 * wide * fat);
-      tail.rotation.set(0.22, s * 0.28, s * 0.18);
+      tail.position.set(s * 0.040, 0.14, 0.134 * wide * fat);
+      tail.rotation.set(0.24, s * 0.24, s * 0.20);
       attachAnimeOutline(tail, 0.005);
       hips.add(tail);
     });
   }
 
   // Iconic Majin Buu bold gold/black 'M' belt buckle!
-  if (style === 'BUU' || style === 'FAT_BUU') {
+  if (style === 'BUU' || style === 'FAT_BUU' || style === 'EVIL_BUU') {
     const buckle = new THREE.Mesh(
       new THREE.BoxGeometry(0.115 * wide * fat, 0.095, 0.045),
       new THREE.MeshBasicMaterial({ map: getBuuBeltTexture() })
@@ -1653,7 +1663,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
 
   if (cfg.outfitType === 'GI') {
     // Deep navy-blue V-neck undershirt chest triangle right inside the orange gi lapels!
-    if (!cfg.isBareChest && style !== 'FAT_BUU') {
+    if (!cfg.isBareChest && style !== 'FAT_BUU' && style !== 'EVIL_BUU') {
       const vNeckShape = new THREE.Shape();
       vNeckShape.moveTo(-0.125 * wide, 0.34);
       vNeckShape.lineTo(0.125 * wide, 0.34);
@@ -1697,7 +1707,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
     }
 
     // Iconic stiff flared sleeveless orange Gi shoulder flaps (wing silhouette from reference!)
-    if (style !== 'FAT_BUU' && style !== 'BUU' && style !== 'BEERUS' && !cfg.isLongSleeve) {
+    if (style !== 'FAT_BUU' && style !== 'BUU' && style !== 'EVIL_BUU' && style !== 'BEERUS' && !cfg.isLongSleeve) {
       const lFlap = new THREE.Mesh(createGiShoulderFlap(-1), clothTorsoMat);
       lFlap.position.set(-0.168 * wide, 0.285, 0);
       lFlap.castShadow = true;
@@ -1756,24 +1766,71 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       chest.add(cape);
     }
   } else if (cfg.outfitType === 'FUSION') {
-    // Metamoran cropped black vest with puffy gold/orange croissant shoulder rolls & neck collar!
-    const vestMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.65 });
-    const rollMat = new THREE.MeshStandardMaterial({ color: 0xf4a018, roughness: 0.55 });
-    const vestRings: LoftRing[] = [
-      { y: 0.34, rx: 0.245 * wide, rz: 0.145 * wide },
-      { y: 0.19, rx: 0.238 * wide, rz: 0.155 * wide },
-    ];
-    chest.add(new THREE.Mesh(createLoftedGeometry(vestRings, 10, false, true), vestMat));
+    // Canon Metamoran cropped black vest with OPEN BARE CHEST V-GAP & puffy croissant shoulder bolsters!
+    // (Gogeta = vivid orange-gold #ff8c1a, Gotenks = bright golden-yellow #f5c41c)
+    const vestMat = applyAnimeRimLight(new THREE.MeshToonMaterial({ color: 0x1a1c24, gradientMap: toonGrad, flatShading: true }), 0.14);
+    const padColor = style === 'GOTENKS' ? 0xf5c41c : 0xff8c1a;
+    const rollMat = applyAnimeRimLight(new THREE.MeshToonMaterial({ color: padColor, gradientMap: toonGrad, flatShading: true }), 0.18);
+
+    // Solid black back panel (covers upper back & shoulder blades cleanly)
+    const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.46 * wide, 0.25, 0.085), vestMat);
+    backPanel.position.set(0, 0.225, -0.125 * wide);
+    backPanel.castShadow = true;
+    attachAnimeOutline(backPanel, 0.008);
+    chest.add(backPanel);
+
+    // Left & right cropped black front vest halves leaving WIDE BARE MUSCULAR CHEST down the center!
     [-1, 1].forEach((side) => {
-      const pad = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.056, 8, 14), rollMat);
-      pad.position.set(side * 0.21 * wide, 0.28, 0.01);
-      pad.rotation.y = Math.PI / 2;
-      chest.add(pad);
+      const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(0.115 * wide, 0.23, 0.295 * wide), vestMat);
+      sidePanel.position.set(side * 0.205 * wide, 0.225, -0.002);
+      sidePanel.rotation.y = side * 0.14;
+      sidePanel.castShadow = true;
+      attachAnimeOutline(sidePanel, 0.007);
+      chest.add(sidePanel);
+
+      const frontTab = new THREE.Mesh(new THREE.BoxGeometry(0.085 * wide, 0.22, 0.068), vestMat);
+      frontTab.position.set(side * 0.132 * wide, 0.22, 0.138 * wide);
+      frontTab.rotation.y = side * 0.24;
+      frontTab.castShadow = true;
+      attachAnimeOutline(frontTab, 0.007);
+      chest.add(frontTab);
+
+      // Iconic puffy curved croissant shoulder-roll bolster arching OVER each shoulder from front to back!
+      const rollCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.095 * wide, 0.11, 0.158 * wide),
+        new THREE.Vector3(side * 0.128 * wide, 0.27, 0.155 * wide),
+        new THREE.Vector3(side * 0.165 * wide, 0.365, 0.04),
+        new THREE.Vector3(side * 0.162 * wide, 0.35, -0.10),
+        new THREE.Vector3(side * 0.122 * wide, 0.22, -0.168 * wide),
+      ]);
+      const rollMesh = new THREE.Mesh(new THREE.TubeGeometry(rollCurve, 18, 0.046 * wide, 10, false), rollMat);
+      rollMesh.castShadow = true;
+      attachAnimeOutline(rollMesh, 0.006);
+      chest.add(rollMesh);
+
+      // Extra puffy outer croissant shoulder cap flanking the deltoid
+      const capCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.215 * wide, 0.30, 0.12 * wide),
+        new THREE.Vector3(side * 0.255 * wide, 0.345, 0.0),
+        new THREE.Vector3(side * 0.215 * wide, 0.295, -0.12 * wide),
+      ]);
+      const capMesh = new THREE.Mesh(new THREE.TubeGeometry(capCurve, 10, 0.042 * wide, 8, false), rollMat);
+      capMesh.castShadow = true;
+      attachAnimeOutline(capMesh, 0.006);
+      chest.add(capMesh);
     });
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.036, 7, 14), rollMat);
-    collar.position.set(0, 0.35, 0.01);
-    collar.rotation.x = Math.PI / 2;
-    chest.add(collar);
+
+    // Rear curved collar trim hugging the nape/sides of the neck (leaving front V wide open!)
+    const collarCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.12 * wide, 0.345, 0.06),
+      new THREE.Vector3(-0.115 * wide, 0.365, -0.09),
+      new THREE.Vector3(0, 0.372, -0.135),
+      new THREE.Vector3(0.115 * wide, 0.365, -0.09),
+      new THREE.Vector3(0.12 * wide, 0.345, 0.06),
+    ]);
+    const collarTrim = new THREE.Mesh(new THREE.TubeGeometry(collarCurve, 12, 0.032 * wide, 8, false), rollMat);
+    collarTrim.castShadow = true;
+    chest.add(collarTrim);
   } else if (cfg.outfitType === 'ARMOR') {
     // Saiyan / C-16 Battle Armor chestplate + gold/yellow shoulder straps!
     const armorColor = style === 'VEGETA' ? 0xf2f2f6 : style === 'CABBA' ? 0xd2d6dc : style === 'BROLY' ? 0x1b1d24 : cfg.clothColor;
@@ -1883,7 +1940,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
   chest.add(neck);
 
   // Subtle exposed upper chest / clavicle patch directly inside V-neck
-  if (cfg.outfitType === 'GI' && !cfg.isBareChest && style !== 'FAT_BUU') {
+  if (cfg.outfitType === 'GI' && !cfg.isBareChest && style !== 'FAT_BUU' && style !== 'EVIL_BUU') {
     const clav = new THREE.Mesh(
       createLoftedGeometry(
         [
@@ -1989,7 +2046,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       joint.add(sleeve);
     }
 
-    const upperArmMat = (style === 'BURTER' || style === 'RECOOME' || style === 'JEICE')
+    const upperArmMat = (style === 'BURTER' || style === 'RECOOME' || style === 'JEICE' || style === 'GAS')
       ? secMat
       : cfg.isLongSleeve
         ? clothTorsoMat
@@ -2011,7 +2068,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
 
     const foreMat = (style === 'RADITZ' || style === 'BARDOCK')
       ? wristMat
-      : style === 'BURTER'
+      : (style === 'BURTER' || style === 'GAS')
         ? secMat
         : cfg.isLongSleeve
           ? clothTorsoMat
@@ -2740,12 +2797,15 @@ export function buildCharacterHair(
     crest.position.set(0, 0.145, 0.075);
     hairGroup.add(crest);
 
-  // --- BUU / FAT_BUU: Curved pink head tentacle ---
-  } else if (style === 'BUU' || style === 'FAT_BUU') {
-    const tentGeo = createCurvedSpikeGeometry(0.38, 0.055, 0.055, 0, -0.24, 5);
+  // --- BUU / FAT_BUU / EVIL_BUU: Curved head tentacle ---
+  } else if (style === 'BUU' || style === 'FAT_BUU' || style === 'EVIL_BUU') {
+    const tLen = style === 'BUU' ? 0.50 : style === 'EVIL_BUU' ? 0.44 : 0.36;
+    const tRad = style === 'EVIL_BUU' ? 0.044 : 0.056;
+    const tentGeo = createCurvedSpikeGeometry(tLen, tRad, tRad, 0, style === 'BUU' ? -0.32 : -0.26, 6);
     const tent = new THREE.Mesh(tentGeo, skinMat);
-    tent.position.set(0, 0.15, -0.02);
-    tent.rotation.x = -0.35;
+    tent.position.set(0, 0.145, -0.02);
+    tent.rotation.x = style === 'BUU' ? -0.45 : -0.38;
+    tent.userData.isBaseBuuTentacle = true;
     hairGroup.add(tent);
 
   // --- BEERUS / DYSPO: Tall sculpted wide pointed cat/rabbit ears with pink inner triangles! ---

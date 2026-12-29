@@ -576,30 +576,54 @@ export class CharacterController {
               break;
           case 'FRIEZA':
               this.forms = [
-                  makeForm('Final Form', 0, 1.16, 1.25, 0xffffff, 0x9333ea, 0, [
-                      sp('Death Beam', 'BEAM', 20, 0xc026d3, 0xffffff, 0.85, 68, 520),
-                      sp('Nova Strike', 'RUSH', 26, 0xa855f7, 0xffffff, 1.2, 84, 220),
-                      sp('Death Ball', 'SPHERE', 38, 0x9333ea, 0x180028, 2.4, 122, 1020),
-                      sp('Emperor Barrage', 'BEAM', 34, 0xd946ef, 0xffffff, 1.4, 104, 660),
-                  ]),
-                  makeForm('Full Power', 40, 1.40, 1.12, 0xffffff, 0xa855f7, 0, [
-                      sp('Dual Death Beam', 'BEAM', 22, 0xc026d3, 0xffffff, 1.2, 80, 560),
-                      sp('Tyrant Rush', 'RUSH', 26, 0xa855f7, 0xffffff, 1.3, 94, 220),
-                      sp('Supernova', 'SPHERE', 40, 0xf97316, 0xffd700, 2.9, 136, 1080),
-                      sp('Nova Strike Dragon', 'DRAGON_FIST', 42, 0xc026d3, 0xffffff, 2.1, 142, 360),
-                  ], 1.18),
-                  makeForm('Golden', 80, 1.75, 1.46, 0xffd700, 0xffd700, 1, [
-                      sp('Emperor Beam', 'BEAM', 24, 0xffd700, 0xffffff, 1.55, 94, 520),
-                      sp('Golden Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.45, 108, 190),
-                      sp('Golden Death Ball', 'SPHERE', 40, 0xfacc15, 0x7e22ce, 2.8, 138, 920),
+                  makeForm('1st Form', 0, 1.0, 1.08, 0xffffff, 0xc084fc, 0, [
+                      sp('Death Beam', 'BEAM', 18, 0xc026d3, 0xffffff, 0.8, 60, 480),
+                      sp('Tyrant Rush', 'RUSH', 24, 0xa855f7, 0xffffff, 1.05, 76, 220),
+                      sp('Death Ball', 'SPHERE', 36, 0x9333ea, 0x180028, 2.2, 114, 1020),
+                      sp('Supernova', 'SPHERE', 40, 0xf97316, 0xffd700, 2.6, 128, 1080),
+                  ], 0.86),
+                  makeForm('2nd Form', 25, 1.12, 1.06, 0xffffff, 0xc084fc, 0, [
+                      sp('Death Beam', 'BEAM', 20, 0xc026d3, 0xffffff, 0.82, 64, 480),
+                      sp('Tyrant Rush', 'RUSH', 25, 0xa855f7, 0xffffff, 1.15, 80, 220),
+                      sp('Death Ball', 'SPHERE', 37, 0x9333ea, 0x180028, 2.3, 118, 1000),
+                      sp('Emperor Barrage', 'BEAM', 32, 0xd946ef, 0xffffff, 1.3, 98, 640),
+                  ], 1.24),
+                  makeForm('3rd Form', 45, 1.2, 1.22, 0xffffff, 0xd946ef, 0, [
+                      sp('Death Beam', 'BEAM', 20, 0xc026d3, 0xffffff, 0.84, 68, 460),
+                      sp('Emperor Barrage', 'BEAM', 30, 0xd946ef, 0xffffff, 1.35, 96, 560),
+                      sp('Nova Strike', 'RUSH', 26, 0xa855f7, 0xffffff, 1.2, 84, 210),
+                      sp('Death Ball', 'SPHERE', 38, 0x9333ea, 0x180028, 2.4, 122, 980),
+                  ], 1.28),
+                  makeForm('Final Form', 65, 1.28, 1.32, 0xffffff, 0x9333ea, 0, [
+                      sp('Death Beam', 'BEAM', 20, 0xc026d3, 0xffffff, 0.85, 72, 460),
+                      sp('Nova Strike', 'RUSH', 26, 0xa855f7, 0xffffff, 1.2, 88, 210),
+                      sp('Death Ball', 'SPHERE', 38, 0x9333ea, 0x180028, 2.4, 126, 980),
+                      sp('Emperor Barrage', 'BEAM', 34, 0xd946ef, 0xffffff, 1.4, 108, 640),
+                  ], 0.94),
+                  makeForm('Full Power', 85, 1.46, 1.20, 0xffffff, 0xa855f7, 0, [
+                      sp('Dual Death Beam', 'BEAM', 22, 0xc026d3, 0xffffff, 1.2, 84, 520),
+                      sp('Tyrant Rush', 'RUSH', 26, 0xa855f7, 0xffffff, 1.3, 98, 210),
+                      sp('Supernova', 'SPHERE', 40, 0xf97316, 0xffd700, 2.9, 138, 1040),
+                      sp('Nova Strike Dragon', 'DRAGON_FIST', 42, 0xc026d3, 0xffffff, 2.1, 144, 340),
+                  ], 1.16),
+                  makeForm('Mecha Frieza', 105, 1.56, 1.34, 0xd8dce4, 0xd946ef, 0, [
+                      sp('Death Beam', 'BEAM', 22, 0xef4444, 0xffffff, 0.88, 86, 440),
+                      sp('Nova Strike', 'RUSH', 27, 0x94a3b8, 0xef4444, 1.3, 100, 200),
+                      sp('Supernova', 'SPHERE', 40, 0xf97316, 0xef4444, 2.8, 136, 980),
+                      sp('Imperial Strike', 'DRAGON_FIST', 42, 0x94a3b8, 0xd946ef, 2.1, 146, 320),
+                  ], 0.98),
+                  makeForm('Golden', 125, 1.82, 1.48, 0xffd700, 0xffd700, 1, [
+                      sp('Emperor Beam', 'BEAM', 24, 0xffd700, 0xffffff, 1.55, 96, 500),
+                      sp('Golden Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.45, 110, 190),
+                      sp('Golden Death Ball', 'SPHERE', 40, 0xfacc15, 0x7e22ce, 2.8, 140, 900),
                       sp('Imperial Strike', 'DRAGON_FIST', 44, 0xffd700, 0xc026d3, 2.3, 152, 320),
-                  ]),
-                  makeForm('Black', 120, 2.15, 1.58, 0x22222a, 0xa855f7, 1, [
-                      sp('Black Death Beam', 'BEAM', 26, 0x9333ea, 0x111118, 1.85, 104, 480),
-                      sp('Eclipse Rush', 'RUSH', 28, 0x7e22ce, 0xffffff, 1.6, 120, 170),
-                      sp('Black Supernova', 'SPHERE', 42, 0x3b0764, 0xd946ef, 3.2, 150, 900),
-                      sp('Void Emperor', 'DRAGON_FIST', 45, 0x9333ea, 0x000000, 2.5, 162, 300),
-                  ]),
+                  ], 1.0),
+                  makeForm('Black', 145, 2.20, 1.60, 0x22222a, 0xa855f7, 1, [
+                      sp('Black Death Beam', 'BEAM', 26, 0x9333ea, 0x111118, 1.85, 106, 460),
+                      sp('Eclipse Rush', 'RUSH', 28, 0x7e22ce, 0xffffff, 1.6, 122, 170),
+                      sp('Black Supernova', 'SPHERE', 42, 0x3b0764, 0xd946ef, 3.2, 152, 880),
+                      sp('Void Emperor', 'DRAGON_FIST', 45, 0x9333ea, 0x000000, 2.5, 164, 300),
+                  ], 1.06),
               ];
               break;
           case 'CELL':
@@ -625,13 +649,59 @@ export class CharacterController {
                       sp('Illusion Rush', 'RUSH', 26, 0xff1493, 0xffffff, 1.2, 88, 220),
                       sp('Human Extinction', 'SPHERE', 38, 0xff69b4, 0xffffff, 2.5, 124, 960),
                       sp('Vice Shout', 'BEAM', 34, 0xec4899, 0xffffff, 1.65, 106, 720),
-                  ]),
-                  makeForm('Kid Buu', 80, 1.62, 1.44, 0xff69b4, 0xff1493, 0, [
+                  ], 1.04),
+                  makeForm('Buuccolo', 35, 1.36, 1.24, 0xf472b6, 0xa855f7, 0, [
+                      sp('Special Beam', 'BEAM', 22, 0xfacc15, 0xffffff, 1.35, 82, 640),
+                      sp('Illusion Rush', 'RUSH', 26, 0xa855f7, 0xffffff, 1.25, 92, 210),
+                      sp('Human Extinction', 'SPHERE', 38, 0xff69b4, 0xffffff, 2.6, 128, 920),
+                      sp('Vice Shout', 'BEAM', 34, 0xec4899, 0xffffff, 1.7, 110, 680),
+                  ], 1.06),
+                  makeForm('Buutenks', 65, 1.56, 1.34, 0xf472b6, 0xfacc15, 0, [
+                      sp('Super Ghost Kamehameha', 'BEAM', 24, 0xff69b4, 0xfacc15, 1.6, 90, 620),
+                      sp('Illusion Rush', 'RUSH', 26, 0xfacc15, 0xffffff, 1.35, 100, 195),
+                      sp('Galactic Donut', 'SPHERE', 40, 0xfacc15, 0xffffff, 2.8, 134, 880),
+                      sp('Vice Shout', 'BEAM', 36, 0xec4899, 0xfacc15, 1.85, 116, 660),
+                  ], 1.08),
+                  makeForm('Buuhan', 95, 1.76, 1.40, 0xf472b6, 0xef4444, 0, [
+                      sp('Super Kamehameha', 'BEAM', 26, 0x00e5ff, 0xffffff, 1.85, 98, 600),
+                      sp('Savage Buu Rush', 'RUSH', 28, 0xef4444, 0xffffff, 1.45, 108, 185),
+                      sp('Super Ghost Kamikaze', 'SPHERE', 42, 0xff69b4, 0xef4444, 3.0, 142, 920),
+                      sp('Vice Shout', 'BEAM', 38, 0xef4444, 0xffffff, 2.0, 124, 660),
+                  ], 1.1),
+                  makeForm('Kid Buu', 120, 1.88, 1.52, 0xff69b4, 0xff1493, 0, [
                       sp('Kamehameha', 'BEAM', 22, 0xff69b4, 0xffffff, 1.55, 86, 560),
                       sp('Savage Buu Rush', 'RUSH', 26, 0xff1493, 0xffffff, 1.4, 104, 180),
                       sp('Planet Burst', 'SPHERE', 42, 0xff1493, 0x1a0014, 3.1, 144, 980),
                       sp('Mystic Vanish Strike', 'DRAGON_FIST', 44, 0xff69b4, 0xffffff, 2.25, 148, 320),
                   ], 0.85),
+              ];
+              break;
+          case 'KALE':
+              this.forms = [
+                  makeForm('Base', 0, 1.02, 1.08, 0x16141a, 0x22c55e, 0, [
+                      sp('Gigantic Impact', 'BEAM', 20, 0x22c55e, 0xd9f99d, 1.2, 66, 680),
+                      sp('Rampage Rush', 'RUSH', 24, 0x4ade80, 0xffffff, 1.1, 78, 220),
+                      sp('Blaster Meteor', 'SPHERE', 36, 0x16a34a, 0xd9f99d, 2.3, 114, 940),
+                      sp('Berserk Fury', 'RUSH', 28, 0x22c55e, 0xffffff, 1.35, 96, 260),
+                  ], 0.88),
+                  makeForm('SSJ', 35, 1.30, 1.24, 0xfacc15, 0xffe033, 1, [
+                      sp('Gigantic Impact', 'BEAM', 22, 0xffe033, 0xffffff, 1.4, 78, 640),
+                      sp('Rampage Rush', 'RUSH', 26, 0xfacc15, 0xffffff, 1.25, 88, 200),
+                      sp('Blaster Meteor', 'SPHERE', 38, 0x84cc16, 0xfef08a, 2.5, 124, 920),
+                      sp('Berserk Fury', 'DRAGON_FIST', 38, 0xffe033, 0x4ade80, 1.9, 122, 320),
+                  ], 0.94),
+                  makeForm('LSSJ Berserk', 75, 1.72, 1.22, 0x64d632, 0x4ade80, 1, [
+                      sp('Gigantic Roar', 'BEAM', 26, 0x4ade80, 0xd9f99d, 1.95, 98, 640),
+                      sp('Savage Lariat', 'RUSH', 28, 0x64d632, 0xffffff, 1.5, 110, 210),
+                      sp('Planet Crusher', 'SPHERE', 42, 0x22c55e, 0xd9f99d, 3.0, 144, 960),
+                      sp('Berserk Dragon', 'DRAGON_FIST', 44, 0x4ade80, 0xffffff, 2.4, 152, 320),
+                  ], 1.32, 0xffffff),
+                  makeForm('LSSJ Controlled', 110, 1.88, 1.44, 0x4cd45c, 0x84cc16, 1, [
+                      sp('Gigantic Burst', 'BEAM', 26, 0x84cc16, 0xffffff, 1.85, 102, 580),
+                      sp('Rampage Rush', 'RUSH', 28, 0x4cd45c, 0xfef08a, 1.45, 114, 180),
+                      sp('Super Omega Blaster', 'SPHERE', 42, 0x4ade80, 0xd9f99d, 2.9, 146, 900),
+                      sp('Berserk Dragon', 'DRAGON_FIST', 44, 0x84cc16, 0xffffff, 2.35, 156, 300),
+                  ], 1.06, 0x22c55e),
               ];
               break;
           case 'BROLY':
@@ -854,13 +924,13 @@ export class CharacterController {
                       ));
                   }
               }
-              if (['GOTEN', 'KID_TRUNKS', 'CAULIFLA', 'KALE', 'KEFLA', 'GOTENKS'].includes(style)) {
+              if (['GOTEN', 'KID_TRUNKS', 'CAULIFLA', 'KEFLA', 'GOTENKS'].includes(style)) {
                   const isKameKid = style === 'GOTEN' || style === 'GOTENKS';
                   formsList.push(makeForm('SSJ', 45, 1.38, 1.28, 0xffd700, 0xffe033, 1, [
-                      sp(isKameKid ? 'Super Kamehameha' : style === 'CAULIFLA' ? 'Super Crush Cannon' : style === 'KALE' ? 'Legendary Gigantic Roar' : style === 'KEFLA' ? 'Gigantic Burst Max' : 'Super Double Buster', 'BEAM', 24, 0xffe033, 0xffffff, 1.5, 84, 620),
+                      sp(isKameKid ? 'Super Kamehameha' : style === 'CAULIFLA' ? 'Super Crush Cannon' : style === 'KEFLA' ? 'Gigantic Burst Max' : 'Super Double Buster', 'BEAM', 24, 0xffe033, 0xffffff, 1.5, 84, 620),
                       sp('Full-Power Rush', 'RUSH', 28, 0xffd700, 0xffffff, 1.35, 98, 200),
-                      sp('Gigantic Blast', 'SPHERE', 38, style === 'KALE' || style === 'KEFLA' ? 0x22c55e : 0xfacc15, 0xffffff, 2.6, 128, 880),
-                      sp(style === 'KALE' || style === 'KEFLA' ? 'Berserk Blast' : 'Super Strike', style === 'KALE' || style === 'KEFLA' ? 'BEAM' : 'DRAGON_FIST', 42, 0xffd700, 0xffffff, 2.0, 142, 520),
+                      sp('Gigantic Blast', 'SPHERE', 38, style === 'KEFLA' ? 0x22c55e : 0xfacc15, 0xffffff, 2.6, 128, 880),
+                      sp(style === 'KEFLA' ? 'Berserk Blast' : 'Super Strike', style === 'KEFLA' ? 'BEAM' : 'DRAGON_FIST', 42, 0xffd700, 0xffffff, 2.0, 142, 520),
                   ]));
               }
               if (['TOPPO', 'DYSPO', 'MORO', 'GRANOLAH'].includes(style)) {

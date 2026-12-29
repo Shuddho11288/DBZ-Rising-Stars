@@ -9,19 +9,26 @@ import { buildCustomBeam, buildCustomSphere, buildAuraAvatar, buildBoltMesh, bui
 export const VILLAIN_ATTACKS: Record<string, UniqueAttackDef> = {
   // --- FRIEZA ---
   'Death Beam': {
-    id: 'Death Beam', tag: 'VOLLEY', chargeMs: 260, durationMs: 980, signature: 'Arrogant upright single-finger laser firing 3 razor piercing bolts',
+    id: 'Death Beam', tag: 'BEAM', chargeMs: 260, durationMs: 1180, signature: 'Arrogant upright single-finger razor-thin piercing laser rod',
     pose: ({ r, lerpRot, upright, stance, straightArms }) => {
       upright(0.02); straightArms(); lerpRot(r.spine, -0.04, -0.36, 0, 0.42);
-      lerpRot(r.rArm, -1.62, 0.06, 0.08, 0.52); lerpRot(r.lArm, 0.34, -0.3, -0.4, 0.35); stance(0.14, 0.24, 0.16);
+      lerpRot(r.rArm, -1.62, 0.04, 0.04, 0.52); lerpRot(r.lArm, 0.34, -0.3, -0.4, 0.35); stance(0.14, 0.24, 0.16);
     },
     execute: (ctx) => {
       ctx.soundCharge();
-      [0, 1, 2].forEach(i => ctx.schedule(() => {
-        ctx.soundBeam(); ctx.shake(0.35);
-        const bolt = buildBoltMesh(ctx.special.colorMain, ctx.special.colorCore, 'LASER');
-        const sp = ctx.char.position.clone().add(new THREE.Vector3(0, 1.38, 0)).addScaledVector(ctx.aimDir(), 1.2);
-        ctx.spawnProjectile({ mesh: bolt, pos: sp, vel: ctx.aimDir(sp).multiplyScalar(62), damage: ctx.special.damage / 3, life: 1.4, radius: 1.15, homing: 2.0, colorMain: ctx.special.colorMain });
-      }, 220 + i * 175));
+      ctx.schedule(() => {
+        ctx.soundBeam(); ctx.shake(0.55);
+        const beam = buildCustomBeam({
+          colorMain: ctx.special.colorMain,
+          colorCore: ctx.special.colorCore,
+          scale: ctx.special.scale,
+          isThinRod: true,
+          ringCount: 0,
+          sparkCount: 0,
+          flareScale: 0.48,
+        });
+        ctx.attachBeam(beam, 1.38, 860, 0.92);
+      }, ctx.chargeMs);
     },
   },
 

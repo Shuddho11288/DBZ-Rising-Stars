@@ -182,13 +182,13 @@ export function buildStandardBeam(special: SpecialAttack): THREE.Group {
 export function buildDeathBeamBolt(special: SpecialAttack): THREE.Group {
     const g = new THREE.Group();
     const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.16, 0.16, 6.8, 10),
+        new THREE.CylinderGeometry(0.068, 0.068, 13.5, 10),
         new THREE.MeshBasicMaterial({ color: special.colorCore })
     );
     core.rotation.x = Math.PI / 2;
     const glow = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.42, 0.50, 7.2, 12, 1, true),
-        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.76, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.CylinderGeometry(0.175, 0.19, 14.0, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.72, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     glow.rotation.x = Math.PI / 2;
     g.add(core, glow);

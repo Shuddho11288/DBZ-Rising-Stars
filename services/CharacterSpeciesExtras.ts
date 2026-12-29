@@ -457,7 +457,21 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       break;
     }
     case 'KING_KAI': {
-      addNamekianAntennae(head, toonMat(0x283244, toonGrad));
+      // Iconic King Kai TWO TALL CURVING BLACK ANTENNAE mounted proudly on TOP of his skull (NOT buried in face!)
+      const antMat = toonMat(0x16161c, toonGrad);
+      [-1, 1].forEach((side) => {
+        const antCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.048, 0.165, 0.02),
+          new THREE.Vector3(side * 0.095, 0.29, 0.045),
+          new THREE.Vector3(side * 0.145, 0.40, 0.02),
+          new THREE.Vector3(side * 0.185, 0.46, -0.02),
+        ]);
+        const stalk = new THREE.Mesh(new THREE.TubeGeometry(antCurve, 12, 0.015, 7, false), antMat);
+        head.add(stalk);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), antMat);
+        bulb.position.set(side * 0.185, 0.46, -0.02);
+        head.add(bulb);
+      });
       // Distinct King Kai sleek blue-silver rounded aviator shades (proud of fat head z ~ 0.190, totally different from Roshi!)
       const kkRim = toonMat(0x7ca8d8, toonGrad);
       const kkLens = toonMat(0x0c1420, toonGrad);
@@ -714,11 +728,42 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       break;
     }
     case 'GAS': {
+      // Pointed teal alien ears
+      addPointedEars(head, skinPlainMat, 0.95);
+      // Canon Heeter mind-restraint forehead headband with small ivory bone plates (auto-hidden when Awakened!)
+      const bandGroup = new THREE.Group();
+      bandGroup.userData.isCapOrHat = true;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.018, 6, 18), toonMat(0x262834, toonGrad));
+      band.rotation.x = Math.PI / 2;
+      band.position.set(0, 0.078, 0.004);
+      bandGroup.add(band);
+      const boneMat = toonMat(0xe8dec2, toonGrad);
+      [-0.08, 0, 0.08].forEach((bx) => {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.044, 0.024), boneMat);
+        plate.position.set(bx, 0.082, 0.156 - Math.abs(bx) * 0.18);
+        bandGroup.add(plate);
+      });
+      head.add(bandGroup);
+      // Gold-trimmed Heeter Force jacket lapels & coat tails
+      const goldTrim = toonMat(0xf0c438, toonGrad);
+      const redCoat = toonMat(0xb8242c, toonGrad);
+      const coatCollar = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.026, 6, 14), goldTrim);
+      coatCollar.rotation.x = Math.PI / 2;
+      coatCollar.position.set(0, 0.34, 0);
+      chest.add(coatCollar);
+      const patch = new THREE.Mesh(
+        new THREE.CircleGeometry(0.046, 12),
+        new THREE.MeshBasicMaterial({ map: getChestEmblemTexture('H', '#f0c438', '#262834'), transparent: true })
+      );
+      patch.position.set(0.095, 0.21, 0.164);
+      chest.add(patch);
+      // Base crimson jacket tails (Awakened adds longer tails!)
       [-1, 1].forEach((side) => {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.16, 6), toonMat(0x283244, toonGrad));
-        horn.position.set(side * 0.115, 0.15, 0.03);
-        horn.rotation.z = side * -0.4;
-        head.add(horn);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.30, 0.045), redCoat);
+        tail.position.set(side * 0.11, -0.10, -0.125);
+        tail.rotation.x = 0.14;
+        tail.userData.isBaseChestExtra = true;
+        hips.add(tail);
       });
       break;
     }
@@ -800,18 +845,35 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
     // --- MOVIES & SPECIALS ---
     case 'COOLER':
     case 'METAL_COOLER': {
-      const domeMat = toonMat(0x6b3a9c, toonGrad);
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.128, 12, 10), domeMat);
-      dome.scale.set(0.95, 0.65, 1.12);
-      dome.position.set(0, 0.1, -0.01);
+      const isMetal = style === 'METAL_COOLER';
+      const domeHex = isMetal ? 0xdce8f8 : 0x8238c8;
+      const domeMat = new THREE.MeshToonMaterial({
+        color: domeHex,
+        emissive: isMetal ? 0x38bdf8 : 0x421478,
+        emissiveIntensity: isMetal ? 0.22 : 0.18,
+        gradientMap: toonGrad,
+      });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 12), domeMat);
+      dome.scale.set(0.98, 0.68, 1.15);
+      dome.position.set(0, 0.104, -0.01);
       head.add(dome);
+      // Iconic glossy sapphire-blue forehead dome gem!
+      const gem = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 10, 10),
+        new THREE.MeshBasicMaterial({ color: isMetal ? 0x38bdf8 : 0x22a8ff })
+      );
+      gem.scale.set(0.9, 1.15, 0.55);
+      gem.position.set(0, 0.118, 0.134);
+      head.add(gem);
+      // High-contrast pearl-white ear armor pods + bright royal-purple curved tail!
+      const podMat = toonMat(isMetal ? 0xdce8f8 : 0xf6f6fc, toonGrad);
       [-1, 1].forEach((side) => {
-        const pod = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), domeMat);
-        pod.scale.set(0.45, 0.9, 0.9);
-        pod.position.set(side * 0.145, 0.01, -0.01);
+        const pod = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), podMat);
+        pod.scale.set(0.45, 0.92, 0.92);
+        pod.position.set(side * 0.148, 0.012, -0.01);
         head.add(pod);
       });
-      addCurvedTail(hips, 0x8b4cb8, toonGrad, 1.24, 0.036);
+      addCurvedTail(hips, isMetal ? 0xb4c6dc : 0x8238c8, toonGrad, 1.28, 0.038);
       break;
     }
     case 'JANEMBA': {
@@ -1077,6 +1139,24 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       const earPod = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.075, 0.075), toonMat(0xe2e4e8, toonGrad));
       earPod.position.set(0.165, 0.028, 0.03);
       head.add(earPod);
+      break;
+    }
+    case 'EVIL_BUU': {
+      // Canon gaunt dark charcoal-brown cape draped behind Evil Buu's vest
+      addRoyalCape(chest, 0x282430, wide * 0.92, toonGrad, 1.05);
+      break;
+    }
+    case 'MORO': {
+      // Long pointed furry blue-grey goat ears, thick white shoulder fur mantle, dark tattered navy sorcerer cape!
+      addPointedEars(head, skinPlainMat, 1.32);
+      const furMat = toonMat(0xeef2f8, toonGrad, true);
+      [-1, 1].forEach((side) => {
+        const furPad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.28), furMat);
+        furPad.position.set(side * 0.24 * wide, 0.34, -0.01);
+        furPad.rotation.z = side * -0.18;
+        chest.add(furPad);
+      });
+      addRoyalCape(chest, 0x1e2436, wide * 1.08, toonGrad, 1.22);
       break;
     }
     default:

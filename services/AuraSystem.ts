@@ -511,6 +511,8 @@ export class CharacterAuraSystem {
   private smearMesh: THREE.Mesh;
   private smearMat: THREE.MeshBasicMaterial;
   private smearTimer = 0;
+  private smearMaxTimer = 0.09;
+  private smearPeakOpacity = 0.48;
 
   private intensity = 0;
   private dashIntensity = 0;
@@ -812,7 +814,7 @@ export class CharacterAuraSystem {
     this.smearGroup = new THREE.Group();
     this.smearGroup.position.set(0, 1.25, 0.58);
     parent.add(this.smearGroup);
-    const smearGeo = new THREE.RingGeometry(0.62, 1.28, 18, 1, -Math.PI * 0.48, Math.PI * 0.96);
+    const smearGeo = new THREE.RingGeometry(0.84, 1.12, 20, 1, -Math.PI * 0.42, Math.PI * 0.84);
     this.smearMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
@@ -827,15 +829,17 @@ export class CharacterAuraSystem {
   }
 
   public triggerSmear(angleZ: number, colorHex: number, scale = 1.0) {
-    this.smearTimer = 0.12;
+    this.smearMaxTimer = 0.09;
+    this.smearTimer = this.smearMaxTimer;
+    this.smearPeakOpacity = 0.48;
     this.smearMesh.rotation.set(
-      (Math.random() - 0.5) * 0.55,
       (Math.random() - 0.5) * 0.45,
+      (Math.random() - 0.5) * 0.35,
       angleZ
     );
     this.smearMesh.scale.setScalar(scale);
     this.smearMat.color.setHex(colorHex);
-    this.smearMat.opacity = 0.98;
+    this.smearMat.opacity = this.smearPeakOpacity;
   }
 
   private regenerateLightningArc(line: THREE.Line) {
@@ -1082,7 +1086,8 @@ export class CharacterAuraSystem {
     // Fade melee smear slash arc
     if (this.smearTimer > 0) {
       this.smearTimer -= dt;
-      this.smearMat.opacity = Math.max(0, (this.smearTimer / 0.12) * 0.98);
+      const ratio = Math.max(0, this.smearTimer / this.smearMaxTimer);
+      this.smearMat.opacity = ratio * this.smearPeakOpacity;
       this.smearMesh.visible = true;
     } else {
       this.smearMesh.visible = false;

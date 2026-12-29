@@ -159,7 +159,7 @@ export class CharacterController {
             [CharacterState.SPECIAL_RUSH]: 0.1,
             [CharacterState.DRAGON_FIST]: 0.0,
         };
-        this.auraSystem.triggerSmear(angleMap[state] ?? 0, form.auraColor, isBig ? 1.65 : 1.2);
+        this.auraSystem.triggerSmear(angleMap[state] ?? 0, form.auraColor, isBig ? 1.24 : 0.92);
         this.squashY = isBig ? 0.84 : 0.92;
     }
     if (state === CharacterState.HIT_STUN || state === CharacterState.KNOCKBACK) {

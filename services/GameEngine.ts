@@ -54,6 +54,24 @@ export class GameEngine {
   public projectiles: Projectile[] = [];
   public projectileGroup: THREE.Group;
   public beamClash: BeamClashState | null = null;
+  private beamClashOrb: THREE.Group | null = null;
+  private beamClashFinishApplied: boolean = false;
+  public isTutorial: boolean = false;
+  public tutorialStep: number = 0;
+  private tutorialMoved: number = 0;
+  private tutorialFlewVert: boolean = false;
+  private tutorialDashTime: number = 0;
+  private tutorialChargeTime: number = 0;
+  private tutorialMeleeDone: boolean = false;
+  private tutorialHeavyDone: boolean = false;
+  private tutorialKiHits: number = 0;
+  private tutorialGuarded: boolean = false;
+  private tutorialVanished: boolean = false;
+  private tutorialTransformed: boolean = false;
+  private tutorialSpecialUsed: boolean = false;
+  private tutorialClashDone: boolean = false;
+  private tutorialEnemyTimer: number = 1.4;
+  private tutorialLastSpecialKey: number = 0;
   public cameraShake: number = 0;
   public gameOver: boolean = false;
   public paused: boolean = false;
@@ -723,6 +741,8 @@ export class GameEngine {
       this.afterimages.forEach(a => { this.afterimageGroup.remove(a.group); a.mat.dispose(); });
       this.afterimages = [];
       this.beamClash = null;
+      if (this.beamClashOrb) { this.specialFxGroup.remove(this.beamClashOrb); this.beamClashOrb = null; }
+      this.beamClashFinishApplied = false;
       this.showSpecialMenu = false;
       this.calloutTimer = 0;
       this.jBufferTimer = 0;
@@ -737,6 +757,192 @@ export class GameEngine {
       this.pendingVanishSeq = null;
       this.aiPursuitCooldown = 0;
       this.aiGuardHoldTimer = 0;
+  }
+
+  // --- LIVE INTERACTIVE TUTORIAL MODE ---
+  public static readonly TUTORIAL_STEPS: { id: string; title: string; desktop: string; mobile: string; goal: string }[] = [
+      { id: 'MOVE', title: 'Move & Fly', desktop: 'Move with WASD/Arrows · Hold SPACE to rise · C to descend', mobile: 'Drag the analog stick · Tap UP to rise · DN to descend', goal: 'Fly around and change altitude' },
+      { id: 'DASH', title: 'Super Dash', desktop: 'Hold SHIFT to boost-dash across the sky', mobile: 'Hold R shoulder button to boost-dash toward your rival', goal: 'Hold dash for a short burst' },
+      { id: 'CHARGE', title: 'Ki Charge', desktop: 'Hold L to power up your Ki gauge', mobile: 'Hold CHG next to L to charge your Ki gauge', goal: 'Charge up your Ki aura' },
+      { id: 'MELEE', title: 'Melee & Heavy', desktop: 'Press J to chain melee · Press K for a Heavy launch', mobile: 'Tap □ for melee combos · Tap HVY for a Heavy launch', goal: 'Use a melee combo and a Heavy attack' },
+      { id: 'KI_BLAST', title: 'Ki Blasts', desktop: 'Press U to fire 3D-aimed Ki blasts', mobile: 'Tap △ to fire aimed Ki blasts', goal: 'Fire 2 Ki blasts' },
+      { id: 'DEFENSE', title: 'Guard & Vanish', desktop: 'Hold G to Guard · Press X to Vanishing Step', mobile: 'Hold ○ to Guard · Tap × to Vanishing Step', goal: 'Test Guard and Vanishing Step' },
+      { id: 'SPECIAL', title: 'Transform & Special', desktop: 'Press T to Transform · Hold CTRL + 1–4 for Specials', mobile: 'Tap FORM to Transform · Hold L + Face button for Specials', goal: 'Transform and fire a Special attack' },
+      { id: 'BEAM_CLASH', title: 'Beam Clash', desktop: 'Mash SPACE / J or click rapidly for 4.5s to win the beam struggle!', mobile: 'Tap rapidly anywhere on screen for 4.5s to win!', goal: 'Hold higher % when time hits 0!' },
+  ];
+
+  public startTutorial(initialStep = 0) {
+      this.isTutorial = true;
+      this.isShowcase = false;
+      this.tutorialStep = Math.max(0, Math.min(GameEngine.TUTORIAL_STEPS.length - 1, initialStep));
+      this.resetTutorialProgress();
+      this.buildMap('PLAINS');
+      this.startMatch('GOKU', 'VEGETA', 'PLAINS');
+      this.isTutorial = true; // Preserve flag after startMatch
+      if (this.player) {
+          this.player.ki = this.player.maxKi * 0.6;
+          this.player.surge = this.player.maxSurge;
+      }
+      if (this.tutorialStep > 0) {
+          this.setTutorialStep(this.tutorialStep);
+      }
+      this.showCallout(
+          this.tutorialStep === 7 ? 'BEAM CLASH DRILL' : 'TUTORIAL START',
+          '#38bdf8',
+          1.4
+      );
+  }
+
+  public exitTutorial() {
+      this.isTutorial = false;
+      this.tutorialStep = 0;
+      this.clearCharacters();
+      this.setMenuMode();
+  }
+
+  private resetTutorialProgress() {
+      this.tutorialMoved = 0;
+      this.tutorialFlewVert = false;
+      this.tutorialDashTime = 0;
+      this.tutorialChargeTime = 0;
+      this.tutorialMeleeDone = false;
+      this.tutorialHeavyDone = false;
+      this.tutorialKiHits = 0;
+      this.tutorialGuarded = false;
+      this.tutorialVanished = false;
+      this.tutorialTransformed = false;
+      this.tutorialSpecialUsed = false;
+      this.tutorialClashDone = false;
+      this.tutorialEnemyTimer = 1.2;
+      this.tutorialLastSpecialKey = 0;
+  }
+
+  public setTutorialStep(stepIndex: number) {
+      if (!this.isTutorial) return;
+      const clamped = Math.max(0, Math.min(GameEngine.TUTORIAL_STEPS.length - 1, stepIndex));
+      this.tutorialStep = clamped;
+      this.beamClash = null;
+      if (this.beamClashOrb) { this.specialFxGroup.remove(this.beamClashOrb); this.beamClashOrb = null; }
+      this.clearSpecialState();
+      if (this.player && this.enemy) {
+          const y = this.calculateTerrainHeight(0, 0) + 10;
+          this.player.velocity.set(0, 0, 0);
+          this.enemy.velocity.set(0, 0, 0);
+          this.player.health = this.player.maxHealth;
+          this.enemy.health = this.enemy.maxHealth;
+          this.player.ki = this.player.maxKi;
+          this.enemy.ki = this.enemy.maxKi;
+          this.player.surge = this.player.maxSurge;
+          if (clamped === 7) {
+              this.player.position.set(0, y, 12);
+              this.enemy.position.set(0, y, -12);
+          } else if (clamped === 3 || clamped === 5) {
+              this.player.position.set(0, y, 3.8);
+              this.enemy.position.set(0, y, -3.8);
+          } else {
+              this.player.position.set(0, y, 9);
+              this.enemy.position.set(0, y, -9);
+          }
+          if (this.player.beamMesh) { this.player.mesh.remove(this.player.beamMesh); this.player.beamMesh = null; }
+          if (this.enemy.beamMesh) { this.enemy.mesh.remove(this.enemy.beamMesh); this.enemy.beamMesh = null; }
+          this.player.setState(CharacterState.IDLE);
+          this.enemy.setState(CharacterState.IDLE);
+          this.setYawFacing(this.player, this.enemy.position.x, this.enemy.position.z);
+          this.setYawFacing(this.enemy, this.player.position.x, this.player.position.z);
+      }
+      if (clamped === 2 && this.player) {
+          this.player.ki = 18; // Give player room to visibly charge!
+      }
+      if (clamped === 7) {
+          this.triggerTutorialBeamClash();
+      }
+  }
+
+  public triggerTutorialBeamClash() {
+      if (!this.player || !this.enemy) return;
+      if (this.beamClash) return;
+      const y = Math.max(this.player.position.y, this.calculateTerrainHeight(0, 0) + 10);
+      this.player.position.set(0, y, 12);
+      this.enemy.position.set(0, y, -12);
+      this.player.velocity.set(0, 0, 0);
+      this.enemy.velocity.set(0, 0, 0);
+      this.setYawFacing(this.player, this.enemy.position.x, this.enemy.position.z);
+      this.setYawFacing(this.enemy, this.player.position.x, this.player.position.z);
+      this.ensureClashBeam(this.player, this.enemy, 0x38bdf8, 0xffffff);
+      this.ensureClashBeam(this.enemy, this.player, 0xfacc15, 0xffffff);
+      this.initiateBeamClash();
+  }
+
+  public getTutorialInfo() {
+      if (!this.isTutorial) return null;
+      const def = GameEngine.TUTORIAL_STEPS[this.tutorialStep] || GameEngine.TUTORIAL_STEPS[0];
+      const checks: Record<string, boolean> = {
+          MOVE: this.tutorialMoved > 5.5 && this.tutorialFlewVert,
+          DASH: this.tutorialDashTime >= 0.35,
+          CHARGE: this.tutorialChargeTime >= 0.45,
+          MELEE: this.tutorialMeleeDone && this.tutorialHeavyDone,
+          KI_BLAST: this.tutorialKiHits >= 2,
+          DEFENSE: this.tutorialGuarded && this.tutorialVanished,
+          SPECIAL: this.tutorialTransformed && this.tutorialSpecialUsed,
+          BEAM_CLASH: this.tutorialClashDone,
+      };
+      const done = !!checks[def.id];
+      return {
+          step: this.tutorialStep,
+          totalSteps: GameEngine.TUTORIAL_STEPS.length,
+          id: def.id,
+          title: def.title,
+          desktop: def.desktop,
+          mobile: def.mobile,
+          goal: def.goal,
+          done,
+          checks,
+      };
+  }
+
+  private updateTutorial(dt: number) {
+      if (!this.isTutorial || !this.player || !this.enemy) return;
+      // Non-lethal sparring partner: keep both fighters healthy!
+      if (this.player.health < this.player.maxHealth * 0.45) this.player.health = this.player.maxHealth;
+      if (this.enemy.health < this.enemy.maxHealth * 0.35) this.enemy.health = this.enemy.maxHealth;
+
+      const s = this.tutorialStep;
+      const ps = this.player.state;
+
+      if (s === 0) {
+          this.tutorialMoved += Math.hypot(this.player.velocity.x, this.player.velocity.z) * dt;
+          if (Math.abs(this.player.velocity.y) > 2.2 || this.keys['Space'] || this.keys['KeyC']) this.tutorialFlewVert = true;
+      } else if (s === 1) {
+          if (ps === CharacterState.DASH) this.tutorialDashTime += dt;
+      } else if (s === 2) {
+          if (ps === CharacterState.KI_CHARGE) this.tutorialChargeTime += dt;
+      } else if (s === 3) {
+          if (ps >= CharacterState.ATTACK_LIGHT_1 && ps <= CharacterState.ATTACK_FINISHER) this.tutorialMeleeDone = true;
+          if (ps === CharacterState.ATTACK_HEAVY) this.tutorialHeavyDone = true;
+      } else if (s === 4) {
+          this.player.ki = Math.max(this.player.ki, 40);
+          if (ps === CharacterState.KI_BLAST) {
+              this.tutorialLastSpecialKey += dt;
+              if (this.tutorialLastSpecialKey >= 0.14) { this.tutorialKiHits++; this.tutorialLastSpecialKey = 0; }
+          }
+      } else if (s === 5) {
+          if (ps === CharacterState.GUARD) this.tutorialGuarded = true;
+          if (this.vanishCooldown > 0.05) this.tutorialVanished = true;
+          // Periodic safe sparring strike so players can practice blocking/vanishing
+          this.tutorialEnemyTimer -= dt;
+          if (this.tutorialEnemyTimer <= 0 && !this.beamClash) {
+              this.tutorialEnemyTimer = 2.6;
+              if (this.enemy.state === CharacterState.IDLE) {
+                  this.enemy.setState(CharacterState.ATTACK_LIGHT_1);
+              }
+          }
+      } else if (s === 6) {
+          this.player.ki = Math.max(this.player.ki, 65);
+          if (this.player.currentFormIndex > 0 || ps === CharacterState.TRANSFORM) this.tutorialTransformed = true;
+          if (ps === CharacterState.BEAM_PREP || ps === CharacterState.BEAM_FIRE || ps === CharacterState.SPECIAL_RUSH || ps === CharacterState.SPECIAL_SPHERE_PREP || ps === CharacterState.SPECIAL_SPHERE_FIRE || ps === CharacterState.DRAGON_FIST) {
+              this.tutorialSpecialUsed = true;
+          }
+      }
   }
 
   public setInput(code: string, pressed: boolean) {
@@ -776,6 +982,8 @@ export class GameEngine {
       this.victoryTimer = 0;
       this.paused = false;
       this.beamClash = null;
+      this.beamClashOrb = null;
+      this.beamClashFinishApplied = false;
       this.cameraShake = 0;
       this.cameraFovTarget = 60;
       this.hitstopTimer = 0;
@@ -1206,7 +1414,11 @@ export class GameEngine {
 
     if (!this.gameEnded) {
         this.handlePlayerInput();
-        this.handleAI(dt);
+        if (this.isTutorial) {
+            this.updateTutorial(dt);
+        } else {
+            this.handleAI(dt);
+        }
     }
     
     let playerGround = 0;
@@ -1320,14 +1532,11 @@ export class GameEngine {
   }
   
   public boostBeamClash() {
-      if (!this.beamClash) return;
-      this.beamClash.playerScore = Math.min(100, this.beamClash.playerScore + 7.5);
-      this.beamClash.enemyScore = Math.max(0, 100 - this.beamClash.playerScore);
+      if (!this.beamClash || this.beamClash.phase !== 'STRUGGLE') return;
+      this.beamClash.playerScore = Math.min(95, this.beamClash.playerScore + 5.6);
+      this.beamClash.enemyScore = Math.max(5, 100 - this.beamClash.playerScore);
       this.soundManager.playLightAttack();
-      this.cameraShake = Math.max(this.cameraShake, 0.14);
-      if (this.beamClash.playerScore >= 100 && this.player && this.enemy) {
-          this.endBeamClash(this.player, this.enemy);
-      }
+      this.cameraShake = Math.max(this.cameraShake, 0.18);
   }
 
   private handlePlayerInput() {
@@ -2308,6 +2517,7 @@ export class GameEngine {
                   char.activeSpecialPhase = 'EXEC';
                   this.soundManager.playBeamFire();
                   this.scheduleSpecial(() => {
+                      if (this.beamClash || char.state === CharacterState.BEAM_CLASH) return;
                       if (char.beamMesh === group) {
                           char.mesh.remove(group);
                           char.beamMesh = null;
@@ -2398,6 +2608,7 @@ export class GameEngine {
                   char.setState(CharacterState.IDLE);
                   this.cameraFovTarget = 60;
               }
+              if (this.beamClash) return;
               if (char.beamMesh) {
                   char.mesh.remove(char.beamMesh);
                   char.beamMesh = null;
@@ -2526,6 +2737,7 @@ export class GameEngine {
           char.beamMesh = beamGroup;
 
           this.scheduleSpecial(() => {
+              if (this.beamClash || char.state === CharacterState.BEAM_CLASH) return;
               if (char.beamMesh === beamGroup) {
                   char.mesh.remove(beamGroup);
                   char.beamMesh = null;
@@ -3272,23 +3484,97 @@ export class GameEngine {
       checkBeamHit(p, e); checkBeamHit(e, p);
   }
 
+  private ensureClashBeam(owner: CharacterController, target: CharacterController, fallbackColor: number, fallbackCore: number) {
+      if (owner.beamMesh) return;
+      const spec = owner.activeSpecial ?? owner.getCurrentForm().special ?? {
+          name: 'Energy Wave',
+          kind: 'BEAM' as const,
+          kiCost: 20,
+          colorMain: fallbackColor,
+          colorCore: fallbackCore,
+          scale: 1.0,
+          damage: 40,
+          chargeTime: 300,
+      };
+      const beam = buildStandardBeam({ ...spec, colorMain: spec.colorMain || fallbackColor, colorCore: spec.colorCore || fallbackCore });
+      beam.userData.isCustomBeam = true;
+      this.aimBeamGroupAtTarget(beam, owner, target, 1.28, 0.55);
+      owner.mesh.add(beam);
+      owner.beamMesh = beam;
+  }
+
   private initiateBeamClash() {
       if (!this.player || !this.enemy) return;
       this.soundManager.playBeamClashStart();
-      this.beamClash = { active: true, playerScore: 50, enemyScore: 50, winner: null };
-      this.player.setState(CharacterState.BEAM_CLASH); this.enemy.setState(CharacterState.BEAM_CLASH);
-      this.cameraShake = 0.2;
-      
-      // Spawn particles
+      this.beamClashFinishApplied = false;
+
+      // Ensure both beams stay present and cleanly spaced for an epic tug-of-war!
+      const pPos = this.player.position.clone();
+      const ePos = this.enemy.position.clone();
+      const delta = ePos.clone().sub(pPos);
+      const dist = Math.max(0.1, delta.length());
+      if (dist < 18) {
+          const mid = pPos.clone().lerp(ePos, 0.5);
+          const dir = delta.setY(0).lengthSq() > 0.01 ? delta.setY(0).normalize() : new THREE.Vector3(0, 0, -1);
+          this.player.position.copy(mid).addScaledVector(dir, -10.5);
+          this.enemy.position.copy(mid).addScaledVector(dir, 10.5);
+          this.player.position.y = Math.max(this.player.position.y, mid.y);
+          this.enemy.position.y = Math.max(this.enemy.position.y, mid.y);
+      }
+      this.player.velocity.set(0, 0, 0);
+      this.enemy.velocity.set(0, 0, 0);
+      this.setYawFacing(this.player, this.enemy.position.x, this.enemy.position.z);
+      this.setYawFacing(this.enemy, this.player.position.x, this.player.position.z);
+      this.ensureClashBeam(this.player, this.enemy, this.player.getCurrentForm().auraColor || 0x38bdf8, 0xffffff);
+      this.ensureClashBeam(this.enemy, this.player, this.enemy.getCurrentForm().auraColor || 0xfacc15, 0xffffff);
+
+      this.beamClash = {
+          active: true,
+          phase: 'STRUGGLE',
+          timeLeft: 4.5,
+          totalDuration: 4.5,
+          finishTimer: 0,
+          playerScore: 50,
+          enemyScore: 50,
+          winner: null,
+      };
+      this.player.setState(CharacterState.BEAM_CLASH);
+      this.enemy.setState(CharacterState.BEAM_CLASH);
+      this.cameraShake = 0.25;
+
+      // Persistent glowing energy clash sphere & counter-rotating rings
+      if (this.beamClashOrb) this.specialFxGroup.remove(this.beamClashOrb);
+      const orbGroup = new THREE.Group();
+      const core = new THREE.Mesh(
+          new THREE.SphereGeometry(1.4, 18, 18),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96 })
+      );
+      const aura = new THREE.Mesh(
+          new THREE.SphereGeometry(2.35, 18, 18),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      const ringA = new THREE.Mesh(
+          new THREE.TorusGeometry(2.9, 0.16, 10, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      const ringB = new THREE.Mesh(
+          new THREE.TorusGeometry(3.4, 0.12, 10, 28),
+          new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      ringB.rotation.x = Math.PI * 0.45;
+      orbGroup.add(core, aura, ringA, ringB);
       const center = this.player.position.clone().lerp(this.enemy.position, 0.5);
-      center.y += 1.0;
+      center.y += 1.28;
+      orbGroup.position.copy(center);
+      this.specialFxGroup.add(orbGroup);
+      this.beamClashOrb = orbGroup;
       this.createClashParticles(center);
   }
   
   private createClashParticles(pos: THREE.Vector3) {
       for(let i=0; i<30; i++) {
           const geo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
-          const color = Math.random() > 0.5 ? 0xffff00 : 0x00ffff; // Yellow/Blue for typical clash
+          const color = Math.random() > 0.5 ? 0xffff00 : 0x00ffff;
           const mat = new THREE.MeshBasicMaterial({ color: color, transparent: true });
           const p = new THREE.Mesh(geo, mat);
           p.position.copy(pos);
@@ -3314,25 +3600,105 @@ export class GameEngine {
 
   private resolveBeamClash(dt: number) {
       if (!this.beamClash || !this.player || !this.enemy) return;
-      if (this.beamClash.playerScore >= 100) { this.endBeamClash(this.player, this.enemy); return; }
-      if (this.beamClash.playerScore <= 0) { this.endBeamClash(this.enemy, this.player); return; }
-      const drainRate = this.difficulty === 'EASY' ? 6.5 : this.difficulty === 'HARD' ? 12.5 : 9.0;
-      this.beamClash.playerScore = Math.max(0, Math.min(100, this.beamClash.playerScore - drainRate * dt)); 
-      this.beamClash.enemyScore = Math.max(0, Math.min(100, 100 - this.beamClash.playerScore));
-      if (this.beamClash.playerScore >= 100) this.endBeamClash(this.player, this.enemy);
-      else if (this.beamClash.playerScore <= 0) this.endBeamClash(this.enemy, this.player);
-  }
-  private endBeamClash(winner: CharacterController, loser: CharacterController) {
-      this.beamClash = null; winner.setState(CharacterState.BEAM_FIRE); this.soundManager.playBeamFire();
-      this.showCallout(winner === this.player ? 'BEAM CLASH WON!' : 'OVERPOWERED!', winner === this.player ? '#38bdf8' : '#ef4444', 1.2);
-      const kb = loser.position.clone().sub(winner.position).normalize().multiplyScalar(42);
-      kb.y += 6;
-      loser.takeDamage(48, kb, 60); 
-      setTimeout(() => {
-         if (winner.beamMesh) { winner.mesh.remove(winner.beamMesh); winner.beamMesh = null; }
-         if (loser.beamMesh) { loser.mesh.remove(loser.beamMesh); loser.beamMesh = null; }
-         winner.setState(CharacterState.IDLE);
-      }, 1000);
+      const bc = this.beamClash;
+      const pChest = this.player.position.clone().add(new THREE.Vector3(0, 1.28, 0));
+      const eChest = this.enemy.position.clone().add(new THREE.Vector3(0, 1.28, 0));
+      const totalDist = Math.max(2.0, pChest.distanceTo(eChest));
+
+      // Keep fighters locked upright facing each other while beams rage!
+      this.player.velocity.set(0, 0, 0);
+      if (bc.phase === 'STRUGGLE') {
+          this.enemy.velocity.set(0, 0, 0);
+          this.setYawFacing(this.player, this.enemy.position.x, this.enemy.position.z);
+          this.setYawFacing(this.enemy, this.player.position.x, this.player.position.z);
+          this.ensureClashBeam(this.player, this.enemy, this.player.getCurrentForm().auraColor || 0x38bdf8, 0xffffff);
+          this.ensureClashBeam(this.enemy, this.player, this.enemy.getCurrentForm().auraColor || 0xfacc15, 0xffffff);
+
+          // 4.5-second tug-of-war struggle — whoever has the higher % at 0.0s wins!
+          bc.timeLeft = Math.max(0, bc.timeLeft - dt);
+          const aiPush = this.difficulty === 'EASY' ? 11 : this.difficulty === 'HARD' ? 21 : 16;
+          const wave = Math.sin(performance.now() * 0.005) * 3.5;
+          bc.playerScore = Math.max(5, Math.min(95, bc.playerScore - (aiPush + wave) * dt));
+          bc.enemyScore = 100 - bc.playerScore;
+
+          const ratio = bc.playerScore / 100;
+          const clashPt = pChest.clone().lerp(eChest, ratio);
+          if (this.beamClashOrb) {
+              this.beamClashOrb.position.copy(clashPt);
+              const pulse = 1.0 + Math.sin(performance.now() * 0.025) * 0.16;
+              this.beamClashOrb.scale.setScalar(pulse);
+              this.beamClashOrb.children[2].rotation.z += dt * 7.5;
+              this.beamClashOrb.children[2].rotation.x += dt * 3.2;
+              this.beamClashOrb.children[3].rotation.y -= dt * 6.5;
+          }
+          // Scale beam lengths to meet at clashPt and thicken the stronger beam!
+          const pThickness = 0.85 + ratio * 0.7;
+          const eThickness = 0.85 + (1 - ratio) * 0.7;
+          if (this.player.beamMesh) {
+              this.player.beamMesh.scale.set(pThickness, pThickness, Math.max(0.08, (totalDist * ratio) / 45));
+              this.player.beamMesh.lookAt(clashPt);
+          }
+          if (this.enemy.beamMesh) {
+              this.enemy.beamMesh.scale.set(eThickness, eThickness, Math.max(0.08, (totalDist * (1 - ratio)) / 45));
+              this.enemy.beamMesh.lookAt(clashPt);
+          }
+          this.cameraShake = Math.max(this.cameraShake, 0.14);
+
+          if (bc.timeLeft <= 0) {
+              bc.phase = 'FINISH';
+              bc.finishTimer = 1.45;
+              bc.winner = bc.playerScore >= 50 ? 'player' : 'enemy';
+              if (this.isTutorial && bc.winner === 'player') this.tutorialClashDone = true;
+              this.soundManager.playBeamFire();
+              this.showCallout(
+                  bc.winner === 'player' ? 'BEAM CLASH WON!' : 'OVERPOWERED!',
+                  bc.winner === 'player' ? '#38bdf8' : '#ef4444',
+                  1.5
+              );
+          }
+      } else {
+          // Dramatic FINISH animation: Winning beam EXPANDS huge and engulfs the loser!
+          bc.finishTimer -= dt;
+          const t = Math.min(1, 1 - Math.max(0, bc.finishTimer) / 1.45);
+          const winner = bc.winner === 'player' ? this.player : this.enemy;
+          const loser = bc.winner === 'player' ? this.enemy : this.player;
+          const wChest = winner.position.clone().add(new THREE.Vector3(0, 1.28, 0));
+          const lChest = loser.position.clone().add(new THREE.Vector3(0, 1.28, 0));
+
+          const expand = 1.25 + t * 2.35; // Swells up to ~3.6x massive beam!
+          const reachRatio = Math.min(1.25, 0.5 + t * 0.85);
+          if (winner.beamMesh) {
+              winner.beamMesh.scale.set(expand, expand, Math.max(0.15, (totalDist * reachRatio) / 45));
+              winner.beamMesh.lookAt(lChest);
+          }
+          if (loser.beamMesh) {
+              const shrink = Math.max(0, 1 - t * 2.1);
+              loser.beamMesh.scale.set(shrink, shrink, Math.max(0.01, shrink * 0.4));
+              if (shrink <= 0.02) { loser.mesh.remove(loser.beamMesh); loser.beamMesh = null; }
+          }
+          if (this.beamClashOrb) {
+              const surgePt = wChest.clone().lerp(lChest, Math.min(1, 0.5 + t * 0.7));
+              this.beamClashOrb.position.copy(surgePt);
+              this.beamClashOrb.scale.setScalar(1.3 + t * 1.9);
+          }
+          this.cameraShake = Math.max(this.cameraShake, 0.45 + t * 0.55);
+
+          if (!this.beamClashFinishApplied && t >= 0.45) {
+              this.beamClashFinishApplied = true;
+              this.createMassiveExplosion(lChest, winner.getCurrentForm().auraColor || 0x38bdf8);
+              const kb = loser.position.clone().sub(winner.position).normalize().multiplyScalar(44);
+              kb.y += 7;
+              loser.takeDamage(this.isTutorial ? 10 : 48, kb, 65);
+          }
+
+          if (bc.finishTimer <= 0) {
+              if (this.player.beamMesh) { this.player.mesh.remove(this.player.beamMesh); this.player.beamMesh = null; }
+              if (this.enemy.beamMesh) { this.enemy.mesh.remove(this.enemy.beamMesh); this.enemy.beamMesh = null; }
+              if (this.beamClashOrb) { this.specialFxGroup.remove(this.beamClashOrb); this.beamClashOrb = null; }
+              winner.setState(CharacterState.IDLE);
+              this.beamClash = null;
+          }
+      }
   }
   private updateCamera() {
       if (this.isMenu) return; 
@@ -3349,11 +3715,21 @@ export class GameEngine {
       }
 
       if (this.beamClash) {
-          const time = Date.now() * 0.001;
-          this.camera.position.x = center.x + Math.sin(time) * 15;
-          this.camera.position.z = center.z + Math.cos(time) * 15;
-          this.camera.position.y = center.y + 2;
-          this.camera.lookAt(center);
+          const time = Date.now() * 0.0008;
+          const focus = this.beamClashOrb ? this.beamClashOrb.position : center;
+          if (this.beamClash.phase === 'FINISH' && this.beamClash.winner) {
+              const winner = this.beamClash.winner === 'player' ? this.player : this.enemy;
+              const side = new THREE.Vector3().subVectors(this.enemy.position, this.player.position).setY(0).normalize();
+              const right = new THREE.Vector3(-side.z, 0, side.x);
+              const targetCam = winner.position.clone().addScaledVector(right, 11).add(new THREE.Vector3(0, 3.2, 0));
+              this.camera.position.lerp(targetCam, 0.12);
+              this.camera.lookAt(focus);
+          } else {
+              this.camera.position.x = focus.x + Math.sin(time) * 18;
+              this.camera.position.z = focus.z + Math.cos(time) * 18;
+              this.camera.position.y = focus.y + 2.8;
+              this.camera.lookAt(focus);
+          }
       } else {
           // Closer dynamic over-the-shoulder DBZ: Kakarot camera framing!
           const isCharging = this.player.state === CharacterState.KI_CHARGE || this.player.state === CharacterState.TRANSFORM;

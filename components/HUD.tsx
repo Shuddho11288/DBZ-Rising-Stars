@@ -974,30 +974,149 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
         </div>
       )}
 
-      {/* Beam Clash UI */}
-      {engine.beamClash && (
-        <div
-          className="absolute inset-0 flex items-center justify-center bg-black/40 z-30 pointer-events-auto cursor-pointer select-none touch-none"
-          onPointerDown={(ev) => {
-            ev.preventDefault();
-            engine.boostBeamClash();
-          }}
-        >
-          <div className={`text-center ${isCompact ? 'scale-95 px-4' : 'scale-110'}`}>
-            <h1 className={`${isCompact ? 'text-4xl' : 'text-7xl'} font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-yellow-500 mb-2 drop-shadow-[0_0_15px_rgba(255,0,0,0.8)] italic`}>
-              BEAM CLASH
-            </h1>
-            <p className={`${isCompact ? 'text-base mb-3' : 'text-2xl mb-6'} text-yellow-300 font-bold tracking-widest animate-pulse`}>
-              {isMobile ? 'TAP RAPIDLY TO OVERPOWER!' : 'MASH [SPACE] / [J] OR CLICK!'}
-            </p>
-            <div className={`${isCompact ? 'w-[78vw] h-7' : 'w-[600px] h-10'} max-w-[90vw] mx-auto bg-gray-900 border-4 border-white rounded-full overflow-hidden flex relative shadow-[0_0_30px_rgba(255,255,255,0.3)]`}>
-              <div className="absolute left-1/2 top-0 bottom-0 w-1 bg-white z-10" />
-              <div className="h-full bg-blue-500 shadow-[0_0_20px_#3b82f6] transition-all duration-75" style={{ width: `${engine.beamClash.playerScore}%` }} />
-              <div className="h-full bg-red-600 shadow-[0_0_20px_#dc2626] transition-all duration-75" style={{ width: `${100 - engine.beamClash.playerScore}%` }} />
+      {/* Interactive Tutorial Guidance Overlay (compact, never blocks touch controls!) */}
+      {engine.isTutorial && !paused && !engine.gameOver && !engine.beamClash && (() => {
+        const info = engine.getTutorialInfo();
+        if (!info) return null;
+        return (
+          <div className={`absolute ${isCompact ? 'top-12 left-1/2 -translate-x-1/2 w-[56vw] max-w-[390px]' : 'top-20 left-1/2 -translate-x-1/2 w-[520px] max-w-[90vw]'} z-30 pointer-events-auto`}>
+            <div className="bg-zinc-950/90 border border-sky-400/70 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.85)] backdrop-blur-sm overflow-hidden">
+              <div className={`flex items-center justify-between gap-2 ${isCompact ? 'px-2.5 py-1' : 'px-3.5 py-1.5'} bg-sky-500/15 border-b border-white/10`}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[10px] font-black text-sky-300 tabular-nums shrink-0">
+                    {info.step + 1}/{info.totalSteps}
+                  </span>
+                  <span className={`${isCompact ? 'text-[11px]' : 'text-sm'} font-black italic uppercase text-white truncate`}>
+                    {info.title}
+                  </span>
+                  {info.done && (
+                    <span className="px-1.5 py-0.5 text-[9px] font-black bg-emerald-400 text-zinc-950 rounded shrink-0">
+                      DONE
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onBackToMenu()}
+                  className="text-[10px] font-bold text-zinc-300 hover:text-white px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer shrink-0"
+                >
+                  Exit
+                </button>
+              </div>
+              <div className={`${isCompact ? 'px-2.5 py-1.5' : 'px-3.5 py-2.5'} space-y-1.5`}>
+                <div className={`${isCompact ? 'text-[10px]' : 'text-xs'} text-zinc-100 font-medium leading-snug`}>
+                  {isMobile ? info.mobile : info.desktop}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {Array.from({ length: info.totalSteps }).map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        aria-label={`Lesson ${i + 1}`}
+                        onClick={() => engine.setTutorialStep(i)}
+                        className={`h-2 rounded-full transition-all cursor-pointer ${
+                          i === info.step ? 'w-5 bg-amber-400' : 'w-2 bg-white/25 hover:bg-white/50'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {info.id === 'BEAM_CLASH' && (
+                      <button
+                        type="button"
+                        onClick={() => engine.triggerTutorialBeamClash()}
+                        className="px-2 py-0.5 rounded text-[10px] font-black bg-cyan-400 text-zinc-950 cursor-pointer"
+                      >
+                        Clash
+                      </button>
+                    )}
+                    {info.step > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => engine.setTutorialStep(info.step - 1)}
+                        className="px-2 py-0.5 rounded text-[10px] font-bold bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                    )}
+                    {info.step < info.totalSteps - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => engine.setTutorialStep(info.step + 1)}
+                        className={`px-2.5 py-0.5 rounded text-[10px] font-black cursor-pointer ${
+                          info.done ? 'bg-emerald-400 text-zinc-950 animate-pulse' : 'bg-amber-400 text-zinc-950'
+                        }`}
+                      >
+                        Next
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onBackToMenu()}
+                        className="px-2.5 py-0.5 rounded text-[10px] font-black bg-amber-400 text-zinc-950 cursor-pointer"
+                      >
+                        Finish
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* Beam Clash UI */}
+      {engine.beamClash && (() => {
+        const bc = engine.beamClash;
+        const pPct = Math.round(bc.playerScore);
+        const ePct = Math.max(0, 100 - pPct);
+        const isFinish = bc.phase === 'FINISH';
+        return (
+          <div
+            className={`absolute inset-0 flex flex-col items-center justify-end pb-10 sm:pb-14 z-30 select-none touch-none ${
+              isFinish ? 'pointer-events-none bg-transparent' : 'pointer-events-auto cursor-pointer bg-black/20'
+            }`}
+            onPointerDown={(ev) => {
+              if (isFinish) return;
+              ev.preventDefault();
+              engine.boostBeamClash();
+            }}
+          >
+            <div className={`text-center ${isCompact ? 'px-3' : 'px-6'}`}>
+              {isFinish ? (
+                <div className={`${isCompact ? 'text-2xl' : 'text-5xl'} font-black italic tracking-widest uppercase drop-shadow-[0_4px_18px_rgba(0,0,0,0.95)] ${bc.winner === 'player' ? 'text-cyan-300' : 'text-red-400'}`}>
+                  {bc.winner === 'player' ? 'BEAM CLASH WON!' : 'OVERPOWERED!'}
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-center gap-3 mb-1">
+                    <span className={`${isCompact ? 'text-xl' : 'text-4xl'} font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-yellow-300 italic drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]`}>
+                      BEAM CLASH
+                    </span>
+                    <span className={`${isCompact ? 'text-base px-2 py-0.5' : 'text-2xl px-3 py-1'} font-black tabular-nums rounded bg-black/80 border border-amber-400/80 text-amber-300`}>
+                      {bc.timeLeft.toFixed(1)}s
+                    </span>
+                  </div>
+                  <p className={`${isCompact ? 'text-xs mb-2' : 'text-lg mb-3'} text-yellow-200 font-extrabold tracking-widest animate-pulse drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]`}>
+                    {isMobile ? 'TAP RAPIDLY TO PUSH!' : 'MASH [SPACE] / [J] OR CLICK!'}
+                  </p>
+                  <div className={`${isCompact ? 'w-[78vw] h-6' : 'w-[560px] h-9'} max-w-[90vw] mx-auto bg-gray-950/90 border-2 sm:border-4 border-white rounded-full overflow-hidden flex relative shadow-[0_0_30px_rgba(0,0,0,0.8)]`}>
+                    <div className="absolute left-1/2 top-0 bottom-0 w-1 bg-white z-10" />
+                    <div className="h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-75" style={{ width: `${bc.playerScore}%` }} />
+                    <div className="h-full bg-gradient-to-l from-red-600 to-orange-500 transition-all duration-75" style={{ width: `${100 - bc.playerScore}%` }} />
+                    <div className="absolute inset-0 flex items-center justify-between px-3 text-[11px] sm:text-sm font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)] tabular-nums">
+                      <span>YOU {pPct}%</span>
+                      <span>{ePct}% CPU</span>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Hit Counter */}
       {p.comboCounter > 1 && (

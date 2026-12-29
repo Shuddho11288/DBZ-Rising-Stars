@@ -4,14 +4,16 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GameEngine } from '../services/GameEngine';
 import { HUD } from './HUD';
+import { SettingsPage } from './SettingsPage';
+import { TutorialPage } from './TutorialPage';
 import { CharacterStyle } from '../services/CharacterController';
 import { setTextureMaxAnisotropy } from '../services/CharacterTextures';
-import { DEFAULT_SETTINGS, DifficultyLevel, GameSettings, GraphicsQuality, loadSettings, MobileControlsMode, saveSettings } from '../services/settings';
+import { DEFAULT_SETTINGS, GameSettings, loadSettings, saveSettings } from '../services/settings';
 import { MapType } from '../types';
 
 type GameState = 'MENU' | 'CHAR_SELECT' | 'MAP_SELECT' | 'GAME' | 'VIEW_CHARS';
 type SelectionPhase = 'P1' | 'P2';
-type MenuTab = 'HOME' | 'SETTINGS';
+type MenuTab = 'HOME' | 'SETTINGS' | 'TUTORIAL';
 
 const characterList: { id: CharacterStyle, name: string, color: string }[] = [
     { id: 'GOKU', name: 'GOKU', color: 'bg-orange-500' },
@@ -452,10 +454,31 @@ export const GameCanvas: React.FC = () => {
       setIsGameOver(false);
   }
 
+  const handleTutorialClick = () => {
+      engineRef.current?.soundManager.resume();
+      setMenuTab('TUTORIAL');
+  };
+
+  const handleStartLiveTutorial = (stepIndex = 0) => {
+      if (!engineRef.current) return;
+      engineRef.current.soundManager.resume();
+      if (isMobile) {
+          void requestMobileFullscreenLandscape();
+      }
+      engineRef.current.startTutorial(stepIndex);
+      setIsGameOver(false);
+      setGameState('GAME');
+  };
+
   const handleBackToMenu = () => {
       if (!engineRef.current) return;
-      engineRef.current.setMenuMode();
+      if (engineRef.current.isTutorial) {
+          engineRef.current.exitTutorial();
+      } else {
+          engineRef.current.setMenuMode();
+      }
       setIsGameOver(false);
+      setMenuTab('HOME');
       setGameState('MENU');
       setSelectedP1(null);
       setSelectedP2(null);
@@ -585,6 +608,16 @@ export const GameCanvas: React.FC = () => {
                           Home
                       </button>
                       <button
+                          onClick={handleTutorialClick}
+                          className={`pb-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              menuTab === 'TUTORIAL'
+                                  ? 'border-amber-400 text-white'
+                                  : 'border-transparent text-zinc-400 hover:text-white'
+                          }`}
+                      >
+                          Tutorial
+                      </button>
+                      <button
                           onClick={() => {
                               engineRef.current?.soundManager.resume();
                               setMenuTab('SETTINGS');
@@ -602,7 +635,7 @@ export const GameCanvas: React.FC = () => {
 
               {/* Main Content Column (items-start + my-auto prevents negative top clipping on short screens!) */}
               <main className={`flex-1 flex items-start ${isCompact ? 'px-4 py-1.5' : 'px-14 py-3'} overflow-y-auto min-h-0 custom-scrollbar`}>
-                  {menuTab === 'HOME' ? (
+                  {menuTab === 'HOME' && (
                       <div className="max-w-xl w-full my-auto">
                           <div className="text-xs md:text-sm font-semibold text-amber-300/95 tracking-widest uppercase mb-2">
                               Dragon Ball Z
@@ -640,6 +673,13 @@ export const GameCanvas: React.FC = () => {
                               </button>
                               <button
                                   type="button"
+                                  onClick={handleTutorialClick}
+                                  className={`${isCompact ? 'px-4 py-2.5 text-xs' : 'px-6 py-4 text-base'} border border-sky-400/55 hover:border-sky-300 text-sky-200 hover:text-zinc-950 hover:bg-sky-300 font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-sky-500/14`}
+                              >
+                                  Tutorial
+                              </button>
+                              <button
+                                  type="button"
                                   onClick={() => setMenuTab('SETTINGS')}
                                   className={`${isCompact ? 'px-4 py-2.5 text-xs' : 'px-6 py-4 text-base'} border border-white/20 hover:border-white/50 text-white font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-white/5 hover:bg-white/10`}
                               >
@@ -647,170 +687,31 @@ export const GameCanvas: React.FC = () => {
                               </button>
                           </div>
                       </div>
-                  ) : (
-                      <section className={`w-full ${isCompact ? 'max-w-2xl p-3 my-auto' : 'max-w-lg p-6 my-auto'} bg-zinc-950/90 border border-white/12 rounded-xl shadow-2xl backdrop-blur-sm`}>
-                          <div className={`flex items-baseline justify-between ${isCompact ? 'mb-2' : 'mb-4'}`}>
-                              <h2 className={`${isCompact ? 'text-base' : 'text-2xl'} font-black italic text-white`}>Settings</h2>
-                              <button
-                                  onClick={() => setSettings({ ...DEFAULT_SETTINGS })}
-                                  className="text-xs font-medium text-zinc-400 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                              >
-                                  Reset defaults
-                              </button>
-                          </div>
-
-                          <div className={`divide-y divide-white/10 ${isCompact ? 'text-xs' : 'text-sm'}`}>
-                              {/* Master Volume + Mute */}
-                              <div className="py-3 flex flex-col gap-2">
-                                  <div className="flex items-center justify-between gap-4">
-                                      <label htmlFor="settings-volume" className="font-semibold text-zinc-100">
-                                          Sound effects
-                                      </label>
-                                      <div className="flex items-center gap-3">
-                                          <span className="text-xs font-mono tabular-nums text-zinc-300 w-9 text-right">
-                                              {settings.muted ? '0%' : `${settings.volume}%`}
-                                          </span>
-                                          <button
-                                              onClick={() => updateSetting('muted', !settings.muted)}
-                                              className={`px-3 py-1 rounded text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                                                  settings.muted
-                                                      ? 'bg-red-500/20 border-red-400/60 text-red-200'
-                                                      : 'bg-white/10 border-white/15 text-zinc-200 hover:bg-white/15'
-                                              }`}
-                                          >
-                                              {settings.muted ? 'Muted' : 'Mute'}
-                                          </button>
-                                      </div>
-                                  </div>
-                                  <input
-                                      id="settings-volume"
-                                      type="range"
-                                      min={0}
-                                      max={100}
-                                      value={settings.volume}
-                                      onChange={(e) => {
-                                          const v = Number(e.target.value);
-                                          updateSetting('volume', v);
-                                          if (settings.muted && v > 0) updateSetting('muted', false);
-                                      }}
-                                      className="w-full accent-amber-400 cursor-pointer"
-                                  />
-                              </div>
-
-                              {/* Difficulty */}
-                              <div className="py-3 flex items-center justify-between gap-4">
-                                  <span className="font-semibold text-zinc-100">AI difficulty</span>
-                                  <div className="flex items-center gap-1 p-1 bg-white/5 rounded-lg">
-                                      {([
-                                          { id: 'EASY', label: 'Standard' },
-                                          { id: 'NORMAL', label: 'Z-Warrior' },
-                                          { id: 'HARD', label: 'God' },
-                                      ] as { id: DifficultyLevel; label: string }[]).map(opt => (
-                                          <button
-                                              key={opt.id}
-                                              onClick={() => updateSetting('difficulty', opt.id)}
-                                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                                                  settings.difficulty === opt.id
-                                                      ? 'bg-amber-400 text-zinc-950'
-                                                      : 'text-zinc-300 hover:text-white'
-                                              }`}
-                                          >
-                                              {opt.label}
-                                          </button>
-                                      ))}
-                                  </div>
-                              </div>
-
-                              {/* Graphics Quality */}
-                              <div className="py-3 flex items-center justify-between gap-4">
-                                  <span className="font-semibold text-zinc-100">Graphics</span>
-                                  <div className="flex items-center gap-1 p-1 bg-white/5 rounded-lg">
-                                      {([
-                                          { id: 'PERFORMANCE', label: 'Fast' },
-                                          { id: 'BALANCED', label: 'Balanced' },
-                                          { id: 'HIGH', label: 'High' },
-                                      ] as { id: GraphicsQuality; label: string }[]).map(opt => (
-                                          <button
-                                              key={opt.id}
-                                              onClick={() => updateSetting('graphics', opt.id)}
-                                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                                                  settings.graphics === opt.id
-                                                      ? 'bg-amber-400 text-zinc-950'
-                                                      : 'text-zinc-300 hover:text-white'
-                                              }`}
-                                          >
-                                              {opt.label}
-                                          </button>
-                                      ))}
-                                  </div>
-                              </div>
-
-                              {/* Camera Shake */}
-                              <div className="py-3 flex items-center justify-between gap-4">
-                                  <span className="font-semibold text-zinc-100">Camera shake</span>
-                                  <button
-                                      onClick={() => updateSetting('cameraShake', !settings.cameraShake)}
-                                      className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                                          settings.cameraShake
-                                              ? 'bg-amber-400 text-zinc-950'
-                                              : 'bg-white/10 text-zinc-300 hover:text-white'
-                                      }`}
-                                  >
-                                      {settings.cameraShake ? 'On' : 'Off'}
-                                  </button>
-                              </div>
-
-                              {/* Touch Controls */}
-                              <div className="py-3 flex items-center justify-between gap-4">
-                                  <span className="font-semibold text-zinc-100">Touch controls</span>
-                                  <div className="flex items-center gap-1 p-1 bg-white/5 rounded-lg">
-                                      {([
-                                          { id: 'AUTO', label: 'Auto' },
-                                          { id: 'ON', label: 'On' },
-                                          { id: 'OFF', label: 'Off' },
-                                      ] as { id: MobileControlsMode; label: string }[]).map(opt => (
-                                          <button
-                                              key={opt.id}
-                                              onClick={() => updateSetting('mobileControls', opt.id)}
-                                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                                                  settings.mobileControls === opt.id
-                                                      ? 'bg-amber-400 text-zinc-950'
-                                                      : 'text-zinc-300 hover:text-white'
-                                              }`}
-                                          >
-                                              {opt.label}
-                                          </button>
-                                      ))}
-                                  </div>
-                              </div>
-
-                              {/* Character Animation Showcase */}
-                              <div className="py-3 flex items-center justify-between gap-4">
-                                  <div>
-                                      <div className="font-semibold text-zinc-100">View characters</div>
-                                      <div className="text-xs text-zinc-400">Preview forms, melee, ki charge, and specials</div>
-                                  </div>
-                                  <button
-                                      type="button"
-                                      onClick={() => openViewCharacters('SETTINGS')}
-                                      className="px-4 py-1.5 rounded-md text-xs font-bold bg-amber-400/20 border border-amber-400/60 text-amber-200 hover:bg-amber-400 hover:text-zinc-950 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                                  >
-                                      Open viewer
-                                  </button>
-                              </div>
-                          </div>
-
-                          <div className="mt-4 flex justify-end">
-                              <button
-                                  onClick={() => setMenuTab('HOME')}
-                                  className="px-5 py-2 bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-black italic rounded-lg cursor-pointer whitespace-nowrap shrink-0"
-                              >
-                                  Done
-                              </button>
-                          </div>
-                      </section>
                   )}
               </main>
+
+              {/* Fullscreen Dark Liquid Crystal Settings Page */}
+              {menuTab === 'SETTINGS' && (
+                  <SettingsPage
+                      settings={settings}
+                      isCompact={isCompact}
+                      onUpdateSetting={updateSetting}
+                      onResetDefaults={() => setSettings({ ...DEFAULT_SETTINGS })}
+                      onClose={() => setMenuTab('HOME')}
+                      onOpenViewCharacters={() => openViewCharacters('SETTINGS')}
+                      onOpenTutorial={() => setMenuTab('TUTORIAL')}
+                  />
+              )}
+
+              {/* Fullscreen Multi-Section Tutorial Page */}
+              {menuTab === 'TUTORIAL' && (
+                  <TutorialPage
+                      isCompact={isCompact}
+                      onBack={() => setMenuTab('HOME')}
+                      onLaunchPractice={handleStartLiveTutorial}
+                      onOpenSettings={() => setMenuTab('SETTINGS')}
+                  />
+              )}
 
               {/* Footer with Creator Credit & Social Links */}
               <footer className="px-6 md:px-14 pb-2.5 md:pb-5 flex flex-wrap items-center justify-between gap-2 text-[10px] md:text-xs text-zinc-400">

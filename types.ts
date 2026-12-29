@@ -124,6 +124,10 @@ export interface CharacterForm {
 
 export interface BeamClashState {
   active: boolean;
+  phase: 'STRUGGLE' | 'FINISH';
+  timeLeft: number;
+  totalDuration: number;
+  finishTimer: number;
   playerScore: number;
   enemyScore: number;
   winner: 'player' | 'enemy' | null;

@@ -7,6 +7,7 @@ import { HUD } from './HUD';
 import { SettingsPage } from './SettingsPage';
 import { TutorialPage } from './TutorialPage';
 import { CharacterStyle } from '../services/CharacterController';
+import { ROSTER_DATA, ROSTER_BY_ID, SAGA_TABS, SagaId } from '../services/RosterData';
 import { setTextureMaxAnisotropy } from '../services/CharacterTextures';
 import { DEFAULT_SETTINGS, GameSettings, loadSettings, saveSettings } from '../services/settings';
 import { MapType } from '../types';
@@ -15,46 +16,12 @@ type GameState = 'MENU' | 'CHAR_SELECT' | 'MAP_SELECT' | 'GAME' | 'VIEW_CHARS';
 type SelectionPhase = 'P1' | 'P2';
 type MenuTab = 'HOME' | 'SETTINGS' | 'TUTORIAL';
 
-const characterList: { id: CharacterStyle, name: string, color: string }[] = [
-    { id: 'GOKU', name: 'GOKU', color: 'bg-orange-500' },
-    { id: 'VEGETA', name: 'VEGETA', color: 'bg-blue-600' },
-    { id: 'GOHAN', name: 'GOHAN', color: 'bg-purple-600' },
-    { id: 'TRUNKS', name: 'TRUNKS', color: 'bg-indigo-600' },
-    { id: 'PICCOLO', name: 'PICCOLO', color: 'bg-green-600' },
-    { id: 'KRILLIN', name: 'KRILLIN', color: 'bg-orange-400' },
-    { id: 'GOTEN', name: 'GOTEN', color: 'bg-orange-600' },
-    { id: 'KID_TRUNKS', name: 'KID TRUNKS', color: 'bg-teal-600' },
-    { id: 'ANDROID_16', name: 'C-16', color: 'bg-green-800' },
-    { id: 'ANDROID_17', name: 'C-17', color: 'bg-gray-800' },
-    { id: 'ANDROID_18', name: 'C-18', color: 'bg-blue-400' },
-    { id: 'DR_GERO', name: 'DR. GERO', color: 'bg-orange-700' },
-    { id: 'GOTENKS', name: 'GOTENKS', color: 'bg-yellow-200' },
-    { id: 'GOGETA', name: 'GOGETA', color: 'bg-yellow-400' },
-    { id: 'VEGITO', name: 'VEGITO', color: 'bg-blue-800' },
-    { id: 'FRIEZA', name: 'FRIEZA', color: 'bg-purple-400' },
-    { id: 'BROLY', name: 'BROLY', color: 'bg-green-500' },
-    { id: 'CELL', name: 'CELL', color: 'bg-green-700' },
-    { id: 'BUU', name: 'BUU', color: 'bg-pink-400' },
-    { id: 'JIREN', name: 'JIREN', color: 'bg-red-600' },
-    { id: 'HIT', name: 'HIT', color: 'bg-purple-800' },
-    { id: 'BEERUS', name: 'BEERUS', color: 'bg-violet-500' },
-    { id: 'WHIS', name: 'WHIS', color: 'bg-teal-300' },
-    { id: 'GOKU_BLACK', name: 'BLACK', color: 'bg-gray-900' },
-    { id: 'ZAMASU', name: 'ZAMASU', color: 'bg-green-800' },
-    { id: 'FUSED_ZAMASU', name: 'F. ZAMASU', color: 'bg-green-400' },
-    { id: 'MORO', name: 'MORO', color: 'bg-blue-900' },
-    { id: 'GRANOLAH', name: 'GRANOLAH', color: 'bg-emerald-600' },
-    { id: 'KALE', name: 'KALE', color: 'bg-green-700' },
-    { id: 'CAULIFLA', name: 'CAULIFLA', color: 'bg-pink-600' },
-    { id: 'KEFLA', name: 'KEFLA', color: 'bg-green-500' },
-    { id: 'CABBA', name: 'CABBA', color: 'bg-blue-500' },
-    { id: 'BARDOCK', name: 'BARDOCK', color: 'bg-green-800' },
-    { id: 'RADITZ', name: 'RADITZ', color: 'bg-gray-800' },
-    { id: 'NAPPA', name: 'NAPPA', color: 'bg-yellow-800' },
-    { id: 'FAT_BUU', name: 'FAT BUU', color: 'bg-pink-300' },
-    { id: 'TOPPO', name: 'TOPPO', color: 'bg-red-700' },
-    { id: 'DYSPO', name: 'DYSPO', color: 'bg-purple-500' },
-];
+const characterList = ROSTER_DATA.map((r) => ({
+    id: r.id,
+    name: r.name,
+    color: r.colorClass,
+    saga: r.saga,
+}));
 
 interface CharButtonProps {
     style: CharacterStyle;
@@ -66,19 +33,19 @@ interface CharButtonProps {
 }
 
 const CharButton: React.FC<CharButtonProps> = ({ style: _style, label, color, selected, onClick, borderColor }) => {
-    const selectedBorder = borderColor === 'blue-400' ? 'border-blue-400' : 'border-red-400';
-    const hoverBorder = borderColor === 'blue-400' ? 'hover:border-blue-400' : 'hover:border-red-400';
+    const selectedBorder = borderColor === 'blue-400' ? 'border-sky-400' : 'border-red-400';
+    const hoverBorder = borderColor === 'blue-400' ? 'hover:border-sky-400' : 'hover:border-red-400';
     return (
         <button
             type="button"
             onClick={onClick}
             className={`
-                relative w-full min-h-[34px] sm:min-h-[42px] px-1 py-1.5 border rounded-lg transition-all duration-150 group overflow-hidden cursor-pointer flex items-center justify-center
-                ${selected ? `bg-white ${selectedBorder} shadow-[0_0_12px_rgba(255,255,255,0.75)] z-10 scale-[1.03]` : `bg-zinc-950/85 border-zinc-700 ${hoverBorder} hover:bg-zinc-800`}
+                relative w-full min-h-[32px] sm:min-h-[38px] px-1 py-1 border rounded-md transition-all duration-150 group overflow-hidden cursor-pointer flex items-center justify-center
+                ${selected ? `bg-white ${selectedBorder} shadow-[0_0_10px_rgba(255,255,255,0.65)] z-10 scale-[1.03]` : `bg-zinc-950/90 border-zinc-800 ${hoverBorder} hover:bg-zinc-800/90`}
             `}
         >
-            <div className={`absolute inset-0 opacity-0 group-hover:opacity-30 transition-opacity ${color}`} />
-            <span className={`relative z-10 text-[9px] sm:text-[10px] font-extrabold leading-[1.05] uppercase tracking-tight text-center break-words ${selected ? 'text-black' : 'text-zinc-100 group-hover:text-white'}`}>
+            <div className={`absolute bottom-0 left-0 right-0 h-[2px] ${color} ${selected ? 'opacity-100' : 'opacity-65 group-hover:opacity-100'}`} />
+            <span className={`relative z-10 text-[8.5px] sm:text-[9.5px] font-extrabold leading-[1.05] uppercase tracking-tight text-center break-words ${selected ? 'text-black' : 'text-zinc-100 group-hover:text-white'}`}>
                 {label}
             </span>
         </button>
@@ -182,6 +149,17 @@ export const GameCanvas: React.FC = () => {
   const [selectedMap, setSelectedMap] = useState<MapType>('PLAINS');
   const [showcaseStyle, setShowcaseStyle] = useState<CharacterStyle>('GOKU');
   const [showcaseInfo, setShowcaseInfo] = useState<ReturnType<GameEngine['getShowcaseInfo']>>(null);
+  const [activeSaga, setActiveSaga] = useState<SagaId>('ALL');
+  const [rosterSearch, setRosterSearch] = useState('');
+
+  const q = rosterSearch.trim().toLowerCase();
+  const filteredRoster = characterList.filter((ch) => {
+    if (activeSaga !== 'ALL' && ch.saga !== activeSaga) return false;
+    if (q && !ch.name.toLowerCase().includes(q) && !ch.id.toLowerCase().replace(/_/g, ' ').includes(q)) return false;
+    return true;
+  });
+  const p1Entry = selectedP1 ? ROSTER_BY_ID[selectedP1] : null;
+  const p2Entry = selectedP2 ? ROSTER_BY_ID[selectedP2] : null;
 
   useEffect(() => {
     const syncViewport = () => {
@@ -863,31 +841,76 @@ export const GameCanvas: React.FC = () => {
 
               {/* Left Roster Selector Panel */}
               <div className="absolute top-14 md:top-16 bottom-3 left-2.5 md:left-5 w-[160px] sm:w-[200px] md:w-[240px] z-20 pointer-events-auto safe-left safe-bottom flex flex-col">
-                  <div className="bg-zinc-950/88 border border-white/12 rounded-xl p-2.5 flex flex-col h-full min-h-0 backdrop-blur-sm shadow-2xl">
-                      <div className="text-[11px] font-semibold text-zinc-400 px-1 pb-2 flex items-center justify-between">
+                  <div className="bg-zinc-950/92 border border-white/15 rounded-xl p-2 flex flex-col h-full min-h-0 shadow-2xl">
+                      <div className="text-[11px] font-semibold text-zinc-400 px-1 pb-1.5 flex items-center justify-between">
                           <span>Roster</span>
-                          <span className="tabular-nums">{characterList.length}</span>
+                          <span className="tabular-nums text-amber-300">{filteredRoster.length}/{characterList.length}</span>
+                      </div>
+                      <div className="flex gap-1 overflow-x-auto pb-1.5 mb-1.5 border-b border-white/10">
+                          {SAGA_TABS.map((tab) => {
+                              const active = activeSaga === tab.id;
+                              return (
+                                  <button
+                                      key={tab.id}
+                                      type="button"
+                                      onClick={() => setActiveSaga(tab.id)}
+                                      className={`px-1.5 py-0.5 text-[9px] font-bold uppercase whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                                          active ? 'border-amber-400 text-amber-300' : 'border-transparent text-zinc-400 hover:text-white'
+                                      }`}
+                                  >
+                                      {tab.label}
+                                  </button>
+                              );
+                          })}
+                      </div>
+                      <div className="relative mb-1.5">
+                          <input
+                              type="text"
+                              value={rosterSearch}
+                              onChange={(e) => setRosterSearch(e.target.value)}
+                              placeholder="Search 100 fighters..."
+                              className="w-full px-2 py-1 text-[10px] rounded-md bg-zinc-900 border border-zinc-700 text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                          />
+                          {rosterSearch && (
+                              <button
+                                  type="button"
+                                  onClick={() => setRosterSearch('')}
+                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-zinc-400 hover:text-white cursor-pointer"
+                              >
+                                  ×
+                              </button>
+                          )}
                       </div>
                       <div className="flex-1 overflow-y-auto custom-scrollbar pr-1">
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                              {characterList.map((ch) => {
-                                  const active = showcaseStyle === ch.id;
-                                  return (
-                                      <button
-                                          key={ch.id}
-                                          type="button"
-                                          onClick={() => selectShowcaseFighter(ch.id)}
-                                          className={`aspect-square rounded-lg border text-[9px] md:text-[10px] font-bold uppercase leading-tight p-1 flex items-center justify-center text-center transition-all cursor-pointer ${
-                                              active
-                                                  ? 'bg-amber-400 border-white text-zinc-950 shadow-md scale-[1.03]'
-                                                  : 'bg-white/5 border-white/12 text-zinc-200 hover:bg-white/15 hover:border-white/30'
-                                          }`}
-                                      >
-                                          {ch.name}
-                                      </button>
-                                  );
-                              })}
-                          </div>
+                          {filteredRoster.length === 0 ? (
+                              <div className="text-center py-6 text-[10px] text-zinc-400">
+                                  No fighters match.
+                                  <button type="button" onClick={() => { setActiveSaga('ALL'); setRosterSearch(''); }} className="block mx-auto mt-1 text-amber-400 hover:underline cursor-pointer">
+                                      Reset filters
+                                  </button>
+                              </div>
+                          ) : (
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                                  {filteredRoster.map((ch) => {
+                                      const active = showcaseStyle === ch.id;
+                                      return (
+                                          <button
+                                              key={ch.id}
+                                              type="button"
+                                              onClick={() => selectShowcaseFighter(ch.id)}
+                                              className={`relative min-h-[36px] rounded-md border text-[8.5px] md:text-[9px] font-bold uppercase leading-tight px-1 py-1.5 flex items-center justify-center text-center transition-all cursor-pointer overflow-hidden ${
+                                                  active
+                                                      ? 'bg-amber-400 border-white text-zinc-950 shadow-md scale-[1.03]'
+                                                      : 'bg-zinc-900/90 border-white/10 text-zinc-200 hover:bg-zinc-800 hover:border-white/30'
+                                              }`}
+                                          >
+                                              <span className={`absolute bottom-0 left-0 right-0 h-[2px] ${ch.color} opacity-80`} />
+                                              <span className="relative z-10">{ch.name}</span>
+                                          </button>
+                                      );
+                                  })}
+                              </div>
+                          )}
                       </div>
                   </div>
               </div>
@@ -1152,30 +1175,82 @@ export const GameCanvas: React.FC = () => {
                                </span>
                            </div>
 
-                           {/* P1 Stats (Desktop only) */}
+                           {/* P1 Stats & Signature Move (Desktop only) */}
                            {!isCompact && (
-                               <div className="mb-3 opacity-90">
-                                   <ScouterStat label="ATK" value={selectedP1 ? 8 : 0} color="bg-red-500" />
-                                   <ScouterStat label="SPD" value={selectedP1 ? 7 : 0} color="bg-green-500" />
-                                   <ScouterStat label="KI" value={selectedP1 ? 9 : 0} color="bg-yellow-500" />
+                               <div className="mb-2 opacity-95">
+                                   <ScouterStat label="ATK" value={p1Entry ? p1Entry.stats.atk : 0} color="bg-red-500" />
+                                   <ScouterStat label="SPD" value={p1Entry ? p1Entry.stats.spd : 0} color="bg-green-500" />
+                                   <ScouterStat label="KI" value={p1Entry ? p1Entry.stats.ki : 0} color="bg-yellow-500" />
+                                   {p1Entry && (
+                                       <div className="mt-1 text-[10px] text-zinc-300 truncate">
+                                           <span className="text-sky-400 font-bold uppercase">Signature:</span> {p1Entry.canonMoves.b} · {p1Entry.canonMoves.u}
+                                       </div>
+                                   )}
                                </div>
                            )}
 
-                           {/* P1 Scrollable Grid */}
-                           <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0 bg-black/45 rounded-lg p-1.5 border border-gray-800">
-                               <div className={`grid ${isCompact ? 'grid-cols-3 gap-1' : 'grid-cols-4 gap-2'}`}>
-                                   {characterList.map(c => (
-                                       <CharButton 
-                                          key={c.id} 
-                                          style={c.id} 
-                                          label={c.name} 
-                                          color="bg-blue-600" 
-                                          selected={selectedP1 === c.id} 
-                                          onClick={() => selectCharacter(c.id)} 
-                                          borderColor="blue-400"
-                                       />
-                                   ))}
-                               </div>
+                           {/* Saga Tabs & Search */}
+                           <div className="flex items-center gap-1 overflow-x-auto pb-1 mb-1 border-b border-zinc-800 shrink-0">
+                               {SAGA_TABS.map((tab) => {
+                                   const active = activeSaga === tab.id;
+                                   const count = tab.id === 'ALL' ? characterList.length : characterList.filter((c) => c.saga === tab.id).length;
+                                   return (
+                                       <button
+                                           key={tab.id}
+                                           type="button"
+                                           onClick={() => setActiveSaga(tab.id)}
+                                           className={`px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                                               active ? 'border-sky-400 text-sky-300' : 'border-transparent text-zinc-400 hover:text-white'
+                                           }`}
+                                       >
+                                           {tab.label} <span className="opacity-65 tabular-nums">{count}</span>
+                                       </button>
+                                   );
+                               })}
+                           </div>
+                           <div className="relative mb-1.5 shrink-0">
+                               <input
+                                   type="text"
+                                   value={rosterSearch}
+                                   onChange={(e) => setRosterSearch(e.target.value)}
+                                   placeholder="Search 100 fighters..."
+                                   className="w-full px-2.5 py-1 text-[11px] rounded-md bg-zinc-950 border border-zinc-700 text-white placeholder-zinc-500 focus:outline-none focus:border-sky-400"
+                               />
+                               {rosterSearch && (
+                                   <button
+                                       type="button"
+                                       onClick={() => setRosterSearch('')}
+                                       className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-white cursor-pointer"
+                                   >
+                                       ×
+                                   </button>
+                               )}
+                           </div>
+
+                           {/* P1 Scrollable Compact Grid */}
+                           <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0 bg-black/55 rounded-lg p-1.5 border border-zinc-800">
+                               {filteredRoster.length === 0 ? (
+                                   <div className="text-center py-6 text-[11px] text-zinc-400">
+                                       No fighters match &ldquo;{rosterSearch}&rdquo;.
+                                       <button type="button" onClick={() => { setActiveSaga('ALL'); setRosterSearch(''); }} className="block mx-auto mt-1 text-sky-400 hover:underline cursor-pointer">
+                                           Clear search
+                                       </button>
+                                   </div>
+                               ) : (
+                                   <div className={`grid ${isCompact ? 'grid-cols-3 gap-1' : 'grid-cols-5 gap-1'}`}>
+                                       {filteredRoster.map(c => (
+                                           <CharButton 
+                                              key={c.id} 
+                                              style={c.id} 
+                                              label={c.name} 
+                                              color={c.color} 
+                                              selected={selectedP1 === c.id} 
+                                              onClick={() => selectCharacter(c.id)} 
+                                              borderColor="blue-400"
+                                           />
+                                       ))}
+                                   </div>
+                               )}
                            </div>
                            
                            {/* Confirm P1 Button */}
@@ -1213,30 +1288,82 @@ export const GameCanvas: React.FC = () => {
                                </h2>
                            </div>
 
-                           {/* P2 Stats (Desktop only) */}
+                           {/* P2 Stats & Signature Move (Desktop only) */}
                            {!isCompact && (
-                               <div className="mb-3 opacity-90">
-                                   <ScouterStat label="ATK" value={selectedP2 ? 7 : 0} color="bg-red-500" />
-                                   <ScouterStat label="SPD" value={selectedP2 ? 9 : 0} color="bg-green-500" />
-                                   <ScouterStat label="KI" value={selectedP2 ? 6 : 0} color="bg-yellow-500" />
+                               <div className="mb-2 opacity-95">
+                                   <ScouterStat label="ATK" value={p2Entry ? p2Entry.stats.atk : 0} color="bg-red-500" />
+                                   <ScouterStat label="SPD" value={p2Entry ? p2Entry.stats.spd : 0} color="bg-green-500" />
+                                   <ScouterStat label="KI" value={p2Entry ? p2Entry.stats.ki : 0} color="bg-yellow-500" />
+                                   {p2Entry && (
+                                       <div className="mt-1 text-[10px] text-zinc-300 truncate text-right">
+                                           <span className="text-red-400 font-bold uppercase">Signature:</span> {p2Entry.canonMoves.b} · {p2Entry.canonMoves.u}
+                                       </div>
+                                   )}
                                </div>
                            )}
 
-                           {/* P2 Scrollable Grid (clean LTR so every opponent name renders legibly!) */}
-                           <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0 bg-black/45 rounded-lg p-1.5 border border-gray-800">
-                               <div className={`grid ${isCompact ? 'grid-cols-3 gap-1' : 'grid-cols-4 gap-2'}`}>
-                                   {characterList.map(c => (
-                                       <CharButton 
-                                          key={c.id} 
-                                          style={c.id} 
-                                          label={c.name} 
-                                          color="bg-red-600" 
-                                          selected={selectedP2 === c.id} 
-                                          onClick={() => selectCharacter(c.id)} 
-                                          borderColor="red-400"
-                                       />
-                                   ))}
-                               </div>
+                           {/* Saga Tabs & Search */}
+                           <div className="flex items-center gap-1 overflow-x-auto pb-1 mb-1 border-b border-zinc-800 shrink-0">
+                               {SAGA_TABS.map((tab) => {
+                                   const active = activeSaga === tab.id;
+                                   const count = tab.id === 'ALL' ? characterList.length : characterList.filter((c) => c.saga === tab.id).length;
+                                   return (
+                                       <button
+                                           key={tab.id}
+                                           type="button"
+                                           onClick={() => setActiveSaga(tab.id)}
+                                           className={`px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                                               active ? 'border-red-400 text-red-300' : 'border-transparent text-zinc-400 hover:text-white'
+                                           }`}
+                                       >
+                                           {tab.label} <span className="opacity-65 tabular-nums">{count}</span>
+                                       </button>
+                                   );
+                               })}
+                           </div>
+                           <div className="relative mb-1.5 shrink-0">
+                               <input
+                                   type="text"
+                                   value={rosterSearch}
+                                   onChange={(e) => setRosterSearch(e.target.value)}
+                                   placeholder="Search 100 fighters..."
+                                   className="w-full px-2.5 py-1 text-[11px] rounded-md bg-zinc-950 border border-zinc-700 text-white placeholder-zinc-500 focus:outline-none focus:border-red-400"
+                               />
+                               {rosterSearch && (
+                                   <button
+                                       type="button"
+                                       onClick={() => setRosterSearch('')}
+                                       className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-white cursor-pointer"
+                                   >
+                                       ×
+                                   </button>
+                               )}
+                           </div>
+
+                           {/* P2 Scrollable Compact Grid */}
+                           <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0 bg-black/55 rounded-lg p-1.5 border border-zinc-800">
+                               {filteredRoster.length === 0 ? (
+                                   <div className="text-center py-6 text-[11px] text-zinc-400">
+                                       No fighters match &ldquo;{rosterSearch}&rdquo;.
+                                       <button type="button" onClick={() => { setActiveSaga('ALL'); setRosterSearch(''); }} className="block mx-auto mt-1 text-red-400 hover:underline cursor-pointer">
+                                           Clear search
+                                       </button>
+                                   </div>
+                               ) : (
+                                   <div className={`grid ${isCompact ? 'grid-cols-3 gap-1' : 'grid-cols-5 gap-1'}`}>
+                                       {filteredRoster.map(c => (
+                                           <CharButton 
+                                              key={c.id} 
+                                              style={c.id} 
+                                              label={c.name} 
+                                              color={c.color} 
+                                              selected={selectedP2 === c.id} 
+                                              onClick={() => selectCharacter(c.id)} 
+                                              borderColor="red-400"
+                                           />
+                                       ))}
+                                   </div>
+                               )}
                            </div>
 
                            {/* Navigation Buttons for P2 Phase */}

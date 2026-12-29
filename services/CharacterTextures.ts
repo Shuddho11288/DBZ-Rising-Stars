@@ -5,7 +5,7 @@ export interface FaceTextureOptions {
   browHex: number;
   irisHex: number;
   scleraHex?: number;
-  eyeStyle?: 'DEFAULT' | 'SLIT' | 'JIREN' | 'ALIEN' | 'SMIRK_EVIL' | 'BUU' | 'FEMALE' | 'BEERUS' | 'FRIEZA' | 'CELL';
+  eyeStyle?: 'DEFAULT' | 'SLIT' | 'JIREN' | 'ALIEN' | 'SMIRK_EVIL' | 'BUU' | 'FEMALE' | 'BEERUS' | 'FRIEZA' | 'CELL' | 'SSJ4';
   cheekMark?: boolean; // e.g., Bardock scar
   lipHex?: number;
   noseShadow?: boolean;
@@ -255,7 +255,8 @@ export function getFaceTexture(opts: FaceTextureOptions): THREE.CanvasTexture {
     }
 
     const isFemale = eyeStyle === 'FEMALE';
-    const isEvil = eyeStyle === 'SMIRK_EVIL' || eyeStyle === 'FRIEZA' || eyeStyle === 'CELL';
+    const isSSJ4 = eyeStyle === 'SSJ4';
+    const isEvil = eyeStyle === 'SMIRK_EVIL' || eyeStyle === 'FRIEZA' || eyeStyle === 'CELL' || isSSJ4;
 
     // Sclera rounded-box path (faithful to reference Goku clean wide expressive eyes!)
     const ex = 19;
@@ -299,19 +300,20 @@ export function getFaceTexture(opts: FaceTextureOptions): THREE.CanvasTexture {
     ctx.lineTo(ex + ew, ey + eh - 4);
     ctx.stroke();
 
-    // Thicker upper lash accent
-    ctx.lineWidth = isFemale ? 6.5 : 5.5;
+    // Bold iconic crimson-red eyeliner rim for SSJ4!
+    ctx.lineWidth = isSSJ4 ? 8.2 : isFemale ? 6.5 : 5.5;
+    ctx.strokeStyle = isSSJ4 ? '#cc1828' : '#181012';
     ctx.beginPath();
     ctx.moveTo(ex - 2, ey + 5);
-    ctx.quadraticCurveTo(ex + ew * 0.5, ey - 2, ex + ew + 2, ey + (isEvil ? 2 : 5));
+    ctx.quadraticCurveTo(ex + ew * 0.5, ey - 2, ex + ew + 3, ey + (isEvil ? 1 : 5));
     ctx.stroke();
 
-    // Subtle thin bottom eye rim
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#4a3530';
+    // Subtle thin bottom eye rim (crimson on SSJ4!)
+    ctx.lineWidth = isSSJ4 ? 5.5 : 2.6;
+    ctx.strokeStyle = isSSJ4 ? '#cc1828' : '#4a3530';
     ctx.beginPath();
-    ctx.moveTo(ex + 5, ey + eh);
-    ctx.lineTo(ex + ew - 5, ey + eh);
+    ctx.moveTo(ex + 3, ey + eh);
+    ctx.lineTo(ex + ew - 3, ey + eh);
     ctx.stroke();
 
     // Bold centered dark circular iris/pupil (matches reference Goku cleanly!)

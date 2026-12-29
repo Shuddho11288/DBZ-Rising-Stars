@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CharacterController, CharacterStyle } from './CharacterController';
+import { getRosterColorHex } from './RosterData';
 import { CharacterState, ATTACK_DATA, BeamClashState, FrameData, Projectile, MapType, SpecialAttack } from '../types';
 import { SoundManager } from './SoundManager';
 import { buildArenaEnvironment, createContactShadowMesh, BuiltEnvironment, DestructibleObstacle, ObstacleMaterialKind } from './EnvironmentBuilder';
@@ -352,47 +353,7 @@ export class GameEngine {
   }
 
   private getColorForStyle(style: CharacterStyle): number {
-      switch(style) {
-          case 'GOKU': return 0xff4500; 
-          case 'VEGETA': return 0x2244aa; 
-          case 'GOHAN': return 0x4b0082; 
-          case 'PICCOLO': return 0x76ba1b; // Green
-          case 'FRIEZA': return 0xffffff; 
-          case 'TRUNKS': return 0x111111; 
-          case 'BROLY': return 0x228822; 
-          case 'CELL': return 0x008000; 
-          case 'BUU': return 0xff69b4; 
-          case 'JIREN': return 0xe6e6fa; // Light Violet
-          case 'HIT': return 0x4b0082; 
-          case 'BEERUS': return 0x9370db; 
-          case 'KRILLIN': return 0xff4500; 
-          case 'ANDROID_17': return 0x111111; 
-          case 'ANDROID_18': return 0x4169e1; 
-          case 'GOTENKS': return 0xffffff; 
-          case 'GOGETA': return 0xffffff; 
-          case 'VEGITO': return 0x0000ff; 
-          case 'GOKU_BLACK': return 0x333333; 
-          case 'ZAMASU': return 0x90ee90; 
-          case 'FUSED_ZAMASU': return 0x90ee90; 
-          case 'WHIS': return 0xadd8e6; 
-          case 'MORO': return 0x00008b; 
-          case 'GRANOLAH': return 0x2e8b57; 
-          case 'KALE': return 0x8b0000; 
-          case 'CAULIFLA': return 0xff69b4; 
-          case 'KEFLA': return 0xff0000; 
-          case 'DR_GERO': return 0xff4500; 
-          case 'GOTEN': return 0xff4500; 
-          case 'KID_TRUNKS': return 0x006400; 
-          case 'ANDROID_16': return 0x006400; 
-          case 'CABBA': return 0x4682b4;
-          case 'RADITZ': return 0x111111;
-          case 'BARDOCK': return 0x006400;
-          case 'FAT_BUU': return 0xff69b4;
-          case 'NAPPA': return 0x111111;
-          case 'TOPPO': return 0xff0000;
-          case 'DYSPO': return 0x800080;
-          default: return 0xffffff;
-      }
+      return getRosterColorHex(style);
   }
 
   public setMenuMode() {

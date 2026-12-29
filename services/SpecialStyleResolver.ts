@@ -53,18 +53,23 @@ export function resolveSpecialAnimStyle(style: string, formName: string, special
         if (['BEERUS', 'TOPPO'].includes(style)) return 'HAKAI_DESTRUCTION';
         return 'SPIRIT_BOMB';
     }
-    if (n.includes('hakai') || n.includes('destruction') || n.includes('destroyer') || n.includes('void emperor') || n.includes('wrath of god') || n.includes('lightning of absolution')) return 'HAKAI_DESTRUCTION';
-    if (n.includes('heavenly arrow') || n.includes('angelic') || n.includes('temporal') || n.includes('revelation')) return 'DIVINE_LASSO';
+    if (n.includes('hakai') || n.includes('destruction') || n.includes('destroyer') || n.includes('void emperor') || n.includes('wrath of god') || n.includes('lightning of absolution') || n.includes('omni decree') || n.includes('divine authority')) return 'HAKAI_DESTRUCTION';
+    if (n.includes('heavenly arrow') || n.includes('angelic') || n.includes('temporal') || n.includes('revelation') || n.includes('celestial')) return 'DIVINE_LASSO';
+    if (n.includes('brave sword') || n.includes('dimension sword') || n.includes('ki blade') || n.includes('energy saber') || n.includes('katana') || n.includes('samurai') || n.includes('spatial cleave')) return 'SPIRIT_SWORD';
+    if (n.includes('dodon') || n.includes('ice ray') || n.includes('nova death ray') || n.includes('darkness eye') || n.includes('snipe') || n.includes('eye laser') || n.includes('capsule laser') || n.includes('spiral hell')) return 'DEATH_BEAM';
+    if (n.includes('tri-beam') || n.includes('kikoho') || n.includes('thunder flash') || n.includes('galactic buster') || n.includes('metal cannon') || n.includes('triangle danger') || n.includes('wolfgang') || n.includes('pretty cannon') || n.includes('victory cannon') || n.includes('shining blaster') || n.includes('kill driver') || n.includes('lava spit') || n.includes('explosive demon') || n.includes('execution beam')) return 'FINAL_FLASH';
+    if (n.includes('revenge death') || n.includes('dead zone') || n.includes('minus energy') || n.includes('electro eclipse') || n.includes('deadly bomber') || n.includes('chaos ball') || n.includes('absolute zero') || n.includes('mafuba') || n.includes('nova sphere') || n.includes('reality null')) return 'DEATH_BALL';
+    if (n.includes('chou makouhou') || n.includes('mouth demon') || n.includes('poison breath') || n.includes('danger breath') || n.includes('gigantic blaze')) return 'MOUTH_WAVE';
     if (n.includes('kamehameha') || n.includes('kamekameha')) return 'KAMEHAMEHA';
-    if (style === 'PICCOLO') return 'SPECIAL_BEAM_CANNON';
-    if (['FRIEZA', 'COOLER', 'METAL_COOLER', 'DR_GERO', 'GRANOLAH'].includes(style)) return 'DEATH_BEAM';
-    if (['VEGETA', 'CABBA', 'RADITZ', 'NAPPA', 'GINYU', 'JEICE', 'RECOOME', 'ZARBON', 'DODORIA'].includes(style)) return 'GALICK_GUN';
+    if (['PICCOLO', 'KING_PICCOLO', 'LORD_SLUG', 'SAONEL', 'PILINA'].includes(style)) return 'SPECIAL_BEAM_CANNON';
+    if (['FRIEZA', 'KING_COLD', 'FROST', 'COOLER', 'DR_GERO', 'ANDROID_19', 'GRANOLAH', 'TAO', 'EIS_SHENRON', 'NUOVA_SHENRON'].includes(style)) return 'DEATH_BEAM';
+    if (['VEGETA', 'KING_VEGETA', 'BABY_VEGETA', 'CABBA', 'RADITZ', 'NAPPA', 'GINYU', 'JEICE', 'RECOOME', 'ZARBON', 'DODORIA', 'TURLES'].includes(style)) return 'GALICK_GUN';
     if (style === 'GOHAN') return f.includes('beast') ? 'SPECIAL_BEAM_CANNON' : 'MASENKO';
-    if (style === 'TRUNKS' || style === 'KID_TRUNKS') return 'BURNING_ATTACK';
-    if (['BROLY', 'KALE', 'FAT_BUU'].includes(style)) return 'MOUTH_WAVE';
-    if (['BEERUS', 'WHIS', 'ZAMASU', 'FUSED_ZAMASU', 'TOPPO', 'MORO'].includes(style)) return 'HAKAI_DESTRUCTION';
-    if (['HIT', 'DYSPO'].includes(style)) return 'TIME_SKIP';
-    if (['GOKU', 'KRILLIN', 'CELL', 'BUU', 'GOTEN', 'GOTENKS', 'GOGETA', 'VEGITO', 'GOKU_BLACK'].includes(style)) return 'KAMEHAMEHA';
+    if (style === 'TRUNKS' || style === 'KID_TRUNKS' || style === 'TAPION') return 'BURNING_ATTACK';
+    if (['BROLY', 'KALE', 'FAT_BUU', 'GREAT_APE', 'LAVENDER', 'OMEGA_SHENRON'].includes(style)) return 'MOUTH_WAVE';
+    if (['BEERUS', 'CHAMPA', 'WHIS', 'VADOS', 'GRAND_PRIEST', 'MERUS', 'ZAMASU', 'FUSED_ZAMASU', 'TOPPO', 'MORO'].includes(style)) return 'HAKAI_DESTRUCTION';
+    if (['HIT', 'DYSPO', 'GULDO'].includes(style)) return 'TIME_SKIP';
+    if (['GOKU', 'GT_GOKU', 'KRILLIN', 'ROSHI', 'YAMCHA', 'PAN', 'CELL', 'CELL_JR', 'BUU', 'GOTEN', 'GOTENKS', 'GOGETA', 'VEGITO', 'GOKU_BLACK'].includes(style)) return 'KAMEHAMEHA';
     return 'FINAL_FLASH';
 }
 

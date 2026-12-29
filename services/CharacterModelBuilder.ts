@@ -12,6 +12,8 @@ import {
   getBuuBeltTexture,
   FaceTextureOptions,
 } from './CharacterTextures';
+import { attachSpeciesExtras } from './CharacterSpeciesExtras';
+import { buildExtendedCharacterHair } from './CharacterHairLibrary';
 
 export interface LoftRing {
   y: number;
@@ -27,8 +29,8 @@ export interface LoftRing {
 let cachedToonGradient: THREE.DataTexture | null = null;
 function getToonGradientMap(): THREE.DataTexture {
   if (cachedToonGradient) return cachedToonGradient;
-  // Crisp bright 3-band sunlit retro anime ramp so colors pop cleanly
-  const bands = new Uint8Array([168, 224, 255]);
+  // Crisp premium 3-band sunlit anime cel-shading ramp for bold shadow separation
+  const bands = new Uint8Array([140, 212, 255]);
   const tex = new THREE.DataTexture(bands, bands.length, 1, THREE.RedFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
@@ -100,10 +102,17 @@ function getInkOutlineMaterial(thickness = 0.011, colorHex = 0x100c16): THREE.Sh
   return mat;
 }
 
-function attachAnimeOutline(_mesh: THREE.Mesh, _thickness = 0.011, _colorHex = 0x100c16) {
-  // Clean un-outlined retro low-poly faceted look matching the reference model directly
-  void outlineMatCache;
-  void getInkOutlineMaterial;
+function attachAnimeOutline(mesh: THREE.Mesh, thickness = 0.0085, colorHex = 0x140e18) {
+  // Subtle crisp inverted-hull anime ink outline for premium cel-shaded silhouettes
+  if (!mesh.geometry || mesh.userData.hasOutline) return;
+  const mat = getInkOutlineMaterial(Math.min(thickness, 0.0105), colorHex);
+  const outline = new THREE.Mesh(mesh.geometry, mat);
+  outline.userData.isOutline = true;
+  outline.castShadow = false;
+  outline.receiveShadow = false;
+  outline.renderOrder = -1;
+  mesh.userData.hasOutline = true;
+  mesh.add(outline);
 }
 
 /**
@@ -1019,6 +1028,261 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.isLongSleeve = true;
       cfg.outfitType = 'CASUAL';
       break;
+    // === CLASSIC DRAGON BALL (11) ===
+    case 'ROSHI':
+      cfg.skinColor = 0xf0ccb0; cfg.clothColor = 0xe89c30; cfg.secColor = 0x7c3898; cfg.beltColor = 0x222026;
+      cfg.wristColor = 0x222026; cfg.bootColor = 0x26242c; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'CASUAL'; break;
+    case 'TAO':
+      cfg.skinColor = 0xf2ccb0; cfg.clothColor = 0xd85888; cfg.secColor = 0x202028; cfg.beltColor = 0x202028;
+      cfg.wristColor = 0x202028; cfg.bootColor = 0x202028; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'GI'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    case 'KING_PICCOLO':
+      cfg.skinColor = 0x3b8e42; cfg.clothColor = 0x2c1b42; cfg.secColor = 0xf2f0e6; cfg.beltColor = 0x8a1e2e;
+      cfg.wristColor = 0x3b8e42; cfg.bootColor = 0x483226; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'ROBE'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    case 'CHI_CHI':
+      cfg.skinColor = 0xf8d8c2; cfg.clothColor = 0x2248a8; cfg.secColor = 0xdc2638; cfg.beltColor = 0xdc2638;
+      cfg.wristColor = 0xdc2638; cfg.bootColor = 0x1e2028; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf4f4f6;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.outfitType = 'ROBE'; break;
+    case 'OX_KING':
+      cfg.skinColor = 0xf0ccb0; cfg.clothColor = 0x8a5a32; cfg.secColor = 0xf4f0e6; cfg.beltColor = 0x482c18;
+      cfg.wristColor = 0x482c18; cfg.bootColor = 0x422814; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.isFatBody = true; cfg.outfitType = 'CASUAL'; break;
+    case 'ANDROID_8':
+      cfg.skinColor = 0x8ca09c; cfg.clothColor = 0x283244; cfg.secColor = 0xe86420; cfg.beltColor = 0x1e2028;
+      cfg.wristColor = 0x283244; cfg.bootColor = 0x1a1a1f; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.isWideBody = true; cfg.outfitType = 'CASUAL'; break;
+    case 'YAMCHA':
+      cfg.skinColor = 0xf2ccb0; cfg.clothColor = 0xe87818; cfg.secColor = 0x1b42a8; cfg.beltColor = 0x1b42a8;
+      cfg.wristColor = 0x1b42a8; cfg.bootColor = 0x1b42a8; cfg.bootStripeColor = 0xf0c438; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = 0x1b42a8; cfg.cheekMark = true; cfg.outfitType = 'GI'; break;
+    case 'TIEN':
+      cfg.skinColor = 0xf4d0b6; cfg.clothColor = 0x28844c; cfg.secColor = 0xdc2626; cfg.beltColor = 0xdc2626;
+      cfg.wristColor = 0xdc2626; cfg.bootColor = 0x1e2028; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf4f4f6;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'GI'; break;
+    case 'CHIAOTZU':
+      cfg.skinColor = 0xf4f4f8; cfg.clothColor = 0x22684c; cfg.secColor = 0xd8ecf4; cfg.beltColor = 0xe63838;
+      cfg.wristColor = 0xd8ecf4; cfg.bootColor = 0x222026; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'ROBE'; break;
+    case 'YAJIROBE':
+      cfg.skinColor = 0xf0c8a8; cfg.clothColor = 0xa05a28; cfg.secColor = 0x1e1c20; cfg.beltColor = 0x1e1c20;
+      cfg.wristColor = 0x1e1c20; cfg.bootColor = 0x5c3820; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFatBody = true; cfg.outfitType = 'ROBE'; break;
+    case 'BULMA':
+      cfg.skinColor = 0xf8d8c8; cfg.clothColor = 0xe63858; cfg.secColor = 0xf2c828; cfg.beltColor = 0x2068c8;
+      cfg.wristColor = 0xe63858; cfg.bootColor = 0xf2c828; cfg.bootStripeColor = 0xe63858; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.defaultIrisHex = 0x2090b8; cfg.outfitType = 'CASUAL'; break;
+    // === DBZ ADDITIONS ===
+    case 'VIDEL':
+      cfg.skinColor = 0xf8d8c8; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x6b2888; cfg.beltColor = 0x202028;
+      cfg.wristColor = 0x202028; cfg.bootColor = 0x202028; cfg.bootStripeColor = 0xf2c828; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.outfitType = 'CASUAL'; break;
+    case 'MR_SATAN':
+      cfg.skinColor = 0xe8bc9c; cfg.clothColor = 0x7c3430; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0xf0c438;
+      cfg.wristColor = 0x422020; cfg.bootColor = 0x241e20; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf0c438;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'GI'; break;
+    case 'UUB':
+      cfg.skinColor = 0x9c6c4e; cfg.clothColor = 0xf29030; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0x2248a8;
+      cfg.wristColor = 0x2248a8; cfg.bootColor = 0x222028; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'GI'; break;
+    case 'PAN':
+      cfg.skinColor = 0xf8d8c4; cfg.clothColor = 0xdc2638; cfg.secColor = 0x3b60a8; cfg.beltColor = 0x202028;
+      cfg.wristColor = 0x202028; cfg.bootColor = 0x5c3820; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.outfitType = 'CASUAL'; break;
+    case 'GREAT_APE':
+      cfg.skinColor = 0x886248; cfg.clothColor = 0x4c301e; cfg.secColor = 0x3a2414; cfg.beltColor = 0x3a2414;
+      cfg.wristColor = 0x4c301e; cfg.bootColor = 0x4c301e; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.isLongSleeve = true; cfg.outfitType = 'BIO'; cfg.defaultIrisHex = 0xff2020; break;
+    case 'KING_VEGETA':
+      cfg.skinColor = 0xf0c8a8; cfg.clothColor = 0x203468; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0xe6b628;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xe6b628;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    case 'KING_KAI':
+      cfg.skinColor = 0x5ea8c8; cfg.clothColor = 0x262632; cfg.secColor = 0xdc2626; cfg.beltColor = 0xe6b628;
+      cfg.wristColor = 0xe6b628; cfg.bootColor = 0x202028; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFatBody = true; cfg.isLongSleeve = true; cfg.outfitType = 'ROBE'; break;
+    case 'GULDO':
+      cfg.skinColor = 0x628c40; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2028; cfg.beltColor = 0x1e2028;
+      cfg.wristColor = 0x1e2028; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFatBody = true; cfg.outfitType = 'ARMOR'; break;
+    case 'KING_COLD':
+      cfg.skinColor = 0xead4ec; cfg.clothColor = 0x5a2b7a; cfg.secColor = 0x991b2c; cfg.beltColor = 0xf2f2f6;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'FRIEZA'; cfg.defaultIrisHex = 0xdc2626; break;
+    case 'ANDROID_19':
+      cfg.skinColor = 0xf4f4f6; cfg.clothColor = 0x1e2028; cfg.secColor = 0xe8a820; cfg.beltColor = 0xdc2626;
+      cfg.wristColor = 0xdc2626; cfg.bootColor = 0xf4f4f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xe8a820;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFatBody = true; cfg.isLongSleeve = true; cfg.outfitType = 'CASUAL'; break;
+    case 'CELL_JR':
+      cfg.skinColor = 0x1d88c8; cfg.clothColor = 0x0e4472; cfg.secColor = 0x162436; cfg.beltColor = 0x162436;
+      cfg.wristColor = 0x162436; cfg.bootColor = 0x0e4472; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'CELL'; cfg.defaultIrisHex = 0xec4899; break;
+    // === SUPER ADDITIONS ===
+    case 'CHAMPA':
+      cfg.skinColor = 0x9b50b8; cfg.clothColor = 0x991b2c; cfg.secColor = 0xf0c438; cfg.beltColor = 0xf0c438;
+      cfg.wristColor = 0xf0c438; cfg.bootColor = 0x202028; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf0c438;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFatBody = true; cfg.eyeStyle = 'BEERUS'; cfg.outfitType = 'ROBE'; break;
+    case 'VADOS':
+      cfg.skinColor = 0xa8dce8; cfg.clothColor = 0x22684c; cfg.secColor = 0x991b2c; cfg.beltColor = 0x38bdf8;
+      cfg.wristColor = 0xf0c438; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.isLongSleeve = true; cfg.outfitType = 'ROBE'; break;
+    case 'GRAND_PRIEST':
+      cfg.skinColor = 0x98d8ec; cfg.clothColor = 0x1e88c4; cfg.secColor = 0xe86820; cfg.beltColor = 0x1e4e8c;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0x1e4e8c; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'ROBE'; break;
+    case 'FROST':
+      cfg.skinColor = 0xe6f0fa; cfg.clothColor = 0x284e88; cfg.secColor = 0x5ca4d8; cfg.beltColor = 0x284e88;
+      cfg.wristColor = 0x284e88; cfg.bootColor = 0x284e88; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'FRIEZA'; cfg.defaultIrisHex = 0x1e3a8a; break;
+    case 'BOTAMO':
+      cfg.skinColor = 0xf0c028; cfg.clothColor = 0xdc2626; cfg.secColor = 0xdc2626; cfg.beltColor = 0xdc2626;
+      cfg.wristColor = 0xdc2626; cfg.bootColor = 0xdc2626; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFatBody = true; cfg.isWideBody = true; cfg.outfitType = 'BIO'; break;
+    case 'MAGETTA':
+      cfg.skinColor = 0x888d96; cfg.clothColor = 0x6b7280; cfg.secColor = 0xd99b26; cfg.beltColor = 0x374151;
+      cfg.wristColor = 0xd99b26; cfg.bootColor = 0x4b5563; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd99b26;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.isFatBody = true; cfg.outfitType = 'ARMOR'; break;
+    case 'SAONEL':
+      cfg.skinColor = 0x28786e; cfg.clothColor = 0x203858; cfg.secColor = 0xd97706; cfg.beltColor = 0xd97706;
+      cfg.wristColor = 0x28786e; cfg.bootColor = 0x202028; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'GI'; break;
+    case 'PILINA':
+      cfg.skinColor = 0x3e9658; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x5c2d91; cfg.beltColor = 0xdc2626;
+      cfg.wristColor = 0x3e9658; cfg.bootColor = 0x483226; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'GI'; break;
+    case 'RIBRIANNE':
+      cfg.skinColor = 0x72c8c8; cfg.clothColor = 0xe11d74; cfg.secColor = 0x65a30d; cfg.beltColor = 0xfacc15;
+      cfg.wristColor = 0xfacc15; cfg.bootColor = 0xe11d74; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xfacc15;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.isFatBody = true; cfg.eyeStyle = 'FEMALE'; cfg.outfitType = 'ROBE'; break;
+    case 'KAKUNSA':
+      cfg.skinColor = 0x389c94; cfg.clothColor = 0x1e6b54; cfg.secColor = 0xdc4a26; cfg.beltColor = 0xfacc15;
+      cfg.wristColor = 0xdc4a26; cfg.bootColor = 0x1d4ed8; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.outfitType = 'CASUAL'; break;
+    case 'ROASIE':
+      cfg.skinColor = 0xf8d8c2; cfg.clothColor = 0xfacc15; cfg.secColor = 0x991b2c; cfg.beltColor = 0x6d28d9;
+      cfg.wristColor = 0x6d28d9; cfg.bootColor = 0x991b2c; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.outfitType = 'ROBE'; break;
+    case 'BERGAMO':
+      cfg.skinColor = 0x4b74b4; cfg.clothColor = 0x2c3448; cfg.secColor = 0xb92238; cfg.beltColor = 0x5c3820;
+      cfg.wristColor = 0x2c3448; cfg.bootColor = 0x3a2418; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'CASUAL'; break;
+    case 'LAVENDER':
+      cfg.skinColor = 0xd4a430; cfg.clothColor = 0x226840; cfg.secColor = 0x5c3820; cfg.beltColor = 0x5c3820;
+      cfg.wristColor = 0x226840; cfg.bootColor = 0x3a2418; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'CASUAL'; break;
+    case 'BASIL':
+      cfg.skinColor = 0xc83a2e; cfg.clothColor = 0x6b2024; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0x202028;
+      cfg.wristColor = 0x6b2024; cfg.bootColor = 0x281e1e; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'CASUAL'; break;
+    case 'GAS':
+      cfg.skinColor = 0x98b4c8; cfg.clothColor = 0x224a78; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0x1e2028;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0x1e2028; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf0c438;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'ARMOR'; break;
+    case 'MERUS':
+      cfg.skinColor = 0xa8d4e8; cfg.clothColor = 0x1e3a8a; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0xdc2626;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'ARMOR'; break;
+    // === GT ADDITIONS ===
+    case 'GT_GOKU':
+      cfg.skinColor = 0xf7d5ba; cfg.clothColor = 0x3888d4; cfg.secColor = 0xf0c438; cfg.beltColor = 0xf2f2f6;
+      cfg.wristColor = 0xf04880; cfg.bootColor = 0x1e2028; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf2f2f6;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'GI'; break;
+    case 'OMEGA_SHENRON':
+      cfg.skinColor = 0xe8eaef; cfg.clothColor = 0x283244; cfg.secColor = 0x16141a; cfg.beltColor = 0x16141a;
+      cfg.wristColor = 0x283244; cfg.bootColor = 0xe8eaef; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x16141a;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'BIO'; cfg.defaultIrisHex = 0xdc2626; break;
+    case 'NUOVA_SHENRON':
+      cfg.skinColor = 0xd99b26; cfg.clothColor = 0xb45309; cfg.secColor = 0xfde047; cfg.beltColor = 0x78350f;
+      cfg.wristColor = 0x92400e; cfg.bootColor = 0xd99b26; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'BIO'; cfg.defaultIrisHex = 0x181416; break;
+    case 'EIS_SHENRON':
+      cfg.skinColor = 0x62b0d0; cfg.clothColor = 0x1e4e6e; cfg.secColor = 0xbae6fd; cfg.beltColor = 0x163850;
+      cfg.wristColor = 0x1e4e6e; cfg.bootColor = 0x62b0d0; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'BIO'; cfg.defaultIrisHex = 0xdc2626; break;
+    case 'BABY_VEGETA':
+      cfg.skinColor = 0x8a8c96; cfg.clothColor = 0x1e2028; cfg.secColor = 0xf0c438; cfg.beltColor = 0xf0c438;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xdc2626;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'SMIRK_EVIL'; cfg.defaultIrisHex = 0x38bdf8; break;
+    case 'SUPER_17':
+      cfg.skinColor = 0xf0c8b0; cfg.clothColor = 0x1e2028; cfg.secColor = 0xdc5820; cfg.beltColor = 0xf0c438;
+      cfg.wristColor = 0x1e2028; cfg.bootColor = 0x203468; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'CASUAL'; break;
+    case 'GENERAL_RILLDO':
+      cfg.skinColor = 0x62b4d0; cfg.clothColor = 0xd99b26; cfg.secColor = 0x1e2028; cfg.beltColor = 0x1e2028;
+      cfg.wristColor = 0xd99b26; cfg.bootColor = 0x62b4d0; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd99b26;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; break;
+    case 'LEDGIC':
+      cfg.skinColor = 0x289080; cfg.clothColor = 0x991b2c; cfg.secColor = 0x1e2028; cfg.beltColor = 0xf0c438;
+      cfg.wristColor = 0x1e2028; cfg.bootColor = 0x281e24; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    // === MOVIES & SPECIALS ===
+    case 'COOLER':
+    case 'METAL_COOLER':
+      cfg.skinColor = 0xf0edf8; cfg.clothColor = 0x6b3a9c; cfg.secColor = 0x281e36; cfg.beltColor = 0x6b3a9c;
+      cfg.wristColor = 0x6b3a9c; cfg.bootColor = 0x6b3a9c; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'FRIEZA'; cfg.defaultIrisHex = 0xdc2626; break;
+    case 'JANEMBA':
+      cfg.skinColor = 0xc83e54; cfg.clothColor = 0x80389c; cfg.secColor = 0x3b184c; cfg.beltColor = 0x80389c;
+      cfg.wristColor = 0x80389c; cfg.bootColor = 0xc83e54; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'SMIRK_EVIL'; cfg.defaultIrisHex = 0xfacc15; break;
+    case 'TURLES':
+      cfg.skinColor = 0xe8bc9e; cfg.clothColor = 0x2b3044; cfg.secColor = 0x1e2028; cfg.beltColor = 0x2b3044;
+      cfg.wristColor = 0x2b3044; cfg.bootColor = 0x2b3044; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf2f2f6;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    case 'LORD_SLUG':
+      cfg.skinColor = 0x3d8030; cfg.clothColor = 0xc89a24; cfg.secColor = 0x991b2c; cfg.beltColor = 0x991b2c;
+      cfg.wristColor = 0x3d8030; cfg.bootColor = 0x483226; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    case 'GARLIC_JR':
+      cfg.skinColor = 0x4ca496; cfg.clothColor = 0x202028; cfg.secColor = 0x991b2c; cfg.beltColor = 0x991b2c;
+      cfg.wristColor = 0x4ca496; cfg.bootColor = 0x202028; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'ROBE'; cfg.eyeStyle = 'SMIRK_EVIL'; cfg.defaultIrisHex = 0xdc2626; break;
+    case 'TAPION':
+      cfg.skinColor = 0xf0c8a8; cfg.clothColor = 0xb86828; cfg.secColor = 0x22689c; cfg.beltColor = 0x22689c;
+      cfg.wristColor = 0x5c3820; cfg.bootColor = 0x5c3820; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xf0c438;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'ROBE'; break;
+    case 'PIKKON':
+      cfg.skinColor = 0x5da030; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x4b2c7a; cfg.beltColor = 0x4b2c7a;
+      cfg.wristColor = 0x5da030; cfg.bootColor = 0x483226; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'ROBE'; break;
+    case 'BOJACK':
+      cfg.skinColor = 0x2c8a7a; cfg.clothColor = 0x204a8c; cfg.secColor = 0x991b2c; cfg.beltColor = 0xdc2626;
+      cfg.wristColor = 0xf0c438; cfg.bootColor = 0x3a2418; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ROBE'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    case 'ZANGYA':
+      cfg.skinColor = 0x4cb0b0; cfg.clothColor = 0xe87028; cfg.secColor = 0xf2f2f6; cfg.beltColor = 0x6b2888;
+      cfg.wristColor = 0x6b2888; cfg.bootColor = 0x283244; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFemale = true; cfg.eyeStyle = 'FEMALE'; cfg.outfitType = 'CASUAL'; break;
+    case 'ANDROID_13':
+      cfg.skinColor = 0xf2ccb0; cfg.clothColor = 0x227848; cfg.secColor = 0xe6c838; cfg.beltColor = 0x3a2418;
+      cfg.wristColor = 0x227848; cfg.bootColor = 0x222026; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'CASUAL'; break;
+    // === FRIEZA FORCE & GINYU FORCE (Reference Image 1, Row 3) ===
+    case 'ZARBON':
+      cfg.skinColor = 0x3a9a90; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; cfg.defaultIrisHex = 0xdc9820; break;
+    case 'DODORIA':
+      cfg.skinColor = 0xe06aa0; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.isFatBody = true; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+    case 'GINYU':
+      cfg.skinColor = 0x8244a4; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; break;
+    case 'RECOOME':
+      cfg.skinColor = 0xefc2a2; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; break;
+    case 'BURTER':
+      cfg.skinColor = 0x3878c8; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2028; cfg.beltColor = 0xd8a860;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; cfg.defaultIrisHex = 0xdc2626; break;
+    case 'JEICE':
+      cfg.skinColor = 0xd83232; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2028; cfg.beltColor = 0xd8a860;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; break;
     default:
       break;
   }
@@ -1042,6 +1306,18 @@ export interface BuiltRigParts {
   rShin: THREE.Group;
   hairMat: THREE.MeshToonMaterial;
   skinMat: THREE.MeshToonMaterial;
+  skinPlainMat: THREE.MeshToonMaterial;
+  skinNeckMat: THREE.MeshToonMaterial;
+  skinTorsoMat: THREE.MeshToonMaterial;
+  clothTorsoMat: THREE.MeshToonMaterial;
+  abMat: THREE.MeshToonMaterial;
+  pantsMat: THREE.MeshToonMaterial;
+  pelvisMat: THREE.MeshToonMaterial;
+  beltMat: THREE.MeshToonMaterial;
+  wristMat: THREE.MeshToonMaterial;
+  bootMat: THREE.MeshToonMaterial;
+  bootFootMat: THREE.MeshToonMaterial;
+  secMat: THREE.MeshToonMaterial;
   faceMat: THREE.MeshToonMaterial;
   eyebrows: THREE.Mesh[];
   config: OutfitConfig;
@@ -1389,6 +1665,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       const vNeckMesh = new THREE.Mesh(vNeckGeo, secMat);
       vNeckMesh.position.set(0, 0, 0.122 * wide * fat);
       vNeckMesh.rotation.x = -0.05;
+      vNeckMesh.userData.isBaseChestExtra = true;
       chest.add(vNeckMesh);
 
       // Raised orange lapel collar trim edges framing the V-opening (classic retro read!)
@@ -1397,6 +1674,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
         lapel.position.set(side * 0.074 * wide, 0.205, 0.162 * wide * fat);
         lapel.rotation.z = side * -0.40;
         lapel.rotation.x = -0.06;
+        lapel.userData.isBaseChestExtra = true;
         chest.add(lapel);
       });
 
@@ -1408,6 +1686,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
         const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.058, 16), emblemMat);
         emblem.position.set(0.095 * wide, 0.205, 0.172 * wide * fat);
         emblem.rotation.y = 0.20;
+        emblem.userData.isBaseChestExtra = true;
         chest.add(emblem);
       }
     }
@@ -1417,12 +1696,14 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       const lFlap = new THREE.Mesh(createGiShoulderFlap(-1), clothTorsoMat);
       lFlap.position.set(-0.168 * wide, 0.285, 0);
       lFlap.castShadow = true;
+      lFlap.userData.isBaseChestExtra = true;
       attachAnimeOutline(lFlap, 0.008);
       chest.add(lFlap);
 
       const rFlap = new THREE.Mesh(createGiShoulderFlap(1), clothTorsoMat);
       rFlap.position.set(0.168 * wide, 0.285, 0);
       rFlap.castShadow = true;
+      rFlap.userData.isBaseChestExtra = true;
       attachAnimeOutline(rFlap, 0.008);
       chest.add(rFlap);
     }
@@ -1821,10 +2102,10 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       ? skinPlainMat
       : pelvisMat;
 
-    const upperLeg = new THREE.Mesh(createLoftedGeometry(thighRings, 8, true, true), legMat);
+    const upperLeg = new THREE.Mesh(createLoftedGeometry(thighRings, 12, true, true), legMat);
     upperLeg.castShadow = true;
     upperLeg.receiveShadow = true;
-    attachAnimeOutline(upperLeg, 0.011);
+    attachAnimeOutline(upperLeg, 0.009);
     joint.add(upperLeg);
 
     // Lower Leg / Shin (pivot at knee y = -0.44 -> world y = 0.50!)
@@ -1840,19 +2121,19 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
         { y: -0.21, rx: 0.174 * wide * fat, rz: 0.160 * wide * fat, oz: -0.010 }, // Sharp cuffed hem!
         { y: -0.25, rx: 0.102 * wide * fat, rz: 0.098 * wide * fat },               // Tuck into blue boot collar!
       ];
-      const calfPants = new THREE.Mesh(createLoftedGeometry(calfRings, 8, true, true), legMat);
+      const calfPants = new THREE.Mesh(createLoftedGeometry(calfRings, 12, true, true), legMat);
       calfPants.castShadow = true;
       calfPants.receiveShadow = true;
-      attachAnimeOutline(calfPants, 0.011);
+      attachAnimeOutline(calfPants, 0.009);
       lowerJoint.add(calfPants);
     } else {
       const tightRings: LoftRing[] = [
         { y: 0.02, rx: 0.102 * wide * fat, rz: 0.105 * wide * fat },
         { y: -0.245, rx: 0.082 * wide * fat, rz: 0.082 * wide * fat },
       ];
-      const calf = new THREE.Mesh(createLoftedGeometry(tightRings, 8, true, true), legMat);
+      const calf = new THREE.Mesh(createLoftedGeometry(tightRings, 12, true, true), legMat);
       calf.castShadow = true;
-      attachAnimeOutline(calf, 0.010);
+      attachAnimeOutline(calf, 0.0085);
       lowerJoint.add(calf);
     }
 
@@ -1925,6 +2206,22 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
   const rLeg = createLeg(1);
   hips.add(lLeg.joint, rLeg.joint);
 
+  attachSpeciesExtras({
+    style,
+    hips,
+    chest,
+    head,
+    hairGroup,
+    lArm: lArm.joint,
+    rArm: rArm.joint,
+    toonGrad,
+    skinPlainMat,
+    hairMat,
+    wide,
+    fat,
+    attachOutline: attachAnimeOutline,
+  });
+
   return {
     root,
     hips,
@@ -1942,6 +2239,18 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
     rShin: rLeg.lowerJoint,
     hairMat,
     skinMat,
+    skinPlainMat,
+    skinNeckMat,
+    skinTorsoMat,
+    clothTorsoMat,
+    abMat,
+    pantsMat,
+    pelvisMat,
+    beltMat,
+    wristMat,
+    bootMat,
+    bootFootMat,
+    secMat,
     faceMat,
     eyebrows: [lBrow, rBrow],
     config: cfg,
@@ -2504,8 +2813,24 @@ export function buildCharacterHair(
     hairGroup.add(hat);
     addSpike(0, 0.06, -0.09, -2.15, 0, 0, 0.36, 0.13, 0.06);
 
-  // --- FALLBACK (Granolah, Moro, etc.) ---
-  } else if (!['JIREN'].includes(style)) {
+  // --- NEW FIGHTERS WITH CUSTOM HEADS / BALD / HELMETS / NON-HAIR SILHOUETTES ---
+  } else if ([
+    'JIREN', 'ROSHI', 'TIEN', 'KING_PICCOLO', 'OX_KING', 'ANDROID_8', 'CHIAOTZU',
+    'KING_KAI', 'GREAT_APE', 'GULDO', 'KING_COLD', 'ANDROID_19', 'CELL_JR',
+    'CHAMPA', 'VADOS', 'GRAND_PRIEST', 'FROST', 'BOTAMO', 'MAGETTA',
+    'SAONEL', 'PILINA', 'RIBRIANNE', 'KAKUNSA', 'ROASIE', 'BERGAMO', 'LAVENDER',
+    'BASIL', 'OMEGA_SHENRON', 'NUOVA_SHENRON', 'EIS_SHENRON', 'GENERAL_RILLDO',
+    'LEDGIC', 'JANEMBA', 'LORD_SLUG', 'GARLIC_JR', 'PIKKON', 'COOLER', 'METAL_COOLER',
+    'DODORIA', 'GINYU', 'BURTER'
+  ].includes(style)) {
+    // Head silhouette handled cleanly by attachSpeciesExtras!
+
+  // --- TAILORED EXTENDED HAIRSTYLES (GT Goku SSJ4 lion mane, new roster, Ginyu Force, Zarbon, etc.) ---
+  } else if (buildExtendedCharacterHair(style, styleIndex, { hairGroup, hairMat, addHairCap, addSpike, addBackSpikes })) {
+    return;
+
+  // --- FALLBACK ---
+  } else {
     addHairCap(1.0, -0.024);
     addSpike(0.0, 0.15, -0.02, -0.22, 0, 0, 0.36, 0.108, 0.068, 0, -0.08);
     addSpike(0.09, 0.12, -0.02, -0.22, 0, -0.78, 0.32, 0.095, 0.06);

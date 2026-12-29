@@ -6,6 +6,9 @@ import { CharacterAuraSystem } from './AuraSystem';
 import { getMovementProfile, resolveSpecialAnimStyle, MovementProfile } from './SpecialStyleResolver';
 import { getUniqueAttack } from './attacks/AttackRegistry';
 import { AttackPhase, PoseContext } from './attacks/AttackAnimTypes';
+import { getRosterBaseScale, getRosterEntry, getRosterHairColor, CharacterStyle } from './RosterData';
+import { applyFormVisualOverlays } from './CharacterFormParts';
+export type { CharacterStyle };
 
 // Complex Rig Interface
 interface Rig {
@@ -32,13 +35,25 @@ interface Rig {
   hairMat: THREE.MeshToonMaterial;
   auraMat: THREE.MeshBasicMaterial;
   skinMat: THREE.MeshToonMaterial;
+  skinPlainMat: THREE.MeshToonMaterial;
+  skinNeckMat: THREE.MeshToonMaterial;
+  skinTorsoMat: THREE.MeshToonMaterial;
+  clothTorsoMat: THREE.MeshToonMaterial;
+  abMat: THREE.MeshToonMaterial;
+  pantsMat: THREE.MeshToonMaterial;
+  pelvisMat: THREE.MeshToonMaterial;
+  beltMat: THREE.MeshToonMaterial;
+  wristMat: THREE.MeshToonMaterial;
+  bootMat: THREE.MeshToonMaterial;
+  bootFootMat: THREE.MeshToonMaterial;
+  secMat: THREE.MeshToonMaterial;
   faceMat: THREE.MeshToonMaterial;
   outfitConfig: OutfitConfig;
   // Dynamic parts for material updates
   eyebrows: THREE.Mesh[]; 
 }
 
-export type CharacterStyle = 'GOKU' | 'VEGETA' | 'GOHAN' | 'PICCOLO' | 'TRUNKS' | 'BROLY' | 'FRIEZA' | 'CELL' | 'BUU' | 'JIREN' | 'HIT' | 'BEERUS' | 'KRILLIN' | 'ANDROID_17' | 'ANDROID_18' | 'GOTENKS' | 'GOGETA' | 'VEGITO' | 'GOKU_BLACK' | 'ZAMASU' | 'FUSED_ZAMASU' | 'WHIS' | 'MORO' | 'GRANOLAH' | 'KALE' | 'CAULIFLA' | 'KEFLA' | 'DR_GERO' | 'GOTEN' | 'KID_TRUNKS' | 'ANDROID_16' | 'DYSPO' | 'TOPPO' | 'NAPPA' | 'RADITZ' | 'GINYU' | 'JEICE' | 'BURTER' | 'RECOOME' | 'ZARBON' | 'DODORIA' | 'BARDOCK' | 'FAT_BUU' | 'COOLER' | 'METAL_COOLER' | 'CABBA';
+
 
 export class CharacterController {
   public mesh: THREE.Group;
@@ -106,15 +121,8 @@ export class CharacterController {
     this.rig = this.createRig(color, style);
     this.mesh = this.rig.root;
     
-    // Scale Logic
-    let s = 1.0;
-    if (['KRILLIN', 'GOTEN', 'KID_TRUNKS', 'CABBA'].includes(style)) s = 0.75;
-    else if (['GOTENKS', 'ANDROID_18', 'CAULIFLA', 'KALE', 'KEFLA', 'JEICE'].includes(style)) s = 0.85;
-    else if (['BROLY', 'ANDROID_16', 'JIREN', 'MORO', 'TOPPO', 'NAPPA', 'RECOOME', 'BURTER', 'COOLER', 'DODORIA', 'FAT_BUU'].includes(style)) s = 1.25;
-    else if (['FRIEZA', 'DYSPO'].includes(style)) s = 0.85; 
-    else if (['CELL', 'BUU', 'BEERUS', 'WHIS', 'ZARBON'].includes(style)) s = 1.1;
-    
-    this.mesh.scale.setScalar(s);
+    // Scale Logic driven by unified 100-fighter RosterData
+    this.mesh.scale.setScalar(getRosterBaseScale(style));
 
     // Initialize visuals
     this.applyForm(0);
@@ -354,15 +362,8 @@ export class CharacterController {
 
   // --- DATA SETUP ---
   private setupCharacterData(style: CharacterStyle) {
-      // Default Base Hair Colors
-      this.baseHairColor = 0x111111;
-      if (['PICCOLO','ZAMASU','FUSED_ZAMASU','WHIS','DR_GERO','HIT','NAPPA','TOPPO','JIREN'].includes(style)) this.baseHairColor = 0xffffff;
-      else if (['TRUNKS','KID_TRUNKS'].includes(style)) this.baseHairColor = 0xCBC3E3; 
-      else if (['ANDROID_18'].includes(style)) this.baseHairColor = 0xf0e68c; 
-      else if (['ANDROID_16'].includes(style)) this.baseHairColor = 0xd2691e; 
-      else if (['GOTENKS'].includes(style)) this.baseHairColor = 0x4b0082; 
-      else if (['GRANOLAH'].includes(style)) this.baseHairColor = 0x2e8b57; 
-      else if (['DYSPO'].includes(style)) this.baseHairColor = 0x800080; 
+      // Base hair color from unified 100-fighter RosterData
+      this.baseHairColor = getRosterHairColor(style);
 
       const sp = (name: string, kind: SpecialAttackKind, kiCost: number, colorMain: number, colorCore: number, scale: number, damage: number, chargeTime: number): SpecialAttack => ({
           name, kind, kiCost, colorMain, colorCore, scale, damage, chargeTime,
@@ -809,7 +810,8 @@ export class CharacterController {
                   COOLER:       { aura: 0xf97316, b: 'Death Beam',              r: 'Sauzer Rush',         s: 'Supernova Cooler',       u: 'Chaotic Dead End',     uk: 'SPHERE', cCore: 0xe9d5ff },
                   METAL_COOLER: { aura: 0x38bdf8, b: 'Lock-On Buster',          r: 'Instant Rush',        s: 'Supernova Core',         u: 'Metal Surge',          uk: 'BEAM', cCore: 0xe9d5ff },
               };
-              const def = canonMap[style] || {
+              const roster = getRosterEntry(style);
+              const def = roster?.canonMoves ?? canonMap[style] ?? {
                   aura: 0xffd700,
                   b: 'Energy Wave',
                   r: `${style.replace('_', ' ')} Rush`,
@@ -829,6 +831,29 @@ export class CharacterController {
               const formsList = [
                   makeForm('Base', 0, 1.08, 1.08, this.baseHairColor, auraDefault, 0, baseSpecs),
               ];
+              // Attach unified RosterData extra transformations (Cooler->Metal, Fat Buu->Evil/Super, GT Goku->SSJ4, Syn->Omega, Baby->Super Baby 2, etc.)
+              if (roster?.extraForms && roster.extraForms.length > 0) {
+                  for (const ef of roster.extraForms) {
+                      const mv = ef.moves;
+                      formsList.push(makeForm(
+                          ef.name,
+                          ef.kiCost,
+                          ef.damageMult,
+                          ef.speedMult,
+                          ef.hairColor,
+                          ef.auraColor,
+                          ef.hairStyleIndex,
+                          [
+                              sp(mv?.b ?? def.b, mv?.bk ?? def.bk ?? 'BEAM', 24, ef.auraColor, coreDefault, 1.65, Math.round(74 * ef.damageMult * 0.85), 620),
+                              sp(mv?.r ?? def.r, 'RUSH', 28, ef.auraColor, 0xffffff, 1.4, Math.round(88 * ef.damageMult * 0.85), 190),
+                              sp(mv?.s ?? def.s, 'SPHERE', 38, ef.auraColor, coreDefault, 2.65, Math.round(118 * ef.damageMult * 0.85), 900),
+                              sp(mv?.u ?? def.u, mv?.uk ?? def.uk ?? 'BEAM', 42, ef.auraColor, coreDefault, 2.05, Math.round(138 * ef.damageMult * 0.85), 540),
+                          ],
+                          ef.modelScale,
+                          ef.eyeColor
+                      ));
+                  }
+              }
               if (['GOTEN', 'KID_TRUNKS', 'CAULIFLA', 'KALE', 'KEFLA', 'GOTENKS'].includes(style)) {
                   const isKameKid = style === 'GOTEN' || style === 'GOTENKS';
                   formsList.push(makeForm('SSJ', 45, 1.38, 1.28, 0xffd700, 0xffe033, 1, [
@@ -838,13 +863,13 @@ export class CharacterController {
                       sp(style === 'KALE' || style === 'KEFLA' ? 'Berserk Blast' : 'Super Strike', style === 'KALE' || style === 'KEFLA' ? 'BEAM' : 'DRAGON_FIST', 42, 0xffd700, 0xffffff, 2.0, 142, 520),
                   ]));
               }
-              if (['TOPPO', 'DYSPO', 'MORO', 'GRANOLAH', 'COOLER'].includes(style)) {
-                  formsList.push(makeForm(style === 'TOPPO' ? 'God of Destruction' : style === 'DYSPO' ? 'Light Speed' : style === 'COOLER' ? 'Final Form' : 'Full Power', 85, 1.68, 1.36, this.baseHairColor, auraDefault, 0, [
-                      sp(style === 'TOPPO' ? 'Hakai Beam' : style === 'COOLER' ? 'Super Death Beam' : style === 'DYSPO' ? 'Light Bullet' : style === 'GRANOLAH' ? 'Full Snipe Shot' : 'Full-Power Rupture', 'BEAM', 26, auraDefault, coreDefault, 1.85, 96, 620),
+              if (['TOPPO', 'DYSPO', 'MORO', 'GRANOLAH'].includes(style)) {
+                  formsList.push(makeForm(style === 'TOPPO' ? 'God of Destruction' : style === 'DYSPO' ? 'Light Speed' : 'Full Power', 85, 1.68, 1.36, this.baseHairColor, auraDefault, 0, [
+                      sp(style === 'TOPPO' ? 'Hakai Beam' : style === 'DYSPO' ? 'Light Bullet' : style === 'GRANOLAH' ? 'Full Snipe Shot' : 'Full-Power Rupture', 'BEAM', 26, auraDefault, coreDefault, 1.85, 96, 620),
                       sp('Hyper Blitz', 'RUSH', 28, auraDefault, 0xffffff, 1.5, 112, 180),
-                      sp(style === 'TOPPO' ? 'Hakai Sphere' : style === 'COOLER' ? 'Golden Supernova' : 'Cataclysm Orb', 'SPHERE', 40, auraDefault, 0x111111, 2.8, 138, 920),
+                      sp(style === 'TOPPO' ? 'Hakai Sphere' : 'Cataclysm Orb', 'SPHERE', 40, auraDefault, 0x111111, 2.8, 138, 920),
                       sp(style === 'TOPPO' ? 'Destroyer Surge' : 'Apex Impact', style === 'TOPPO' ? 'BEAM' : 'DRAGON_FIST', 44, auraDefault, coreDefault, 2.2, 152, 520),
-                  ], style === 'TOPPO' || style === 'COOLER' ? 1.24 : 1.0));
+                  ], style === 'TOPPO' ? 1.24 : 1.0));
               }
               this.forms = formsList;
               break;
@@ -909,7 +934,6 @@ export class CharacterController {
 
       // Determine authentic anime eye iris color per form!
       const cfg = this.rig.outfitConfig;
-      let skinHex = cfg.skinColor;
       let irisHex = form.eyeColor ?? cfg.defaultIrisHex ?? 0x141418;
       if (!form.eyeColor && index > 0) {
           if (form.name.includes('SSJ') || form.name.includes('Super Vegeta') || form.name.includes('Super Trunks') || form.name.includes('LSSJ')) {
@@ -927,28 +951,48 @@ export class CharacterController {
           }
       }
 
-      if (this.style === 'FRIEZA') {
-          if (form.name.includes('Golden')) { skinHex = 0xe8b923; this.rig.skinMat.color.setHex(0xffd700); }
-          else if (form.name.includes('Black')) { skinHex = 0x33333a; this.rig.skinMat.color.setHex(0x55555e); }
-          else { skinHex = cfg.skinColor; this.rig.skinMat.color.setHex(0xffffff); }
-      } else if (this.style === 'PICCOLO') {
-          if (form.name.includes('Orange')) { skinHex = 0xf28518; this.rig.skinMat.color.setHex(0xff9933); }
-          else { skinHex = cfg.skinColor; this.rig.skinMat.color.setHex(0xffffff); }
-      } else if (this.style === 'FUSED_ZAMASU' && form.name === 'Corrupted') {
-          skinHex = 0x5c2d91; this.rig.skinMat.color.setHex(0x8855cc);
-      } else if (this.style === 'TOPPO' && form.name === 'God of Destruction') {
-          skinHex = 0x5c3c82; this.rig.skinMat.color.setHex(0x8866bb);
-          this.rig.auraMat.color.setHex(0x800080);
-      } else {
-          this.rig.skinMat.color.setHex(0xffffff);
-      }
+      // Apply full dynamic 3D form overlays, fur/armor plates, horns, masks & crisp cel-shaded texture swaps!
+      const overlayResult = applyFormVisualOverlays({
+          style: this.style,
+          formName: form.name,
+          chest: this.rig.chest,
+          head: this.rig.head,
+          hips: this.rig.hips,
+          spine: this.rig.spine,
+          lArm: this.rig.lArm,
+          lForearm: this.rig.lForearm,
+          rArm: this.rig.rArm,
+          rForearm: this.rig.rForearm,
+          lLeg: this.rig.lLeg,
+          rLeg: this.rig.rLeg,
+          hairGroup: this.rig.hairGroup,
+          skinMat: this.rig.skinMat,
+          skinPlainMat: this.rig.skinPlainMat,
+          skinNeckMat: this.rig.skinNeckMat,
+          skinTorsoMat: this.rig.skinTorsoMat,
+          clothTorsoMat: this.rig.clothTorsoMat,
+          abMat: this.rig.abMat,
+          pantsMat: this.rig.pantsMat,
+          pelvisMat: this.rig.pelvisMat,
+          beltMat: this.rig.beltMat,
+          wristMat: this.rig.wristMat,
+          bootMat: this.rig.bootMat,
+          bootFootMat: this.rig.bootFootMat,
+          secMat: this.rig.secMat,
+          baseBootStripeColor: cfg.bootStripeColor,
+          baseBootTrimColor: cfg.bootTrimColor,
+          isArmorOutfit: cfg.outfitType === 'ARMOR',
+      });
 
-      // Refresh hand-painted anime face texture with matching brow & iris color!
+      const skinHex = overlayResult.overrideSkinHex ?? cfg.skinColor;
+      const eyeStyle = overlayResult.overrideEyeStyle ?? cfg.eyeStyle ?? 'DEFAULT';
+
+      // Refresh hand-painted anime face texture with matching brow, iris & eye style (e.g. SSJ4 crimson eyeliner!)
       this.rig.faceMat.map = getFaceTexture({
           skinHex,
           browHex: form.hairColor,
           irisHex,
-          eyeStyle: cfg.eyeStyle ?? 'DEFAULT',
+          eyeStyle,
           cheekMark: cfg.cheekMark,
       });
       this.rig.faceMat.needsUpdate = true;
@@ -958,19 +1002,15 @@ export class CharacterController {
           b.visible = false; // Painted high-res brows on faceMat stay crisp & aligned
       });
 
-      this.rig.auraMat.color.setHex(form.auraColor);
+      this.rig.auraMat.color.setHex(
+          this.style === 'TOPPO' && form.name === 'God of Destruction' ? 0x800080 : form.auraColor
+      );
       this.rebuildHair(form.hairStyleIndex);
       
       const formScale = form.modelScale || 1.0;
-      // Re-apply base scale logic relative to original
-      let baseScale = 1.0;
-      if (['KRILLIN', 'GOTEN', 'KID_TRUNKS', 'CABBA'].includes(this.style)) baseScale = 0.75;
-      else if (['GOTENKS', 'ANDROID_18', 'CAULIFLA', 'KALE', 'KEFLA', 'JEICE', 'DYSPO'].includes(this.style)) baseScale = 0.85;
-      else if (['BROLY', 'ANDROID_16', 'JIREN', 'MORO', 'TOPPO', 'NAPPA', 'RECOOME', 'BURTER', 'COOLER', 'DODORIA', 'FAT_BUU'].includes(this.style)) baseScale = 1.35;
-      else if (['FRIEZA'].includes(this.style)) baseScale = 0.85;
-      else if (['CELL', 'BUU', 'BEERUS', 'WHIS', 'ZARBON'].includes(this.style)) baseScale = 1.1;
+      const baseScale = getRosterBaseScale(this.style);
       
-      // Per-form physique adjustments: bulky muscular Super Vegeta, sleeker SSG, clean reset on others!
+      // Per-form Vegeta physique overrides applied AFTER overlay reset (bulky Super Vegeta, sleeker SSG)
       if (this.style === 'VEGETA' && form.name === 'Super Vegeta') {
           this.rig.spine.scale.set(1.12, 1.04, 1.12);
           this.rig.chest.scale.set(1.24, 1.10, 1.24);
@@ -991,16 +1031,6 @@ export class CharacterController {
           this.rig.rForearm.scale.set(1.0, 1.0, 1.0);
           this.rig.lLeg.scale.set(0.96, 1.0, 0.96);
           this.rig.rLeg.scale.set(0.96, 1.0, 0.96);
-      } else {
-          this.rig.spine.scale.set(1, 1, 1);
-          this.rig.chest.scale.set(1, 1, 1);
-          this.rig.head.scale.set(1, 1, 1);
-          this.rig.lArm.scale.set(1, 1, 1);
-          this.rig.rArm.scale.set(1, 1, 1);
-          this.rig.lForearm.scale.set(1, 1, 1);
-          this.rig.rForearm.scale.set(1, 1, 1);
-          this.rig.lLeg.scale.set(1, 1, 1);
-          this.rig.rLeg.scale.set(1, 1, 1);
       }
 
       this.mesh.scale.setScalar(baseScale * formScale);
@@ -1090,6 +1120,18 @@ export class CharacterController {
       hairMat: built.hairMat,
       auraMat,
       skinMat: built.skinMat,
+      skinPlainMat: built.skinPlainMat,
+      skinNeckMat: built.skinNeckMat,
+      skinTorsoMat: built.skinTorsoMat,
+      clothTorsoMat: built.clothTorsoMat,
+      abMat: built.abMat,
+      pantsMat: built.pantsMat,
+      pelvisMat: built.pelvisMat,
+      beltMat: built.beltMat,
+      wristMat: built.wristMat,
+      bootMat: built.bootMat,
+      bootFootMat: built.bootFootMat,
+      secMat: built.secMat,
       faceMat: built.faceMat,
       outfitConfig: built.config,
       eyebrows: built.eyebrows,

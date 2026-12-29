@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { UniqueAttackDef } from './AttackAnimTypes';
 import { buildCustomBeam, buildCustomSphere, buildAuraAvatar, buildBoltMesh, buildPillarDome } from './AttackVFXKit';
+import { buildDragonMesh } from '../SpecialFXFactory';
 
 /**
  * Every single Goku attack across ALL 10 forms (Base, Kaioken, SSJ, SSJ2, SSJ3,
@@ -848,8 +849,13 @@ export const GOKU_ATTACKS: Record<string, UniqueAttackDef> = {
     },
     execute: (ctx) => {
       ctx.soundBeam(); ctx.soundHeavy(); ctx.fov(72); ctx.shake(1.4);
-      const dragon = buildAuraAvatar({ colorMain: 0xffc300, colorCore: 0xfff3b0, variant: 'EASTERN_DRAGON', scale: 1.05 });
-      ctx.registerFX(dragon, 0.78, (o, _dt, age) => { o.position.copy(ctx.char.position).add(new THREE.Vector3(0, 1.1, 0)); o.quaternion.copy(ctx.char.mesh.quaternion); o.rotateZ(age * 8.5); });
+      const dragon = buildDragonMesh(ctx.special);
+      dragon.position.copy(ctx.char.position).add(new THREE.Vector3(0, 1.1, 0));
+      dragon.quaternion.copy(ctx.char.mesh.quaternion);
+      ctx.registerFX(dragon, 0.78, (o) => {
+        o.position.copy(ctx.char.position).add(new THREE.Vector3(0, 1.1, 0));
+        o.quaternion.copy(ctx.char.mesh.quaternion);
+      });
       const dir = ctx.aimDir(); ctx.char.velocity.copy(dir.clone().multiplyScalar(42));
       let hit = false;
       ctx.scheduleInterval(() => {

@@ -1258,31 +1258,36 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.skinColor = 0xf2ccb0; cfg.clothColor = 0x227848; cfg.secColor = 0xe6c838; cfg.beltColor = 0x3a2418;
       cfg.wristColor = 0x227848; cfg.bootColor = 0x222026; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
       cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'CASUAL'; break;
-    // === FRIEZA FORCE & GINYU FORCE (Reference Image 1, Row 3) ===
+    // === FRIEZA FORCE & GINYU FORCE (Canon + Reference Image 1, Row 3) ===
     case 'ZARBON':
-      cfg.skinColor = 0x3a9a90; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
-      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
-      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; cfg.defaultIrisHex = 0xdc9820; break;
+      cfg.skinColor = 0x3a9a90; cfg.clothColor = 0xf0f4f8; cfg.secColor = 0x1e2038; cfg.beltColor = 0x8b5a2b;
+      cfg.wristColor = 0x1e2038; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x8b5a2b;
+      cfg.bootRopeColor = null; cfg.gloveColor = null; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; cfg.defaultIrisHex = 0xdc9820; break;
     case 'DODORIA':
-      cfg.skinColor = 0xe06aa0; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
-      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
-      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.isFatBody = true; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
+      // Canon DBZ Dodoria: pink skin + blue-tinted Frieza Force armor + brown shoulder pads + bare pink limbs!
+      cfg.skinColor = 0xe86ca4; cfg.clothColor = 0x3a6cb8; cfg.secColor = 0x1a1e2a; cfg.beltColor = 0x8b5a2b;
+      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x8b5a2b;
+      cfg.bootRopeColor = null; cfg.gloveColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.isFatBody = true; cfg.outfitType = 'ARMOR'; cfg.eyeStyle = 'SMIRK_EVIL'; break;
     case 'GINYU':
-      cfg.skinColor = 0x8244a4; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
-      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
-      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; break;
+      // Canon Captain Ginyu: purple skin + white armor + brown shoulder pads/flaps + black briefs + bare purple limbs!
+      cfg.skinColor = 0x8244a4; cfg.clothColor = 0xf4f4f8; cfg.secColor = 0x18181e; cfg.beltColor = 0x8b5a2b;
+      cfg.wristColor = 0xf4f4f8; cfg.bootColor = 0xf4f4f8; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x8b5a2b;
+      cfg.bootRopeColor = null; cfg.gloveColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; break;
     case 'RECOOME':
-      cfg.skinColor = 0xefc2a2; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2038; cfg.beltColor = 0xd8a860;
-      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
-      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; break;
+      // Canon Recoome: tan skin + white armor + brown pads/flaps + black short-sleeve undersuit & shorts!
+      cfg.skinColor = 0xefc2a2; cfg.clothColor = 0xf4f4f8; cfg.secColor = 0x18181e; cfg.beltColor = 0x8b5a2b;
+      cfg.wristColor = 0xf4f4f8; cfg.bootColor = 0xf4f4f8; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x8b5a2b;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf4f4f8; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; break;
     case 'BURTER':
-      cfg.skinColor = 0x3878c8; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2028; cfg.beltColor = 0xd8a860;
-      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
-      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; cfg.defaultIrisHex = 0xdc2626; break;
+      // Canon Burter: cobalt blue skin + white armor + brown pads + FULL jet-black bodysuit + dark wristbands!
+      cfg.skinColor = 0x3878c8; cfg.clothColor = 0xf4f4f8; cfg.secColor = 0x16161c; cfg.beltColor = 0x8b5a2b;
+      cfg.wristColor = 0x16161c; cfg.bootColor = 0xf4f4f8; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x8b5a2b;
+      cfg.bootRopeColor = null; cfg.gloveColor = null; cfg.sleeveColor = null; cfg.isWideBody = true; cfg.outfitType = 'ARMOR'; cfg.defaultIrisHex = 0xdc2626; break;
     case 'JEICE':
-      cfg.skinColor = 0xd83232; cfg.clothColor = 0xf2f2f6; cfg.secColor = 0x1e2028; cfg.beltColor = 0xd8a860;
-      cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0xf2f2f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xd8a860;
-      cfg.bootRopeColor = null; cfg.gloveColor = 0xf2f2f6; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; break;
+      // Canon Jeice: vermilion-red skin + white armor + brown pads/flaps + black undersuit top + bare red legs!
+      cfg.skinColor = 0xd83232; cfg.clothColor = 0xf4f4f8; cfg.secColor = 0x18181e; cfg.beltColor = 0x8b5a2b;
+      cfg.wristColor = 0xf4f4f8; cfg.bootColor = 0xf4f4f8; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x8b5a2b;
+      cfg.bootRopeColor = null; cfg.gloveColor = 0xf4f4f8; cfg.sleeveColor = null; cfg.outfitType = 'ARMOR'; break;
     default:
       break;
   }
@@ -1984,7 +1989,11 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       joint.add(sleeve);
     }
 
-    const upperArmMat = cfg.isLongSleeve ? clothTorsoMat : skinMat;
+    const upperArmMat = (style === 'BURTER' || style === 'RECOOME' || style === 'JEICE')
+      ? secMat
+      : cfg.isLongSleeve
+        ? clothTorsoMat
+        : skinMat;
     const upperRings: LoftRing[] = [
       { y: 0.03, rx: 0.072 * wide * fat, rz: 0.072 * wide * fat },   // Deltoid tucked into shoulder
       { y: -0.07, rx: 0.088 * wide * fat, rz: 0.088 * wide * fat },  // Broad deltoid cap
@@ -2002,9 +2011,11 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
 
     const foreMat = (style === 'RADITZ' || style === 'BARDOCK')
       ? wristMat
-      : cfg.isLongSleeve
-        ? clothTorsoMat
-        : skinMat;
+      : style === 'BURTER'
+        ? secMat
+        : cfg.isLongSleeve
+          ? clothTorsoMat
+          : skinMat;
 
     const foreRings: LoftRing[] = [
       { y: 0.015, rx: 0.064 * wide * fat, rz: 0.062 * wide * fat },
@@ -2098,9 +2109,11 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       { y: -0.29, rx: 0.152 * wide * fat * flare, rz: 0.140 * wide * fat * flare, ox: side * 0.026 },
       { y: -0.43, rx: 0.126 * wide * fat * flare, rz: 0.118 * wide * fat * flare, ox: side * 0.030 }, // Crisp pinched retro knee crease!
     ];
-    const legMat = (style === 'FRIEZA' || style === 'CELL')
+    const legMat = (['FRIEZA', 'CELL', 'GINYU', 'DODORIA', 'RECOOME', 'JEICE', 'ZARBON'].includes(style))
       ? skinPlainMat
-      : pelvisMat;
+      : style === 'BURTER'
+        ? secMat
+        : pelvisMat;
 
     const upperLeg = new THREE.Mesh(createLoftedGeometry(thighRings, 12, true, true), legMat);
     upperLeg.castShadow = true;
@@ -2786,13 +2799,16 @@ export function buildCharacterHair(
     stache.position.set(0, -0.046, 0.148);
     hairGroup.add(stache);
 
-  // --- KRILLIN: Bald + 6 classic monk incense dots on forehead! ---
+  // --- KRILLIN: Bald + 6 classic monk incense dots proudly seated on forehead surface! ---
   } else if (style === 'KRILLIN') {
-    const dotMat = new THREE.MeshBasicMaterial({ color: 0x6b3a24 });
-    [-0.034, 0, 0.034].forEach((dx) => {
-      [0.058, 0.086].forEach((dy) => {
-        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 6, 6), dotMat);
-        dot.position.set(dx, dy, 0.139);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0x5c2f16 });
+    [-0.036, 0, 0.036].forEach((dx) => {
+      [0.056, 0.088].forEach((dy) => {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 8, 8), dotMat);
+        // Forehead surface at y=0.068 is z ~ 0.164 (curved slightly back at outer columns)
+        const zOff = dx === 0 ? 0.167 : 0.161;
+        dot.position.set(dx, dy, zOff);
+        dot.scale.set(1.0, 1.0, 0.55);
         hairGroup.add(dot);
       });
     });

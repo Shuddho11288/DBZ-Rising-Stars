@@ -231,9 +231,29 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       rim.position.set(0, 0.16, -0.14);
       rim.scale.set(1.05, 1.12, 1);
       chest.add(rim);
-      const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.056, 0.045), toonMat(0x16141a, toonGrad));
-      glasses.position.set(0, 0.026, 0.148);
-      head.add(glasses);
+      // Iconic Master Roshi thick white-framed dark rounded sunglasses (proud of face z ~ 0.160!)
+      const frameWhite = toonMat(0xf4f4f8, toonGrad);
+      const lensDark = toonMat(0x28141c, toonGrad);
+      const glassGroup = new THREE.Group();
+      [-1, 1].forEach((side) => {
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.014, 16), lensDark);
+        lens.rotation.x = Math.PI / 2;
+        lens.scale.set(1.12, 1.0, 0.96);
+        lens.position.set(side * 0.056, 0.024, 0.165);
+        glassGroup.add(lens);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 8, 18), frameWhite);
+        rim.scale.set(1.12, 0.96, 1.0);
+        rim.position.set(side * 0.056, 0.024, 0.169);
+        glassGroup.add(rim);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.15), frameWhite);
+        arm.position.set(side * 0.114, 0.028, 0.1);
+        arm.rotation.y = side * -0.18;
+        glassGroup.add(arm);
+      });
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.014, 0.016), frameWhite);
+      bridge.position.set(0, 0.03, 0.172);
+      glassGroup.add(bridge);
+      head.add(glassGroup);
       const beard = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.25, 6), toonMat(0xf4f4f8, toonGrad, true));
       beard.position.set(0, -0.14, 0.115);
       beard.rotation.x = Math.PI;
@@ -302,9 +322,20 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       const beard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 0.13), toonMat(0x281c14, toonGrad, true));
       beard.position.set(0, -0.1, 0.11);
       head.add(beard);
-      const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.048, 0.036), toonMat(0xf4f4f8, toonGrad));
-      glasses.position.set(0, 0.025, 0.146);
-      head.add(glasses);
+      // Ox-King distinct round gold-rimmed clear/dark spectacles proud of fat head (z ~ 0.190)
+      const oxFrame = toonMat(0xd4a438, toonGrad);
+      const oxLens = new THREE.MeshBasicMaterial({ color: 0xe8f0f6, transparent: true, opacity: 0.45 });
+      [-1, 1].forEach((side) => {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 8, 16), oxFrame);
+        ring.position.set(side * 0.058, 0.026, 0.196);
+        head.add(ring);
+        const l = new THREE.Mesh(new THREE.CircleGeometry(0.039, 14), oxLens);
+        l.position.set(side * 0.058, 0.026, 0.194);
+        head.add(l);
+      });
+      const oxBridge = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.01, 0.012), oxFrame);
+      oxBridge.position.set(0, 0.03, 0.198);
+      head.add(oxBridge);
       break;
     }
     case 'ANDROID_8': {
@@ -313,15 +344,29 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       attachOutline(flattop, 0.008);
       head.add(flattop);
       const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.048, 0.036), toonMat(0x18181c, toonGrad));
-      glasses.position.set(0, 0.02, 0.146);
+      glasses.position.set(0, 0.02, 0.164);
       head.add(glasses);
       break;
     }
     case 'TIEN': {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), toonMat(0x141016, toonGrad));
-      eye.scale.set(0.6, 1.38, 0.45);
-      eye.position.set(0, 0.072, 0.142);
-      head.add(eye);
+      // Proud sculpted vertical 3rd eye with white sclera, dark lid rim, iris & specular glint!
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(0, 0.078, 0.165);
+      const lidRim = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), toonMat(0x1a1216, toonGrad));
+      lidRim.scale.set(0.68, 1.48, 0.36);
+      eyeGroup.add(lidRim);
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      sclera.scale.set(0.62, 1.32, 0.38);
+      sclera.position.z = 0.005;
+      eyeGroup.add(sclera);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), new THREE.MeshBasicMaterial({ color: 0x161218 }));
+      iris.scale.set(0.82, 1.15, 0.4);
+      iris.position.z = 0.012;
+      eyeGroup.add(iris);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      glint.position.set(-0.003, 0.006, 0.016);
+      eyeGroup.add(glint);
+      head.add(eyeGroup);
       break;
     }
     case 'CHIAOTZU': {
@@ -413,9 +458,41 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
     }
     case 'KING_KAI': {
       addNamekianAntennae(head, toonMat(0x283244, toonGrad));
-      const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.068, 0.045), toonMat(0x16141a, toonGrad));
-      glasses.position.set(0, 0.022, 0.155 * fat * 0.85);
-      head.add(glasses);
+      // Distinct King Kai sleek blue-silver rounded aviator shades (proud of fat head z ~ 0.190, totally different from Roshi!)
+      const kkRim = toonMat(0x7ca8d8, toonGrad);
+      const kkLens = toonMat(0x0c1420, toonGrad);
+      const kkGroup = new THREE.Group();
+      [-1, 1].forEach((side) => {
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.042, 0.015, 14), kkLens);
+        lens.rotation.x = Math.PI / 2;
+        lens.scale.set(1.22, 1.0, 0.86);
+        lens.position.set(side * 0.062, 0.02, 0.194);
+        kkGroup.add(lens);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.007, 8, 16), kkRim);
+        rim.scale.set(1.22, 0.86, 1.0);
+        rim.position.set(side * 0.062, 0.02, 0.199);
+        kkGroup.add(rim);
+        // Glossy cool blue diagonal lens reflection sheen
+        const sheen = new THREE.Mesh(
+          new THREE.BoxGeometry(0.018, 0.056, 0.004),
+          new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.45 })
+        );
+        sheen.position.set(side * 0.048, 0.022, 0.203);
+        sheen.rotation.z = -0.35;
+        kkGroup.add(sheen);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.14), kkRim);
+        arm.position.set(side * 0.128, 0.024, 0.125);
+        arm.rotation.y = side * -0.16;
+        kkGroup.add(arm);
+      });
+      // Sleek top double aviator brow bar
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.01, 0.012), kkRim);
+      topBar.position.set(0, 0.052, 0.2);
+      kkGroup.add(topBar);
+      const midBridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.01, 0.012), kkRim);
+      midBridge.position.set(0, 0.024, 0.202);
+      kkGroup.add(midBridge);
+      head.add(kkGroup);
       const crest = new THREE.Mesh(
         new THREE.CircleGeometry(0.098, 16),
         new THREE.MeshBasicMaterial({ map: getChestEmblemTexture('界', '#e6b628', '#18141a'), transparent: true })
@@ -812,15 +889,20 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       break;
     }
     case 'ZARBON': {
-      // Gold & black tiara headband + mint-green royal cape + Frieza Force shoulder pauldrons!
+      // Gold & black tiara headband + mint-green royal cape + Frieza Force white/brown armor!
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.022, 6, 16), toonMat(0x1e2028, toonGrad));
       band.rotation.x = Math.PI / 2;
       band.position.set(0, 0.1, 0);
       head.add(band);
       const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), toonMat(0xe6b628, toonGrad));
-      gem.position.set(0, 0.1, 0.162);
+      gem.position.set(0, 0.1, 0.168);
       head.add(gem);
-      addShoulderPauldrons(chest, 0xf2f2f6, 0xd8a860, wide, toonGrad);
+      addShoulderPauldrons(chest, 0xf2f2f6, 0x8b5a2b, wide, toonGrad);
+      [-1, 1].forEach((side) => {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.24, 0.04), toonMat(0x8b5a2b, toonGrad));
+        strap.position.set(side * 0.125 * wide, 0.27, 0.152);
+        chest.add(strap);
+      });
       const cape = new THREE.Mesh(new THREE.BoxGeometry(0.56 * wide, 1.08, 0.03), toonMat(0x9be2d8, toonGrad));
       cape.position.set(0, -0.2, -0.18);
       cape.rotation.x = 0.14;
@@ -829,39 +911,88 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       break;
     }
     case 'DODORIA': {
-      // Iconic spiky pink head crown + wide Frieza Force armor + spiky arm plates!
-      addShoulderPauldrons(chest, 0xf2f2f6, 0xd8a860, wide * 1.04, toonGrad);
-      const spikeMat = toonMat(0xe87ab0, toonGrad, true);
-      const tipMat = toonMat(0xf8dce8, toonGrad, true);
-      [
-        [0, 0.19, 0.04, 0.35, 0],
-        [0, 0.19, -0.05, -0.35, 0],
-        [-0.1, 0.16, 0.0, 0, 0.65],
-        [0.1, 0.16, 0.0, 0, -0.65],
-        [-0.13, 0.08, -0.04, -0.25, 1.05],
-        [0.13, 0.08, -0.04, -0.25, -1.05],
-        [0, 0.10, -0.13, -1.1, 0],
-      ].forEach(([sx, sy, sz, rx, rz]) => {
-        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.11, 5), spikeMat);
-        sp.position.set(sx, sy, sz);
-        sp.rotation.set(rx, 0, rz);
-        head.add(sp);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 5), tipMat);
-        cap.position.set(sx, sy + 0.02, sz);
-        cap.rotation.set(rx, 0, rz);
-        head.add(cap);
-      });
+      // Canon DBZ Dodoria: blue armor + brown ribbed shoulder pads/hip guards + dense blunt pink fleshy head/forearm spikes + green scouter!
+      addShoulderPauldrons(chest, 0x8b5a2b, 0x623c1a, wide * 1.06, toonGrad);
+      const strapMat = toonMat(0x8b5a2b, toonGrad);
       [-1, 1].forEach((side) => {
-        const aSp = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.085, 5), tipMat);
-        aSp.position.set(side * 0.09, -0.16, 0);
-        aSp.rotation.z = side * -1.45;
-        (side < 0 ? lArm : rArm).add(aSp);
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.26, 0.048), strapMat);
+        strap.position.set(side * 0.145 * wide, 0.27, 0.158 * fat * 0.85);
+        chest.add(strap);
+        const hipGuard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.22), strapMat);
+        hipGuard.position.set(side * 0.22 * wide * fat * 0.72, 0.06, 0);
+        hipGuard.rotation.z = side * -0.18;
+        hips.add(hipGuard);
       });
+      // Canon thick blunt pink fleshy head crown spikes (12 evenly placed around top, sides & rear!)
+      const spPink = toonMat(0xe86ca4, toonGrad, true);
+      const spTip = toonMat(0xf49ec4, toonGrad, false);
+      const headSpikes: [number, number, number, number, number][] = [
+        [0, 0.21, 0.08, 0.55, 0],
+        [0, 0.22, -0.02, -0.1, 0],
+        [0, 0.19, -0.12, -0.78, 0],
+        [-0.095, 0.20, 0.03, 0.25, 0.58],
+        [0.095, 0.20, 0.03, 0.25, -0.58],
+        [-0.14, 0.16, -0.05, -0.35, 0.85],
+        [0.14, 0.16, -0.05, -0.35, -0.85],
+        [-0.17, 0.075, -0.02, -0.15, 1.25],
+        [0.17, 0.075, -0.02, -0.15, -1.25],
+        [-0.11, 0.10, -0.14, -1.05, 0.55],
+        [0.11, 0.10, -0.14, -1.05, -0.55],
+        [0, 0.06, -0.17, -1.38, 0],
+      ];
+      headSpikes.forEach(([sx, sy, sz, rx, rz]) => {
+        const g = new THREE.Group();
+        g.position.set(sx * 1.16, sy, sz * 1.12);
+        g.rotation.set(rx, 0, rz);
+        const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.038, 0.12, 7), spPink);
+        cone.position.y = 0.03;
+        g.add(cone);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.016, 7, 6), spTip);
+        tip.position.y = 0.09;
+        g.add(tip);
+        head.add(g);
+      });
+      // Twin blunt forearm spikes on each arm
+      [-1, 1].forEach((side) => {
+        [0.0, -0.11].forEach((yOff) => {
+          const aSp = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.028, 0.09, 6), spPink);
+          aSp.position.set(side * 0.115, yOff - 0.12, 0);
+          aSp.rotation.z = side * -1.45;
+          (side < 0 ? lArm : rArm).add(aSp);
+        });
+      });
+      // Canon green scouter over left eye (proud of fat head z ~ 0.19!)
+      const dScouter = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.072, 0.028),
+        new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.78 })
+      );
+      dScouter.position.set(0.074, 0.026, 0.194);
+      head.add(dScouter);
+      const dPod = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.088, 0.082), toonMat(0xe2e4e8, toonGrad));
+      dPod.position.set(0.198, 0.026, 0.04);
+      head.add(dPod);
       break;
     }
     case 'GINYU': {
-      // Iconic veined purple dome head + twin black horns + green scouter + Ginyu Force armor!
-      addShoulderPauldrons(chest, 0xf2f2f6, 0xd8a860, wide * 1.02, toonGrad);
+      // Canon Captain Ginyu: veined purple dome + twin sharp black horns + green scouter + white armor w/ brown pads/straps/flaps + Ginyu emblem!
+      addShoulderPauldrons(chest, 0x8b5a2b, 0x623c1a, wide * 1.04, toonGrad);
+      const gStrapMat = toonMat(0x8b5a2b, toonGrad);
+      [-1, 1].forEach((side) => {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.25, 0.044), gStrapMat);
+        strap.position.set(side * 0.135 * wide, 0.27, 0.155);
+        chest.add(strap);
+        const hipGuard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.19, 0.2), gStrapMat);
+        hipGuard.position.set(side * 0.21 * wide, 0.05, 0);
+        hipGuard.rotation.z = side * -0.18;
+        hips.add(hipGuard);
+      });
+      const gPatch = new THREE.Mesh(
+        new THREE.CircleGeometry(0.05, 14),
+        new THREE.MeshBasicMaterial({ map: getChestEmblemTexture('ギ', '#facc15', '#dc2626'), transparent: true })
+      );
+      gPatch.position.set(0.095 * wide, 0.19, 0.172 * wide);
+      gPatch.rotation.y = 0.2;
+      chest.add(gPatch);
       const hornMat = toonMat(0x16161c, toonGrad, true);
       [-1, 1].forEach((side) => {
         const horn = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.16, 5), hornMat);
@@ -873,7 +1004,7 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
         new THREE.BoxGeometry(0.095, 0.068, 0.026),
         new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.78 })
       );
-      scouter.position.set(0.065, 0.028, 0.155);
+      scouter.position.set(0.065, 0.028, 0.168);
       head.add(scouter);
       const earPod = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.075, 0.075), toonMat(0xe2e4e8, toonGrad));
       earPod.position.set(0.165, 0.028, 0.03);
@@ -881,26 +1012,67 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       break;
     }
     case 'RECOOME': {
-      addShoulderPauldrons(chest, 0xf2f2f6, 0xd8a860, wide * 1.05, toonGrad);
+      addShoulderPauldrons(chest, 0x8b5a2b, 0x623c1a, wide * 1.06, toonGrad);
+      const rStrapMat = toonMat(0x8b5a2b, toonGrad);
+      [-1, 1].forEach((side) => {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.25, 0.044), rStrapMat);
+        strap.position.set(side * 0.135 * wide, 0.27, 0.155);
+        chest.add(strap);
+        const hipGuard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.19, 0.2), rStrapMat);
+        hipGuard.position.set(side * 0.21 * wide, 0.05, 0);
+        hipGuard.rotation.z = side * -0.18;
+        hips.add(hipGuard);
+      });
+      const rPatch = new THREE.Mesh(
+        new THREE.CircleGeometry(0.05, 14),
+        new THREE.MeshBasicMaterial({ map: getChestEmblemTexture('ギ', '#facc15', '#dc2626'), transparent: true })
+      );
+      rPatch.position.set(0.095 * wide, 0.19, 0.172 * wide);
+      rPatch.rotation.y = 0.2;
+      chest.add(rPatch);
       break;
     }
     case 'BURTER': {
-      addShoulderPauldrons(chest, 0xf2f2f6, 0xd8a860, wide * 1.04, toonGrad);
-      // Sleek reptilian side head ridges & ruby eyes vibe
+      addShoulderPauldrons(chest, 0x8b5a2b, 0x623c1a, wide * 1.04, toonGrad);
+      const bStrapMat = toonMat(0x8b5a2b, toonGrad);
       [-1, 1].forEach((side) => {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.25, 0.044), bStrapMat);
+        strap.position.set(side * 0.135 * wide, 0.27, 0.155);
+        chest.add(strap);
+        // Sleek reptilian side head ridges
         const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.09, 0.12), toonMat(0x285ea8, toonGrad));
-        fin.position.set(side * 0.155, 0.04, -0.02);
+        fin.position.set(side * 0.165, 0.04, -0.02);
         head.add(fin);
       });
+      const bPatch = new THREE.Mesh(
+        new THREE.CircleGeometry(0.05, 14),
+        new THREE.MeshBasicMaterial({ map: getChestEmblemTexture('ギ', '#facc15', '#dc2626'), transparent: true })
+      );
+      bPatch.position.set(0.095 * wide, 0.19, 0.172 * wide);
+      bPatch.rotation.y = 0.2;
+      chest.add(bPatch);
       break;
     }
     case 'JEICE': {
-      addShoulderPauldrons(chest, 0xf2f2f6, 0xd8a860, wide, toonGrad);
+      addShoulderPauldrons(chest, 0x8b5a2b, 0x623c1a, wide, toonGrad);
+      const jStrapMat = toonMat(0x8b5a2b, toonGrad);
+      [-1, 1].forEach((side) => {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.24, 0.042), jStrapMat);
+        strap.position.set(side * 0.13 * wide, 0.27, 0.152);
+        chest.add(strap);
+      });
+      const jPatch = new THREE.Mesh(
+        new THREE.CircleGeometry(0.048, 14),
+        new THREE.MeshBasicMaterial({ map: getChestEmblemTexture('ギ', '#facc15', '#dc2626'), transparent: true })
+      );
+      jPatch.position.set(0.095 * wide, 0.19, 0.17 * wide);
+      jPatch.rotation.y = 0.2;
+      chest.add(jPatch);
       const scouter = new THREE.Mesh(
         new THREE.BoxGeometry(0.095, 0.068, 0.026),
         new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.78 })
       );
-      scouter.position.set(0.065, 0.028, 0.155);
+      scouter.position.set(0.065, 0.028, 0.168);
       head.add(scouter);
       const earPod = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.075, 0.075), toonMat(0xe2e4e8, toonGrad));
       earPod.position.set(0.165, 0.028, 0.03);

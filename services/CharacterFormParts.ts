@@ -582,5 +582,39 @@ export function applyFormVisualOverlays(
     return { overrideSkinHex: 0x7b3db8, overrideEyeStyle: 'SMIRK_EVIL' };
   }
 
+  if (style === 'JIREN' && fn.includes('full power')) {
+    const jirenSkinHex = 0xc2bccf;
+    // Upper Pride Trooper uniform shredded off -> bare ultra-muscular grey chest & abs with crimson heat sheen!
+    setAllSkin(t, jirenSkinHex, 0xb91c1c, 0.14);
+    overrideMatMap(t.clothTorsoMat, getSkinMuscleTexture(jirenSkinHex, 'TORSO'), 0xffffff, 0xb91c1c, 0.14);
+    overrideMatMap(t.abMat, getSkinMuscleTexture(jirenSkinHex, 'TORSO'), 0xffffff, 0xb91c1c, 0.14);
+    // Keep black lower Pride Trooper pants + crimson waist trim + white boots
+    setAllPants(t, 0x18181d);
+    overrideMatMap(t.beltMat, getBeltTexture(0xd32f2f));
+    overrideMatSolid(t.wristMat, 0xf2f2f4);
+    setAllBoots(t, 0xf2f2f4);
+    // Hide base chest shirt extras if any
+    chest.traverse((o) => { if (o.userData.isBaseChestExtra) o.visible = false; });
+    // Sculpted glowing crimson energy rim veins / fiery battle-damaged belt edge
+    const waistTear = new THREE.Mesh(
+      new THREE.TorusGeometry(0.205, 0.022, 6, 16),
+      new THREE.MeshBasicMaterial({ color: 0x262028 })
+    );
+    waistTear.rotation.x = Math.PI / 2;
+    waistTear.position.set(0, 0.185, 0);
+    tagAdd(hips, waistTear);
+    // Massive pumped Full Power physique!
+    t.spine.scale.set(1.16, 1.06, 1.14);
+    t.chest.scale.set(1.32, 1.12, 1.28);
+    t.head.scale.set(1 / 1.32, 1 / 1.12, 1 / 1.28);
+    t.lArm.scale.set(1.34, 1.06, 1.34);
+    t.rArm.scale.set(1.34, 1.06, 1.34);
+    t.lForearm.scale.set(1.14, 1.02, 1.14);
+    t.rForearm.scale.set(1.14, 1.02, 1.14);
+    t.lLeg.scale.set(1.14, 1.02, 1.14);
+    t.rLeg.scale.set(1.14, 1.02, 1.14);
+    return { overrideSkinHex: jirenSkinHex };
+  }
+
   return {};
 }

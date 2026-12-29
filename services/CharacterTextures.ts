@@ -102,7 +102,7 @@ function hexCss(hex: number): string {
  * sharp clean eyebrows, subtle cheek/jaw shading, zero stretched square pixel artifacts!
  */
 export function getFaceTexture(opts: FaceTextureOptions): THREE.CanvasTexture {
-  const key = `cleanface_v3_${opts.skinHex}_${opts.browHex}_${opts.irisHex}_${opts.scleraHex ?? 0xffffff}_${opts.eyeStyle ?? 'DEFAULT'}_${opts.cheekMark ? 1 : 0}`;
+  const key = `cleanface_v4_${opts.skinHex}_${opts.browHex}_${opts.irisHex}_${opts.scleraHex ?? 0xffffff}_${opts.eyeStyle ?? 'DEFAULT'}_${opts.cheekMark ? 1 : 0}`;
   const cached = texCache.get(key);
   if (cached) return cached;
 
@@ -383,15 +383,38 @@ export function getFaceTexture(opts: FaceTextureOptions): THREE.CanvasTexture {
   drawEye(-1);
   drawEye(1);
 
-  // Bardock cheek scar
+  // Bardock & Yamcha authentic greyish X-shaped cheek scar
   if (opts.cheekMark) {
-    ctx.strokeStyle = '#7d2820';
-    ctx.lineWidth = 5;
+    ctx.save();
     ctx.lineCap = 'round';
+    // Subtle dark recessed crease outline for weathered scar depth
+    ctx.strokeStyle = '#5a545e';
+    ctx.lineWidth = 7.2;
     ctx.beginPath();
-    ctx.moveTo(52, 166);
-    ctx.lineTo(92, 180);
+    ctx.moveTo(50, 160);
+    ctx.lineTo(86, 196);
+    ctx.moveTo(86, 160);
+    ctx.lineTo(50, 196);
     ctx.stroke();
+    // Crisp greyish healed scar interior
+    ctx.strokeStyle = '#9aa0aa';
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(50, 160);
+    ctx.lineTo(86, 196);
+    ctx.moveTo(86, 160);
+    ctx.lineTo(50, 196);
+    ctx.stroke();
+    // Subtle bright pale center highlight
+    ctx.strokeStyle = '#c8ccd4';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(58, 168);
+    ctx.lineTo(78, 188);
+    ctx.moveTo(78, 168);
+    ctx.lineTo(58, 188);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Subtle nose highlight & soft bottom shadow

@@ -75,6 +75,9 @@ export class GameEngine {
   public cameraShake: number = 0;
   public gameOver: boolean = false;
   public paused: boolean = false;
+  public introTimer: number = 0;
+  public introDuration: number = 2.15;
+  private introStage: number = 0;
   public currentMap: MapType = 'PLAINS';
   
   // Menu State
@@ -973,9 +976,18 @@ export class GameEngine {
       const yOffset = this.currentMap === 'BEERUS_PLANET' ? 15 : this.currentMap === 'KAME_HOUSE' ? 3.5 : 10;
       this.player.reset();
       this.player.position.set(0, yOffset, 10);
-      
+      this.player.mesh.position.copy(this.player.position);
+
       this.enemy.reset();
       this.enemy.position.set(0, yOffset, -10);
+      this.enemy.mesh.position.copy(this.enemy.position);
+
+      this.setYawFacing(this.player, this.enemy.position.x, this.enemy.position.z);
+      this.setYawFacing(this.enemy, this.player.position.x, this.player.position.z);
+
+      // Clear any stuck held keys/inputs across restarts
+      this.keys = {};
+      this.lastVanishOrigin = null;
 
       this.gameOver = false;
       this.gameEnded = false;
@@ -986,6 +998,8 @@ export class GameEngine {
       this.beamClashFinishApplied = false;
       this.cameraShake = 0;
       this.cameraFovTarget = 60;
+      this.camera.fov = 60;
+      this.camera.updateProjectionMatrix();
       this.hitstopTimer = 0;
       this.vanishCooldown = 0;
       this.aiVanishCooldown = 1.8;
@@ -1014,12 +1028,28 @@ export class GameEngine {
       this.aiGuardEscapeCooldown = 0;
       this.aiGuardEscapeAttempts = 0;
       this.gKeyWasDown = false;
-      
+
       this.projectiles = [];
       this.projectileGroup.clear();
       this.particles.clear();
       this.afterimages.forEach(a => { this.afterimageGroup.remove(a.group); a.mat.dispose(); });
       this.afterimages = [];
+
+      // Trigger dramatic DBZ Battle Start Intro on normal match start & restart!
+      if (!this.isTutorial) {
+          this.introTimer = this.introDuration;
+          this.introStage = 1;
+          this.player.setState(CharacterState.KI_CHARGE);
+          this.enemy.setState(CharacterState.KI_CHARGE);
+          this.showCallout('READY...', '#38bdf8', 1.1);
+          this.camera.position.set(16, yOffset + 6.5, 13);
+          this.camera.lookAt(0, yOffset + 1.2, 0);
+          this.cameraShake = 0.22;
+          this.soundManager.playCharge();
+      } else {
+          this.introTimer = 0;
+          this.introStage = 0;
+      }
   }
 
   public update() {
@@ -1413,11 +1443,35 @@ export class GameEngine {
     }
 
     if (!this.gameEnded) {
-        this.handlePlayerInput();
-        if (this.isTutorial) {
-            this.updateTutorial(dt);
-        } else {
-            this.handleAI(dt);
+        if (this.introTimer > 0) {
+            this.introTimer = Math.max(0, this.introTimer - rawDt);
+            this.player.velocity.set(0, 0, 0);
+            this.enemy.velocity.set(0, 0, 0);
+            this.setYawFacing(this.player, this.enemy.position.x, this.enemy.position.z);
+            this.setYawFacing(this.enemy, this.player.position.x, this.player.position.z);
+            if (this.introStage === 1 && this.introTimer <= 0.72) {
+                this.introStage = 2;
+                this.player.setState(CharacterState.IDLE);
+                this.enemy.setState(CharacterState.IDLE);
+                this.showCallout('FIGHT!', '#facc15', 0.95);
+                this.cameraShake = 0.55;
+                this.soundManager.playHeavyAttack();
+                const mid = this.player.position.clone().lerp(this.enemy.position, 0.5).add(new THREE.Vector3(0, 1.3, 0));
+                this.createSonicBoomRing(mid, new THREE.Vector3(0, 0, -1), 0xfacc15, 2.2);
+                this.createSonicBoomRing(this.player.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), this.player.getCurrentForm().auraColor || 0x38bdf8, 1.5);
+                this.createSonicBoomRing(this.enemy.position.clone().add(new THREE.Vector3(0, 1.1, 0)), new THREE.Vector3(0, 1, 0), this.enemy.getCurrentForm().auraColor || 0xfacc15, 1.5);
+            }
+            if (this.introTimer <= 0) {
+                this.introStage = 0;
+            }
+        }
+        if (this.introTimer <= 0.35) {
+            this.handlePlayerInput();
+            if (this.isTutorial) {
+                this.updateTutorial(dt);
+            } else {
+                this.handleAI(dt);
+            }
         }
     }
     
@@ -3711,6 +3765,25 @@ export class GameEngine {
           const offset = new THREE.Vector3(0, 2, 4).applyAxisAngle(new THREE.Vector3(0,1,0), Date.now()*0.0005);
           this.camera.position.lerp(winner.position.clone().add(offset), 0.05);
           this.camera.lookAt(winner.position);
+          return;
+      }
+
+      if (this.introTimer > 0.35) {
+          const p = 1 - Math.max(0, Math.min(1, (this.introTimer - 0.35) / Math.max(0.01, this.introDuration - 0.35)));
+          const ease = 1 - Math.pow(1 - p, 3);
+          const angle = THREE.MathUtils.lerp(1.22, 0.22, ease);
+          const radius = THREE.MathUtils.lerp(20.5, 13.8, ease);
+          const height = THREE.MathUtils.lerp(6.4, 2.5, ease);
+          const targetCam = new THREE.Vector3(
+              center.x + Math.sin(angle) * radius,
+              center.y + height,
+              center.z + Math.cos(angle) * radius
+          );
+          this.camera.position.lerp(targetCam, 0.14);
+          this.camera.lookAt(center.x, center.y + 1.25, center.z);
+          this.cameraFovTarget = THREE.MathUtils.lerp(68, 60, ease);
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.cameraFovTarget, 0.12);
+          this.camera.updateProjectionMatrix();
           return;
       }
 

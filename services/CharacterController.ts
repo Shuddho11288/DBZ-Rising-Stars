@@ -829,8 +829,12 @@ export class CharacterController {
       this.activeSpecialPhase = 'PREP';
       this.unblockableTelegraph = 0;
       this.squashY = 1.0;
+      this.isZBurstDashing = false;
+      this.uiDodgeTimer = 0;
+      this.afterimageTimer = 0;
       this.mesh.visible = true;
       this.applyForm(0);
+      this.attachEnergyWeapon(null);
       if (this.beamMesh) { this.mesh.remove(this.beamMesh); this.beamMesh = null; }
       this.mesh.rotation.set(0, 0, 0);
   }

@@ -484,6 +484,21 @@ export const GameCanvas: React.FC = () => {
       setSelectedP2(null);
   }
 
+  const handleGoToCharSelect = () => {
+      if (!engineRef.current) return;
+      if (engineRef.current.isTutorial) {
+          engineRef.current.exitTutorial();
+      } else {
+          engineRef.current.clearCharacters();
+          engineRef.current.setMenuMode();
+      }
+      setIsGameOver(false);
+      setSelectedP1(null);
+      setSelectedP2(null);
+      setSelectionPhase('P1');
+      setGameState('CHAR_SELECT');
+  };
+
   const selectCharacter = (style: CharacterStyle) => {
       if (selectionPhase === 'P1') {
           setSelectedP1(style);
@@ -1045,7 +1060,14 @@ export const GameCanvas: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-black/70 pointer-events-none z-[11]" />
 
               {/* TOP HEADER */}
-              <div className={`absolute top-0 left-0 right-0 ${isCompact ? 'px-2 pt-1' : 'p-4'} flex justify-center items-start pointer-events-none z-20`}>
+              <div className={`absolute top-0 left-0 right-0 ${isCompact ? 'px-2 pt-1' : 'p-4'} flex justify-center items-start pointer-events-none z-40 safe-left safe-right`}>
+                  <button
+                      type="button"
+                      onClick={handleBackToMenu}
+                      className={`pointer-events-auto absolute ${isCompact ? 'left-2 top-1 px-2.5 py-1 text-[10px]' : 'left-5 top-4 px-4 py-1.5 text-xs md:text-sm'} bg-zinc-950/90 hover:bg-zinc-800 border border-white/25 text-white font-bold rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors shadow-lg z-50`}
+                  >
+                      ← Home
+                  </button>
                   <div className={`bg-black/82 ${isCompact ? 'px-4 py-1' : 'px-12 py-2'} border-b-2 border-yellow-500 rounded-b-xl shadow-lg`}>
                       <h2 className={`${isCompact ? 'text-sm tracking-wider' : 'text-3xl tracking-widest'} font-black text-white italic drop-shadow-[0_0_10px_rgba(255,255,255,0.5)] leading-tight whitespace-nowrap`}>
                           {selectionPhase === 'P1' ? "SELECT YOUR FIGHTER" : "SELECT OPPONENT"}
@@ -1305,18 +1327,24 @@ export const GameCanvas: React.FC = () => {
                     )}
                 </div>
                 
-                <div className={`${isCompact ? 'gap-4' : 'gap-8'} flex`}>
+                <div className={`${isCompact ? 'gap-2.5' : 'gap-5'} flex flex-wrap justify-center`}>
                     <button 
-                       className={`bg-white text-black ${isCompact ? 'text-sm px-5 py-2' : 'text-2xl px-8 py-3'} font-black rounded hover:scale-105 transition-transform shadow-xl border-4 border-transparent hover:border-yellow-400 cursor-pointer`}
+                       className={`bg-white text-black ${isCompact ? 'text-xs px-4 py-2' : 'text-xl px-7 py-3'} font-black rounded hover:scale-105 transition-transform shadow-xl border-4 border-transparent hover:border-yellow-400 cursor-pointer whitespace-nowrap`}
                        onClick={handleRestart}
                     >
                         PLAY AGAIN
                     </button>
                     <button 
-                       className={`bg-gray-800 text-white ${isCompact ? 'text-sm px-5 py-2' : 'text-2xl px-8 py-3'} font-black rounded hover:scale-105 transition-transform shadow-xl border-4 border-gray-600 hover:border-white cursor-pointer`}
-                       onClick={handleBackToMenu}
+                       className={`bg-gray-800 text-white ${isCompact ? 'text-xs px-4 py-2' : 'text-xl px-7 py-3'} font-black rounded hover:scale-105 transition-transform shadow-xl border-4 border-gray-600 hover:border-white cursor-pointer whitespace-nowrap`}
+                       onClick={handleGoToCharSelect}
                     >
                         CHARACTER SELECT
+                    </button>
+                    <button 
+                       className={`bg-zinc-900/90 text-zinc-200 ${isCompact ? 'text-xs px-4 py-2' : 'text-xl px-6 py-3'} font-bold rounded hover:scale-105 transition-transform shadow-xl border-2 border-white/25 hover:border-amber-400 cursor-pointer whitespace-nowrap`}
+                       onClick={handleBackToMenu}
+                    >
+                        HOME
                     </button>
                 </div>
            </div>

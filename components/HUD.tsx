@@ -548,21 +548,24 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
       </div>
 
       {/* ACTION CALLOUT BANNER */}
-      {engine.calloutTimer > 0 && engine.calloutText && !engine.beamClash && (
-        <div className={`absolute ${isCompact ? 'top-14' : 'top-20'} left-1/2 -translate-x-1/2 z-20 pointer-events-none`}>
-          <div
-            className="px-4 py-1 bg-black/85 border-y-2 transform -skew-x-12 shadow-[0_6px_24px_rgba(0,0,0,0.65)]"
-            style={{ borderColor: engine.calloutColor || '#facc15' }}
-          >
-            <span
-              className={`${isCompact ? 'text-sm' : 'text-2xl'} font-black italic tracking-widest uppercase drop-shadow-[0_2px_0_rgba(0,0,0,0.95)] whitespace-nowrap`}
-              style={{ color: engine.calloutColor || '#facc15' }}
+      {engine.calloutTimer > 0 && engine.calloutText && !engine.beamClash && (() => {
+        const isIntroCallout = engine.calloutText === 'READY...' || engine.calloutText === 'FIGHT!';
+        return (
+          <div className={`absolute ${isIntroCallout ? 'top-1/2 -translate-y-1/2' : isCompact ? 'top-14' : 'top-20'} left-1/2 -translate-x-1/2 z-30 pointer-events-none`}>
+            <div
+              className={`${isIntroCallout ? (isCompact ? 'px-8 py-2 border-y-4' : 'px-16 py-3.5 border-y-4') : 'px-4 py-1 border-y-2'} bg-black/85 transform -skew-x-12 shadow-[0_8px_32px_rgba(0,0,0,0.75)]`}
+              style={{ borderColor: engine.calloutColor || '#facc15' }}
             >
-              {engine.calloutText}
-            </span>
+              <span
+                className={`${isIntroCallout ? (isCompact ? 'text-4xl' : 'text-7xl') : isCompact ? 'text-sm' : 'text-2xl'} font-black italic tracking-widest uppercase drop-shadow-[0_3px_0_rgba(0,0,0,0.95)] whitespace-nowrap`}
+                style={{ color: engine.calloutColor || '#facc15' }}
+              >
+                {engine.calloutText}
+              </span>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* INSTANT TRANSMISSION FOLLOW-UP PROMPT */}
       {vanishPrompt && !paused && !engine.gameOver && !engine.beamClash && (
@@ -955,7 +958,7 @@ export const HUD: React.FC<HUDProps> = ({ engine, onBackToMenu, mobileControlsMo
                 className="px-6 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded skew-x-[10deg]"
                 onClick={() => {
                   engine.resetGame();
-                  engine.togglePause();
+                  setPaused(false);
                 }}
               >
                 RESTART MATCH

@@ -569,14 +569,14 @@ export const GameCanvas: React.FC = () => {
       {gameState === 'MENU' && (
           <div className="fixed inset-0 z-[9999] pointer-events-auto flex flex-col justify-between bg-gradient-to-r from-black/88 via-black/55 to-black/15 safe-left safe-right safe-bottom">
               {/* Top Minimal Tab Bar */}
-              <header className="flex items-center justify-between gap-8 px-6 md:px-14 pt-4 md:pt-8">
-                  <div className="text-sm md:text-base font-black tracking-wide text-amber-400 whitespace-nowrap shrink-0">
+              <header className={`flex items-center justify-between gap-4 ${isCompact ? 'px-4 pt-2 pb-1' : 'px-14 pt-8 pb-2'} shrink-0`}>
+                  <div className={`${isCompact ? 'text-xs' : 'text-base'} font-black tracking-wide text-amber-400 whitespace-nowrap shrink-0`}>
                       Dragon Ball Z Rising Stars
                   </div>
-                  <nav className="flex items-center gap-6 text-sm font-semibold">
+                  <nav className={`flex items-center ${isCompact ? 'gap-4 text-xs' : 'gap-6 text-sm'} font-semibold`}>
                       <button
                           onClick={() => setMenuTab('HOME')}
-                          className={`pb-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`pb-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               menuTab === 'HOME'
                                   ? 'border-amber-400 text-white'
                                   : 'border-transparent text-zinc-400 hover:text-white'
@@ -589,7 +589,7 @@ export const GameCanvas: React.FC = () => {
                               engineRef.current?.soundManager.resume();
                               setMenuTab('SETTINGS');
                           }}
-                          className={`pb-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`pb-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               menuTab === 'SETTINGS'
                                   ? 'border-amber-400 text-white'
                                   : 'border-transparent text-zinc-400 hover:text-white'
@@ -600,10 +600,10 @@ export const GameCanvas: React.FC = () => {
                   </nav>
               </header>
 
-              {/* Main Content Column (keeps 3D powering-up fighter visible on right) */}
-              <main className="flex-1 flex items-center px-6 md:px-14 py-3 overflow-y-auto custom-scrollbar">
+              {/* Main Content Column (items-start + my-auto prevents negative top clipping on short screens!) */}
+              <main className={`flex-1 flex items-start ${isCompact ? 'px-4 py-1.5' : 'px-14 py-3'} overflow-y-auto min-h-0 custom-scrollbar`}>
                   {menuTab === 'HOME' ? (
-                      <div className="max-w-xl w-full">
+                      <div className="max-w-xl w-full my-auto">
                           <div className="text-xs md:text-sm font-semibold text-amber-300/95 tracking-widest uppercase mb-2">
                               Dragon Ball Z
                           </div>
@@ -648,9 +648,9 @@ export const GameCanvas: React.FC = () => {
                           </div>
                       </div>
                   ) : (
-                      <section className="w-full max-w-lg bg-zinc-950/88 border border-white/12 rounded-xl p-4 md:p-6 shadow-2xl backdrop-blur-sm">
-                          <div className="flex items-baseline justify-between mb-3 md:mb-4">
-                              <h2 className="text-xl md:text-2xl font-black italic text-white">Settings</h2>
+                      <section className={`w-full ${isCompact ? 'max-w-2xl p-3 my-auto' : 'max-w-lg p-6 my-auto'} bg-zinc-950/90 border border-white/12 rounded-xl shadow-2xl backdrop-blur-sm`}>
+                          <div className={`flex items-baseline justify-between ${isCompact ? 'mb-2' : 'mb-4'}`}>
+                              <h2 className={`${isCompact ? 'text-base' : 'text-2xl'} font-black italic text-white`}>Settings</h2>
                               <button
                                   onClick={() => setSettings({ ...DEFAULT_SETTINGS })}
                                   className="text-xs font-medium text-zinc-400 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
@@ -659,7 +659,7 @@ export const GameCanvas: React.FC = () => {
                               </button>
                           </div>
 
-                          <div className="divide-y divide-white/10 text-sm">
+                          <div className={`divide-y divide-white/10 ${isCompact ? 'text-xs' : 'text-sm'}`}>
                               {/* Master Volume + Mute */}
                               <div className="py-3 flex flex-col gap-2">
                                   <div className="flex items-center justify-between gap-4">

@@ -1325,6 +1325,9 @@ export class GameEngine {
       this.beamClash.enemyScore = Math.max(0, 100 - this.beamClash.playerScore);
       this.soundManager.playLightAttack();
       this.cameraShake = Math.max(this.cameraShake, 0.14);
+      if (this.beamClash.playerScore >= 100 && this.player && this.enemy) {
+          this.endBeamClash(this.player, this.enemy);
+      }
   }
 
   private handlePlayerInput() {
@@ -3311,6 +3314,8 @@ export class GameEngine {
 
   private resolveBeamClash(dt: number) {
       if (!this.beamClash || !this.player || !this.enemy) return;
+      if (this.beamClash.playerScore >= 100) { this.endBeamClash(this.player, this.enemy); return; }
+      if (this.beamClash.playerScore <= 0) { this.endBeamClash(this.enemy, this.player); return; }
       const drainRate = this.difficulty === 'EASY' ? 6.5 : this.difficulty === 'HARD' ? 12.5 : 9.0;
       this.beamClash.playerScore = Math.max(0, Math.min(100, this.beamClash.playerScore - drainRate * dt)); 
       this.beamClash.enemyScore = Math.max(0, Math.min(100, 100 - this.beamClash.playerScore));
@@ -3319,6 +3324,7 @@ export class GameEngine {
   }
   private endBeamClash(winner: CharacterController, loser: CharacterController) {
       this.beamClash = null; winner.setState(CharacterState.BEAM_FIRE); this.soundManager.playBeamFire();
+      this.showCallout(winner === this.player ? 'BEAM CLASH WON!' : 'OVERPOWERED!', winner === this.player ? '#38bdf8' : '#ef4444', 1.2);
       const kb = loser.position.clone().sub(winner.position).normalize().multiplyScalar(42);
       kb.y += 6;
       loser.takeDamage(48, kb, 60); 

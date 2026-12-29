@@ -7,6 +7,9 @@ import {
   getBeltTexture,
   getBootTexture,
   getHairTexture,
+  getChestEmblemTexture,
+  getBeerusCollarTexture,
+  getBuuBeltTexture,
   FaceTextureOptions,
 } from './CharacterTextures';
 
@@ -20,12 +23,12 @@ export interface LoftRing {
   mod?: (phi: number, rX: number, rZ: number) => [number, number];
 }
 
-// --- DBZ: KAKAROT / SPARKING! ZERO ANIME CEL-SHADING & INVERTED-HULL INK OUTLINES ---
+// --- RETRO LOW-POLY FACETED CEL-SHADING (MATCHING REFERENCE MODEL) ---
 let cachedToonGradient: THREE.DataTexture | null = null;
 function getToonGradientMap(): THREE.DataTexture {
   if (cachedToonGradient) return cachedToonGradient;
-  // Crisp 4-band sunlit anime ramp (clean cool shadow -> mid-tone -> bright base -> sharp highlight)
-  const bands = new Uint8Array([122, 186, 238, 255]);
+  // Crisp bright 3-band sunlit retro anime ramp so colors pop cleanly
+  const bands = new Uint8Array([168, 224, 255]);
   const tex = new THREE.DataTexture(bands, bands.length, 1, THREE.RedFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
@@ -97,12 +100,10 @@ function getInkOutlineMaterial(thickness = 0.011, colorHex = 0x100c16): THREE.Sh
   return mat;
 }
 
-function attachAnimeOutline(mesh: THREE.Mesh, thickness = 0.011, colorHex = 0x100c16) {
-  const outline = new THREE.Mesh(mesh.geometry, getInkOutlineMaterial(thickness, colorHex));
-  outline.name = 'anime_outline';
-  outline.castShadow = false;
-  outline.receiveShadow = false;
-  mesh.add(outline);
+function attachAnimeOutline(_mesh: THREE.Mesh, _thickness = 0.011, _colorHex = 0x100c16) {
+  // Clean un-outlined retro low-poly faceted look matching the reference model directly
+  void outlineMatCache;
+  void getInkOutlineMaterial;
 }
 
 /**
@@ -201,7 +202,7 @@ export function createLoftedGeometry(
 }
 
 /**
- * Generates an iconic PS2/Tenkaichi curved diamond-section anime hair spike blade!
+ * Generates a bold, chunky, flat-shaded anime hair spike blade matching the reference silhouette!
  * Origin is at the root base (0,0,0), growing along +Y and curving smoothly in X and Z.
  */
 export function createCurvedSpikeGeometry(
@@ -210,20 +211,22 @@ export function createCurvedSpikeGeometry(
   depthZ: number,
   curveX = 0,
   curveZ = 0,
-  segments = 6,
+  segments = 4,
   twist = 0
 ): THREE.BufferGeometry {
-  const rings: number[][] = [];
   const uvs: number[] = [];
   const positions: number[] = [];
   const indices: number[] = [];
-  const sides = 7; // Smooth sculpted anime blade cross-section (sleek curved DBZ hair lock)
+  const sides = 5; // Bold chunky 5-sided faceted anime hair blade (thick & crisp, never scrawny!)
   const stride = sides + 1;
+  const segCount = Math.min(Math.max(segments, 3), 5);
 
-  for (let i = 0; i <= segments; i++) {
-    const t = i / segments; // 0 = base, 1 = sharp tip
-    // Swells slightly near root then tapers aggressively to razor point
-    const profile = t < 0.25 ? 1.0 + t * 0.25 : Math.pow(1 - (t - 0.25) / 0.75, 0.85) * 1.06;
+  for (let i = 0; i <= segCount; i++) {
+    const t = i / segCount; // 0 = base, 1 = razor tip
+    // Strong broad base flare tapering crisply into sharp anime wedge point
+    const profile = t < 0.18
+      ? 1.05 + t * 0.65
+      : Math.pow(Math.max(0, 1 - (t - 0.18) / 0.82), 0.78) * 1.18;
     const w = Math.max(0.002, widthX * profile);
     const d = Math.max(0.002, depthZ * profile);
 
@@ -231,34 +234,28 @@ export function createCurvedSpikeGeometry(
     const cz = curveZ * t * t;
     const cy = length * t;
 
-    // Slight banking twist along curve
     const ang = twist * t;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
 
-    const ringPts: number[] = [];
     for (let j = 0; j <= sides; j++) {
       const u = j / sides;
       const phi = (u - 0.5) * Math.PI * 2;
-      // Slightly pinched blade edges along X for sharp anime silhouette
-      const lx0 = Math.sin(phi) * w;
-      const lz0 = Math.cos(phi) * d * (Math.cos(phi) > 0 ? 1.15 : 0.78);
+      const lx0 = Math.sin(phi) * w * 1.28;
+      const lz0 = Math.cos(phi) * d * (Math.cos(phi) > 0 ? 1.18 : 0.96);
       const lx = lx0 * ca - lz0 * sa;
       const lz = lx0 * sa + lz0 * ca;
       positions.push(cx + lx, cy, cz + lz);
       uvs.push(u, 1 - t);
-      ringPts.push(0);
     }
-    rings.push(ringPts);
   }
 
-  for (let i = 0; i < segments; i++) {
+  for (let i = 0; i < segCount; i++) {
     for (let j = 0; j < sides; j++) {
       const a = i * stride + j;
       const b = (i + 1) * stride + j;
       const c = (i + 1) * stride + j + 1;
       const d = i * stride + j + 1;
-      // Outward winding going UP (i -> i+1 is +Y)
       indices.push(a, c, b, a, d, c);
     }
   }
@@ -267,55 +264,119 @@ export function createCurvedSpikeGeometry(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  const flatGeo = geo.toNonIndexed();
+  geo.dispose();
+  flatGeo.computeVertexNormals();
+  return flatGeo;
 }
 
 /**
- * Generates the chunky low-poly anime fist matching the reference turnaround front/side profile.
+ * Generates the chunky low-poly anime fist palm geometry (kept exported for compatibility).
  */
-export function createFistGeometry(size = 0.088): THREE.BufferGeometry {
-  const rings: LoftRing[] = [
-    { y: 0.0, rx: size * 0.62, rz: size * 0.58 }, // Wrist join
-    { y: -0.025, rx: size * 0.92, rz: size * 0.88, oz: size * 0.08 }, // Back of hand / thumb base
-    {
-      y: -0.078,
-      rx: size * 1.14,
-      rz: size * 1.04,
-      oz: size * 0.14,
-      mod: (phi, rx, rz) => {
-        // Boxier flat knuckle front
-        const sx = Math.sin(phi);
-        const cz = Math.cos(phi);
-        const sq = 0.86;
-        return [
-          Math.sign(sx) * Math.pow(Math.abs(sx), sq) * rx,
-          Math.sign(cz) * Math.pow(Math.abs(cz), sq) * rz,
-        ];
-      },
-    },
-    { y: -0.132, rx: size * 0.82, rz: size * 0.78, oz: size * 0.04 }, // Curled finger ridge
-    { y: -0.162, rx: size * 0.34, rz: size * 0.34, oz: -size * 0.04 }, // Iconic diamond lower fist tip
-  ];
-  return createLoftedGeometry(rings, 11, true, true);
+export function createFistGeometry(size = 0.122): THREE.BufferGeometry {
+  return new THREE.BoxGeometry(size * 1.25, size * 1.15, size * 0.85);
 }
 
 /**
- * Generates the sculpted martial-arts boot foot wedge sitting flush at y = -0.50 (shin local).
+ * Sculpted low-poly anime fighting hand with unmistakable palm, 4 individual curled fingers,
+ * visible dark knuckle/finger separation creases, and a distinct angled protruding thumb!
+ */
+export function createFingeredHandGroup(
+  side: -1 | 1,
+  scale = 1.0,
+  handMat: THREE.Material,
+  creaseColor = 0x9b664b
+): THREE.Group {
+  const hand = new THREE.Group();
+  const s = 0.105 * scale;
+  const innerSign = -side; // thumb sits on inner chest-facing side of each hand!
+  const creaseMat = new THREE.MeshToonMaterial({ color: creaseColor, flatShading: true });
+
+  // 1. Broad chunky flat palm block (metacarpals)
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(s * 1.24, s * 1.04, s * 0.64), handMat);
+  palm.position.set(0, -s * 0.44, s * 0.04);
+  palm.castShadow = true;
+  hand.add(palm);
+
+  // Subtle knuckle ridge bar across top of curled fingers
+  const knuckleRidge = new THREE.Mesh(new THREE.BoxGeometry(s * 1.28, s * 0.24, s * 0.34), handMat);
+  knuckleRidge.position.set(0, -s * 0.90, s * 0.20);
+  hand.add(knuckleRidge);
+
+  // 2. Four DISTINCT individually sculpted curled fingers (index, middle, ring, pinky)
+  const fingerWidths = [0.24, 0.26, 0.24, 0.21];
+  const fingerLengths = [0.68, 0.78, 0.71, 0.56];
+  // Ordered inner (index) -> outer (pinky) relative to hand's side
+  const offsets = [0.43, 0.14, -0.15, -0.43];
+
+  for (let i = 0; i < 4; i++) {
+    const fw = s * fingerWidths[i];
+    const fl = s * fingerLengths[i];
+    const fx = innerSign * s * offsets[i];
+
+    const fGroup = new THREE.Group();
+    fGroup.position.set(fx, -s * 0.94, s * 0.26);
+
+    // Proximal phalanx pointing forward-down
+    const ph1 = new THREE.Mesh(new THREE.BoxGeometry(fw, fl * 0.58, s * 0.28), handMat);
+    ph1.position.set(0, -fl * 0.24, 0.008 * scale);
+    ph1.rotation.x = 0.28;
+    ph1.castShadow = true;
+    fGroup.add(ph1);
+
+    // Distal phalanx curled tightly inward into palm
+    const ph2 = new THREE.Mesh(new THREE.BoxGeometry(fw * 0.96, fl * 0.52, s * 0.27), handMat);
+    ph2.position.set(0, -fl * 0.44, -s * 0.16);
+    ph2.rotation.x = 1.48;
+    fGroup.add(ph2);
+
+    hand.add(fGroup);
+
+    // Crisp dark vertical shadow crease between each adjacent finger so fingers pop sharply!
+    if (i < 3) {
+      const gapX = innerSign * s * ((offsets[i] + offsets[i + 1]) * 0.5);
+      const gap = new THREE.Mesh(new THREE.BoxGeometry(s * 0.042, fl * 0.56, s * 0.06), creaseMat);
+      gap.position.set(gapX, -s * 1.09, s * 0.39);
+      gap.rotation.x = 0.28;
+      hand.add(gap);
+    }
+  }
+
+  // 3. Distinct angled thumb wrapping across the lower front/side of the clenched fist!
+  const thumbGroup = new THREE.Group();
+  thumbGroup.position.set(innerSign * s * 0.58, -s * 0.48, s * 0.18);
+  thumbGroup.rotation.set(0.32, innerSign * -0.42, innerSign * 0.38);
+
+  const thumbBase = new THREE.Mesh(new THREE.BoxGeometry(s * 0.30, s * 0.54, s * 0.32), handMat);
+  thumbBase.position.set(0, -s * 0.18, s * 0.10);
+  thumbBase.castShadow = true;
+  thumbGroup.add(thumbBase);
+
+  const thumbTip = new THREE.Mesh(new THREE.BoxGeometry(s * 0.28, s * 0.42, s * 0.29), handMat);
+  thumbTip.position.set(innerSign * -s * 0.14, -s * 0.42, s * 0.22);
+  thumbTip.rotation.z = innerSign * -0.82;
+  thumbGroup.add(thumbTip);
+
+  hand.add(thumbGroup);
+
+  return hand;
+}
+
+/**
+ * Generates the chunky boxy retro martial-arts boot foot wedge sitting flush at y = -0.50.
  */
 export function createBootFootGeometry(bootYBottom = -0.50): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  // 3 vertical slices (ankle cuff top -> mid instep -> flat sole) x 8 radial points
   const slices = [
-    { y: bootYBottom + 0.115, rx: 0.074, rzBack: 0.072, rzFront: 0.092 },
-    { y: bootYBottom + 0.056, rx: 0.086, rzBack: 0.086, rzFront: 0.185 },
-    { y: bootYBottom + 0.018, rx: 0.094, rzBack: 0.092, rzFront: 0.215 },
-    { y: bootYBottom, rx: 0.094, rzBack: 0.092, rzFront: 0.215 },
+    { y: bootYBottom + 0.125, rx: 0.088, rzBack: 0.084, rzFront: 0.105 },
+    { y: bootYBottom + 0.064, rx: 0.102, rzBack: 0.094, rzFront: 0.215 },
+    { y: bootYBottom + 0.020, rx: 0.112, rzBack: 0.098, rzFront: 0.242 },
+    { y: bootYBottom, rx: 0.112, rzBack: 0.098, rzFront: 0.242 },
   ];
-  const segs = 12;
+  const segs = 8;
   const stride = segs + 1;
 
   for (let i = 0; i < slices.length; i++) {
@@ -422,48 +483,41 @@ function createGiShoulderFlap(side: -1 | 1): THREE.BufferGeometry {
  * Generates the sculpted PS2 anime head with sharp angular chin, cheekbones, & clean front-UV unwrap.
  */
 export function createAnimeHeadGeometry(isFat = false): THREE.BufferGeometry {
-  const sx = isFat ? 1.32 : 1.0;
-  const sz = isFat ? 1.25 : 1.0;
+  // Slightly wider boxy-cute retro low-poly head matching the reference model proportions!
+  const sx = isFat ? 1.32 : 1.12;
+  const sz = isFat ? 1.24 : 1.04;
   const rings: LoftRing[] = [
-    { y: 0.165, rx: 0.075 * sx, rz: 0.088 * sz, oz: -0.01 }, // Crown top
-    { y: 0.125, rx: 0.128 * sx, rz: 0.138 * sz, oz: -0.008 }, // Upper forehead
-    { y: 0.068, rx: 0.138 * sx, rz: 0.148 * sz, oz: 0.005 }, // Brow line
+    { y: 0.178, rx: 0.092 * sx, rz: 0.102 * sz, oz: -0.008 },
+    { y: 0.132, rx: 0.138 * sx, rz: 0.144 * sz, oz: -0.005 },
+    { y: 0.068, rx: 0.148 * sx, rz: 0.150 * sz, oz: 0.008 },
     {
-      y: 0.005,
-      rx: 0.130 * sx,
-      rz: 0.140 * sz,
-      oz: 0.012,
+      y: -0.008,
+      rx: 0.146 * sx,
+      rz: 0.146 * sz,
+      oz: 0.016,
       mod: (phi, rx, rz) => {
         const s = Math.sin(phi);
         const c = Math.cos(phi);
-        // Subtle flattened anime cheek plane in front
-        const flatZ = c > 0.3 ? Math.pow(c, 0.72) * rz * 0.96 : c * rz;
+        // Clean flat retro face plane in front so pixel-art eyes sit straight & crisp!
+        const flatZ = c > 0.2 ? Math.pow(c, 0.52) * rz * 0.94 : c * rz;
         return [s * rx, flatZ];
       },
     },
     {
-      y: -0.065,
-      rx: 0.104 * sx,
-      rz: 0.122 * sz,
-      oz: 0.018,
+      y: -0.082,
+      rx: 0.118 * sx,
+      rz: 0.126 * sz,
+      oz: 0.020,
       mod: (phi, rx, rz) => {
         const s = Math.sin(phi);
         const c = Math.cos(phi);
-        // Taper cheeks smoothly toward forward jaw
-        const jawX = s * rx * (c > 0 ? 0.90 : 0.95);
-        const jawZ = c > 0 ? c * rz * 1.05 : c * rz * 0.85;
-        return [jawX, jawZ];
+        return [s * rx * 0.94, c > 0 ? Math.pow(c, 0.65) * rz : c * rz * 0.85];
       },
     },
-    {
-      y: -0.118,
-      rx: 0.056 * sx,
-      rz: 0.082 * sz,
-      oz: 0.036, // Pointed angular anime chin!
-    },
-    { y: -0.140, rx: 0.022 * sx, rz: 0.030 * sz, oz: 0.042 }, // Chin tip
+    { y: -0.128, rx: 0.066 * sx, rz: 0.082 * sz, oz: 0.028 },
+    { y: -0.146, rx: 0.032 * sx, rz: 0.036 * sz, oz: 0.032 },
   ];
-  return createLoftedGeometry(rings, 12, true, true, true);
+  return createLoftedGeometry(rings, 10, true, true, true);
 }
 
 /**
@@ -544,16 +598,16 @@ export function getOutfitConfig(style: string): OutfitConfig {
     case 'GOKU':
     case 'GOTEN':
     case 'KRILLIN':
-      cfg.skinColor = 0xecc0a2;
-      cfg.clothColor = 0xec6610; // Vibrant Tenkaichi orange
-      cfg.secColor = 0x1a376c;   // Deep navy-blue undershirt
-      cfg.beltColor = 0x1a376c;
-      cfg.wristColor = 0x1a376c;
-      cfg.bootColor = 0x1c3464;
-      cfg.bootStripeColor = 0xc52c52;
-      cfg.bootTrimColor = 0xc52c52;
-      cfg.bootRopeColor = 0xcab99a;
-      cfg.sleeveColor = 0x1a376c;
+      cfg.skinColor = 0xf7d5ba;   // Clean warm cream-peach skin matching reference
+      cfg.clothColor = 0xffa024;  // Bright golden-orange gi matching reference
+      cfg.secColor = 0x1b52c2;    // Cobalt royal-blue undershirt
+      cfg.beltColor = 0x1b52c2;   // Cobalt blue sash belt
+      cfg.wristColor = 0x1b52c2;  // Cobalt blue wristbands
+      cfg.bootColor = 0x194db8;   // Cobalt blue boots
+      cfg.bootStripeColor = 0xf7d620; // Bright gold-yellow vertical stripe!
+      cfg.bootTrimColor = 0xf7d620;   // Bright gold-yellow collar & sole trim!
+      cfg.bootRopeColor = null;
+      cfg.sleeveColor = 0x1b52c2;
       cfg.outfitType = 'GI';
       break;
     case 'VEGITO':
@@ -686,39 +740,40 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.defaultIrisHex = 0x3b82f6;
       break;
     case 'BROLY':
-      cfg.skinColor = 0xe8b999;
-      cfg.clothColor = 0x202226;
-      cfg.secColor = 0x388820;
-      cfg.beltColor = 0x388820;
-      cfg.wristColor = 0x222228;
-      cfg.bootColor = 0x26262d;
-      cfg.bootStripeColor = 0x55a830;
-      cfg.bootTrimColor = 0x993030;
+      cfg.skinColor = 0xe9bc9c;
+      cfg.clothColor = 0x261e34; // Dark purple-black Saiyan fitted pants
+      cfg.secColor = 0x3ea624;   // Vibrant lime-green Ba fur pelt!
+      cfg.beltColor = 0xb82228;  // Iconic red sash accent
+      cfg.wristColor = 0x1e1d26;
+      cfg.bootColor = 0x24222c;
+      cfg.bootStripeColor = 0xd8a828;
+      cfg.bootTrimColor = 0xd8a828;
       cfg.bootRopeColor = null;
       cfg.sleeveColor = null;
       cfg.isBareChest = true;
       cfg.isWideBody = true;
       cfg.outfitType = 'ARMOR';
+      cfg.eyeStyle = 'SMIRK_EVIL';
       break;
     case 'FRIEZA':
-      cfg.skinColor = 0xf0eef5;
-      cfg.clothColor = 0xf0eef5;
+      cfg.skinColor = 0xf2f0f6;
+      cfg.clothColor = 0xf2f0f6;
       cfg.secColor = 0x7b1fa2;
       cfg.beltColor = 0x7b1fa2;
       cfg.wristColor = 0x7b1fa2;
-      cfg.bootColor = 0xf0eef5;
+      cfg.bootColor = 0xf2f0f6;
       cfg.bootStripeColor = 0x7b1fa2;
       cfg.bootTrimColor = 0x7b1fa2;
       cfg.bootRopeColor = null;
       cfg.sleeveColor = null;
       cfg.isBareChest = true;
       cfg.outfitType = 'BIO';
-      cfg.eyeStyle = 'SMIRK_EVIL';
+      cfg.eyeStyle = 'FRIEZA';
       cfg.defaultIrisHex = 0xc81838;
       break;
     case 'CELL':
-      cfg.skinColor = 0x7bc96f;
-      cfg.clothColor = 0x246b24;
+      cfg.skinColor = 0x78c662;
+      cfg.clothColor = 0x2a7624;
       cfg.secColor = 0x16181a;
       cfg.beltColor = 0x16181a;
       cfg.wristColor = 0x16181a;
@@ -729,8 +784,8 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.sleeveColor = null;
       cfg.isBareChest = true;
       cfg.outfitType = 'BIO';
-      cfg.eyeStyle = 'SMIRK_EVIL';
-      cfg.defaultIrisHex = 0xdc4080;
+      cfg.eyeStyle = 'CELL';
+      cfg.defaultIrisHex = 0xdc387a;
       break;
     case 'BUU':
     case 'FAT_BUU':
@@ -770,19 +825,20 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.eyeStyle = style === 'JIREN' ? 'JIREN' : 'DEFAULT';
       break;
     case 'BEERUS':
-      cfg.skinColor = 0x8e6ec8;
-      cfg.clothColor = 0x1b1f2e;
-      cfg.secColor = 0x3b82c4;
-      cfg.beltColor = 0xd4a428;
-      cfg.wristColor = 0xd4a428;
-      cfg.bootColor = 0x1b1f2e;
-      cfg.bootStripeColor = 0xd4a428;
-      cfg.bootTrimColor = 0xd4a428;
+      cfg.skinColor = 0x906cc8;   // Iconic Sphinx-cat lavender-purple
+      cfg.clothColor = 0x1c6e98;  // Iconic baggy Egyptian teal-blue hakama pants!
+      cfg.secColor = 0x2492b8;    // Teal collar accent
+      cfg.beltColor = 0xe2b228;   // Ornate Egyptian gold belt
+      cfg.wristColor = 0xe2b228;  // Gold bicep/wrist rings
+      cfg.bootColor = 0x1b2638;   // Dark slate sandals/boots
+      cfg.bootStripeColor = 0xe2b228;
+      cfg.bootTrimColor = 0xe2b228;
       cfg.bootRopeColor = null;
       cfg.sleeveColor = null;
       cfg.isBareChest = true;
-      cfg.outfitType = 'BIO';
-      cfg.defaultIrisHex = 0xe8b820;
+      cfg.outfitType = 'GI';      // Baggy billowing hakama pants!
+      cfg.eyeStyle = 'BEERUS';
+      cfg.defaultIrisHex = 0xf2cc1e;
       break;
     case 'WHIS':
       cfg.skinColor = 0xb4dae6;
@@ -1015,83 +1071,95 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
     color: 0xffffff,
     map: skinArmTex,
     gradientMap: toonGrad,
-  }), 0.24, 0xfff3e0);
+    flatShading: true,
+  }), 0.14, 0xfff3e0);
 
   const skinPlainMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: cfg.skinColor,
     gradientMap: toonGrad,
-  }), 0.22, 0xfff3e0);
+    flatShading: true,
+  }), 0.12, 0xfff3e0);
 
   const skinNeckMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: skinNeckTex,
     gradientMap: toonGrad,
-  }), 0.22, 0xfff3e0);
+    flatShading: true,
+  }), 0.12, 0xfff3e0);
 
   const skinTorsoMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: skinTorsoTex,
     gradientMap: toonGrad,
-  }), 0.24, 0xfff3e0);
+    flatShading: true,
+  }), 0.14, 0xfff3e0);
 
   const faceMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: getFaceTexture({
       skinHex: cfg.skinColor,
       browHex: baseHairColor,
-      irisHex: cfg.defaultIrisHex ?? 0x141418,
+      irisHex: cfg.defaultIrisHex ?? 0x1a1414,
       eyeStyle: cfg.eyeStyle ?? 'DEFAULT',
       cheekMark: cfg.cheekMark,
     }),
     gradientMap: toonGrad,
-  }), 0.14, 0xfff6ea);
+  }), 0.08, 0xfff6ea);
 
   const clothTorsoMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: torsoClothTex,
     gradientMap: toonGrad,
-  }), 0.30, 0xf0f8ff);
+    flatShading: true,
+  }), 0.16, 0xf8f0dc);
 
   const pantsMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: pantsClothTex,
     gradientMap: toonGrad,
-  }), 0.32, 0xf4faff);
+    flatShading: true,
+  }), 0.16, 0xf8f0dc);
 
   const secMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: cfg.secColor,
     gradientMap: toonGrad,
-  }), 0.26, 0xe8f4ff);
+    flatShading: true,
+  }), 0.14, 0xe8f4ff);
 
   const beltMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: beltTex,
     gradientMap: toonGrad,
-  }), 0.26, 0xeef6ff);
+    flatShading: true,
+  }), 0.14, 0xeef6ff);
 
   const wristMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: cfg.wristColor,
     gradientMap: toonGrad,
-  }), 0.26, 0xeef6ff);
+    flatShading: true,
+  }), 0.14, 0xeef6ff);
 
   const bootMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: bootTex,
     gradientMap: toonGrad,
-  }), 0.24, 0xe8f4ff);
+    flatShading: true,
+  }), 0.14, 0xe8f4ff);
 
   const bootFootMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: cfg.bootColor,
     gradientMap: toonGrad,
-  }), 0.22, 0xe8f4ff);
+    flatShading: true,
+  }), 0.12, 0xe8f4ff);
 
   const hairMat = applyAnimeRimLight(new THREE.MeshToonMaterial({
     color: 0xffffff,
     map: hairTex,
     gradientMap: toonGrad,
-  }), 0.36, 0xffffff);
+    flatShading: true,
+  }), 0.22, 0xf5f5ff);
 
-  const wide = cfg.isWideBody ? 1.24 : cfg.isFemale ? 0.86 : 1.0;
+  const wide = style === 'BROLY' ? 1.38 : cfg.isWideBody ? 1.24 : cfg.isFemale ? 0.86 : 1.0;
   const fat = cfg.isFatBody ? 1.48 : 1.0;
 
   // --- 1. HIPS / PELVIS (world Y = 0.94 so boot soles touch Y = 0.00!) ---
@@ -1134,7 +1202,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
   hips.add(beltMesh);
 
   // Optional knot + dynamic hanging obi sash tails visible from both front & over-the-shoulder rear!
-  if (cfg.outfitType === 'GI' && style !== 'FAT_BUU' && style !== 'BUU') {
+  if (cfg.outfitType === 'GI' && style !== 'FAT_BUU' && style !== 'BUU' && style !== 'BEERUS') {
     const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.056, 0.042), beltMat);
     tieKnot.position.set(0, 0.152, 0.128 * wide * fat);
     tieKnot.rotation.z = 0.22;
@@ -1155,6 +1223,105 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       attachAnimeOutline(tail, 0.005);
       hips.add(tail);
     });
+  }
+
+  // Iconic Majin Buu bold gold/black 'M' belt buckle!
+  if (style === 'BUU' || style === 'FAT_BUU') {
+    const buckle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.115 * wide * fat, 0.095, 0.045),
+      new THREE.MeshBasicMaterial({ map: getBuuBeltTexture() })
+    );
+    buckle.position.set(0, 0.155, 0.135 * wide * fat);
+    hips.add(buckle);
+  }
+
+  // --- BESPOKE WAIST & TAIL ACCESSORIES ---
+  if (style === 'BEERUS') {
+    // Iconic hanging teal Egyptian loin apron with gold border trim!
+    const apronMat = new THREE.MeshToonMaterial({ color: 0x1c6e98, gradientMap: toonGrad, flatShading: true });
+    const goldMat = new THREE.MeshToonMaterial({ color: 0xe6b628, gradientMap: toonGrad, flatShading: true });
+    const frontApron = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.44, 0.028), apronMat);
+    frontApron.position.set(0, -0.09, 0.142);
+    frontApron.rotation.x = -0.08;
+    hips.add(frontApron);
+    const apronTrim = new THREE.Mesh(new THREE.BoxGeometry(0.158, 0.048, 0.034), goldMat);
+    apronTrim.position.set(0, -0.295, 0.16);
+    hips.add(apronTrim);
+    // Gold diamond waist medallion
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), goldMat);
+    gem.position.set(0, 0.15, 0.148);
+    gem.scale.set(1.2, 1.0, 0.55);
+    hips.add(gem);
+    // Long slender curving purple Sphinx cat tail!
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.04, -0.11),
+      new THREE.Vector3(0, -0.04, -0.34),
+      new THREE.Vector3(0.08, -0.08, -0.58),
+      new THREE.Vector3(0.16, 0.12, -0.78),
+      new THREE.Vector3(0.14, 0.34, -0.84),
+    ]);
+    const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 14, 0.026, 6, false), skinPlainMat);
+    tailMesh.castShadow = true;
+    hips.add(tailMesh);
+  } else if (style === 'BROLY') {
+    // Iconic fluffy lime-green Ba ear pelt waist wrap (jagged layered fur flaps!)
+    const furMat = new THREE.MeshToonMaterial({ color: 0x3ea624, gradientMap: toonGrad, flatShading: true });
+    const furDarkMat = new THREE.MeshToonMaterial({ color: 0x267414, gradientMap: toonGrad, flatShading: true });
+    const numFlaps = 10;
+    for (let i = 0; i < numFlaps; i++) {
+      const ang = (i / numFlaps) * Math.PI * 2;
+      const fx = Math.sin(ang) * 0.215 * wide;
+      const fz = Math.cos(ang) * 0.148 * wide;
+      const flapLen = i % 2 === 0 ? 0.38 : 0.30;
+      const flap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.095 * (wide * 0.85), flapLen, 4),
+        i % 2 === 0 ? furMat : furDarkMat
+      );
+      flap.position.set(fx, 0.04 - flapLen * 0.22, fz);
+      flap.rotation.set(Math.PI + Math.cos(ang) * 0.22, ang, -Math.sin(ang) * 0.22);
+      flap.castShadow = true;
+      hips.add(flap);
+    }
+    const furBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.185 * wide, 0.056, 6, 12),
+      furMat
+    );
+    furBand.rotation.x = Math.PI / 2;
+    furBand.position.y = 0.12;
+    furBand.scale.set(1.0, 0.72, 1.0);
+    hips.add(furBand);
+  } else if (style === 'FRIEZA') {
+    // Iconic long curving white & purple Frieza tail!
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.02, -0.11),
+      new THREE.Vector3(0, -0.08, -0.36),
+      new THREE.Vector3(-0.08, -0.12, -0.64),
+      new THREE.Vector3(-0.18, 0.06, -0.90),
+      new THREE.Vector3(-0.12, 0.26, -1.04),
+    ]);
+    const fTail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 16, 0.042, 7, false), skinPlainMat);
+    fTail.castShadow = true;
+    hips.add(fTail);
+  } else if (style === 'CELL') {
+    // Iconic segmented bio-tail stinger!
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.04, -0.11),
+      new THREE.Vector3(0, -0.08, -0.38),
+      new THREE.Vector3(0.06, -0.14, -0.68),
+      new THREE.Vector3(0.04, 0.10, -0.88),
+    ]);
+    const cTail = new THREE.Mesh(
+      new THREE.TubeGeometry(tailCurve, 12, 0.048, 6, false),
+      new THREE.MeshToonMaterial({ color: 0x26292c, gradientMap: toonGrad, flatShading: true })
+    );
+    hips.add(cTail);
+    const stinger = new THREE.Mesh(
+      new THREE.ConeGeometry(0.032, 0.22, 5),
+      new THREE.MeshToonMaterial({ color: 0xdadcc8, flatShading: true })
+    );
+    stinger.position.set(0.04, 0.18, -0.94);
+    stinger.rotation.x = -0.85;
+    hips.add(stinger);
   }
 
   // --- 2. SPINE / LOWER TORSO (blouson tuck into obi sash with subtle cloth pleat bulge) ---
@@ -1224,7 +1391,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       vNeckMesh.rotation.x = -0.05;
       chest.add(vNeckMesh);
 
-      // Raised orange lapel collar trim edges framing the V-opening (classic Tenkaichi read!)
+      // Raised orange lapel collar trim edges framing the V-opening (classic retro read!)
       [-1, 1].forEach((side) => {
         const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.30, 0.036), clothTorsoMat);
         lapel.position.set(side * 0.074 * wide, 0.205, 0.162 * wide * fat);
@@ -1232,10 +1399,21 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
         lapel.rotation.x = -0.06;
         chest.add(lapel);
       });
+
+      // Signature white circular chest kanji emblem ('悟' for Goku, '亀' for Krillin) matching reference!
+      if (style === 'GOKU' || style === 'KRILLIN') {
+        const sym = style === 'GOKU' ? '悟' : '亀';
+        const emblemTex = getChestEmblemTexture(sym, '#ffffff', '#1a1516');
+        const emblemMat = new THREE.MeshBasicMaterial({ map: emblemTex, transparent: true });
+        const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.058, 16), emblemMat);
+        emblem.position.set(0.095 * wide, 0.205, 0.172 * wide * fat);
+        emblem.rotation.y = 0.20;
+        chest.add(emblem);
+      }
     }
 
     // Iconic stiff flared sleeveless orange Gi shoulder flaps (wing silhouette from reference!)
-    if (style !== 'FAT_BUU' && style !== 'BUU' && !cfg.isLongSleeve) {
+    if (style !== 'FAT_BUU' && style !== 'BUU' && style !== 'BEERUS' && !cfg.isLongSleeve) {
       const lFlap = new THREE.Mesh(createGiShoulderFlap(-1), clothTorsoMat);
       lFlap.position.set(-0.168 * wide, 0.285, 0);
       lFlap.castShadow = true;
@@ -1247,6 +1425,35 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       rFlap.castShadow = true;
       attachAnimeOutline(rFlap, 0.008);
       chest.add(rFlap);
+    }
+
+    // Piccolo iconic white weighted shoulder mantle!
+    if (style === 'PICCOLO') {
+      const mantleMat = new THREE.MeshToonMaterial({ color: 0xf4f4f6, gradientMap: toonGrad, flatShading: true });
+      const mantle = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.10, 0.34), mantleMat);
+      mantle.position.set(0, 0.34, -0.02);
+      chest.add(mantle);
+      const capeGeo = new THREE.BoxGeometry(0.58, 0.78, 0.042);
+      capeGeo.translate(0, -0.39, 0);
+      const cape = new THREE.Mesh(capeGeo, mantleMat);
+      cape.position.set(0, 0.31, -0.18);
+      cape.rotation.x = 0.22;
+      chest.add(cape);
+    }
+
+    // Beerus iconic ornate Egyptian Usekh collar (gold/cyan/white striped!)
+    if (style === 'BEERUS') {
+      const collarMat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        map: getBeerusCollarTexture(),
+        gradientMap: toonGrad,
+        flatShading: true,
+      });
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.265, 0.10, 12), collarMat);
+      collar.position.set(0, 0.315, 0.005);
+      collar.scale.set(1.06, 1.0, 0.80);
+      collar.castShadow = true;
+      chest.add(collar);
     }
 
     // Fat Buu vest + purple cape
@@ -1305,6 +1512,30 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
         chest.add(strap);
       });
     }
+    if (style === 'BROLY') {
+      // Iconic black & gold shock-collar neck restraint with glowing gem!
+      const collarRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.115 * wide, 0.028, 6, 14),
+        new THREE.MeshStandardMaterial({ color: 0x1c1d24, roughness: 0.32, metalness: 0.45 })
+      );
+      collarRing.rotation.x = Math.PI / 2;
+      collarRing.position.set(0, 0.345, 0.008);
+      chest.add(collarRing);
+      const collarGem = new THREE.Mesh(
+        new THREE.BoxGeometry(0.056, 0.044, 0.042),
+        new THREE.MeshStandardMaterial({ color: 0xe2b228, roughness: 0.25, metalness: 0.6 })
+      );
+      collarGem.position.set(0, 0.345, 0.125 * wide);
+      chest.add(collarGem);
+      // Iconic diagonal Broly battle scar on chest!
+      const scar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.018, 0.015),
+        new THREE.MeshBasicMaterial({ color: 0xa65a4c })
+      );
+      scar.position.set(0.06, 0.21, 0.165 * wide);
+      scar.rotation.z = -0.42;
+      chest.add(scar);
+    }
     if (style === 'RADITZ' || style === 'NAPPA' || style === 'BARDOCK' || style === 'CABBA') {
       [-1, 1].forEach((side) => {
         const pauldron = new THREE.Mesh(
@@ -1316,6 +1547,37 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
         chest.add(pauldron);
       });
     }
+  } else if (cfg.outfitType === 'BIO' && style === 'FRIEZA') {
+    // Iconic glossy purple domed shoulder pads & chest bio-gem!
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0x7b1fa2, roughness: 0.14, metalness: 0.3 });
+    const chestGem = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), domeMat);
+    chestGem.scale.set(1.2, 0.9, 0.42);
+    chestGem.position.set(0, 0.22, 0.138);
+    chest.add(chestGem);
+    [-1, 1].forEach((side) => {
+      const shDome = new THREE.Mesh(new THREE.SphereGeometry(0.092, 8, 8), domeMat);
+      shDome.scale.set(1.15, 0.65, 1.0);
+      shDome.position.set(side * 0.215, 0.31, 0);
+      chest.add(shDome);
+    });
+  } else if (cfg.outfitType === 'BIO' && style === 'CELL') {
+    // Iconic twin black-framed dark-green beetle wings + glossy chest armor ridge!
+    const wingMat = new THREE.MeshToonMaterial({ color: 0x161a18, gradientMap: toonGrad, flatShading: true });
+    [-1, 1].forEach((side) => {
+      const wGeo = new THREE.BoxGeometry(0.24, 0.88, 0.036);
+      wGeo.translate(side * 0.09, -0.34, 0);
+      const wing = new THREE.Mesh(wGeo, wingMat);
+      wing.position.set(side * 0.12, 0.30, -0.17);
+      wing.rotation.set(0.18, side * 0.28, side * -0.32);
+      wing.castShadow = true;
+      chest.add(wing);
+    });
+    const chestCore = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.20, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x1c2020, roughness: 0.28, metalness: 0.35 })
+    );
+    chestCore.position.set(0, 0.23, 0.135);
+    chest.add(chestCore);
   } else if (cfg.outfitType === 'ROBE') {
     const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135 * wide, 0.032, 7, 14), secMat);
     collar.position.set(0, 0.34, 0);
@@ -1362,21 +1624,35 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
   attachAnimeOutline(headMesh, 0.009);
   head.add(headMesh);
 
-  // Sculpted pointed anime nose (matches crisp side-profile turnaround!)
-  if (!cfg.isFatBody && style !== 'JIREN') {
+  // Subtle retro low-poly nose hint (feline wedge for Beerus!)
+  if (style === 'BEERUS') {
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.064, 0.095), skinPlainMat);
+    snout.position.set(0, -0.042, 0.146);
+    head.add(snout);
+    const catNose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.022, 0.028, 3),
+      new THREE.MeshBasicMaterial({ color: 0x321c44 })
+    );
+    catNose.rotation.x = Math.PI / 2;
+    catNose.position.set(0, -0.022, 0.194);
+    head.add(catNose);
+  } else if (!cfg.isFatBody && style !== 'JIREN') {
     const nose = new THREE.Mesh(createAnimeNoseGeometry(), skinPlainMat);
-    nose.position.set(0, -0.025, 0.128);
+    nose.scale.set(0.66, 0.62, 0.48);
+    nose.position.set(0, -0.026, 0.142);
     head.add(nose);
   }
 
-  // Sculpted low-poly Ears angled outward on both sides
-  [-1, 1].forEach((side) => {
-    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.078, 0.052), skinPlainMat);
-    ear.position.set(side * 0.132 * (cfg.isFatBody ? 1.25 : 1), -0.012, -0.01);
-    ear.rotation.z = side * -0.22;
-    ear.rotation.y = side * 0.35;
-    head.add(ear);
-  });
+  // Prominent boxy retro low-poly ears (skip for fighters with custom cat ears / ear pods / smooth alien heads)
+  if (!['BEERUS', 'DYSPO', 'FRIEZA', 'CELL', 'HIT'].includes(style)) {
+    [-1, 1].forEach((side) => {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.090, 0.056), skinPlainMat);
+      ear.position.set(side * 0.156 * (cfg.isFatBody ? 1.25 : 1), -0.015, -0.008);
+      ear.rotation.z = side * -0.24;
+      ear.rotation.y = side * 0.32;
+      head.add(ear);
+    });
+  }
 
   // Dynamic 3D eyebrow plates tinted on transformation (hugs brow ridge right over painted brows)
   const browMat = new THREE.MeshBasicMaterial({ color: baseHairColor });
@@ -1460,7 +1736,18 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
     attachAnimeOutline(foreMesh, 0.009);
     lowerJoint.add(foreMesh);
 
-    // Iconic navy-blue fabric wristband wrapping lower forearm!
+    // Iconic Beerus gold upper-arm bicep ring!
+    if (style === 'BEERUS') {
+      const bicepRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.088, 0.018, 6, 12),
+        new THREE.MeshToonMaterial({ color: 0xe6b628, gradientMap: toonGrad, flatShading: true })
+      );
+      bicepRing.rotation.x = Math.PI / 2;
+      bicepRing.position.y = -0.14;
+      joint.add(bicepRing);
+    }
+
+    // Iconic fabric wristband / gold bracer wrapping lower forearm!
     if (style !== 'VEGETA' && cfg.outfitType !== 'BIO') {
       const bandRings: LoftRing[] = [
         { y: -0.158, rx: 0.068 * wide * fat, rz: 0.068 * wide * fat },
@@ -1470,8 +1757,17 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       band.castShadow = true;
       attachAnimeOutline(band, 0.008);
       lowerJoint.add(band);
+      if (style === 'BROLY') {
+        // Gold edge trim on Broly's dark bracers
+        const trim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.065 * wide, 0.012, 6, 12),
+          new THREE.MeshStandardMaterial({ color: 0xe2b228, roughness: 0.32, metalness: 0.45 })
+        );
+        trim.rotation.x = Math.PI / 2;
+        trim.position.y = -0.16;
+        lowerJoint.add(trim);
+      }
     } else if (style === 'VEGETA' || style === 'JIREN' || style === 'TOPPO' || style === 'DYSPO' || style === 'VEGITO') {
-      // Crisp gauntlet glove cuff
       const cuffRings: LoftRing[] = [
         { y: -0.12, rx: 0.074 * wide * fat, rz: 0.072 * wide * fat },
         { y: -0.265, rx: 0.058 * wide * fat, rz: 0.058 * wide * fat },
@@ -1484,15 +1780,14 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       lowerJoint.add(cuff);
     }
 
-    // Chunky sculpted anime fist with crisp cel outline!
+    // Distinct sculpted fingered hand with 4 curled fingers, knuckle creases & angled thumb!
     const handMat = cfg.gloveColor !== null
-      ? new THREE.MeshToonMaterial({ color: cfg.gloveColor, gradientMap: toonGrad })
+      ? new THREE.MeshToonMaterial({ color: cfg.gloveColor, gradientMap: toonGrad, flatShading: true })
       : skinPlainMat;
-    const fist = new THREE.Mesh(createFistGeometry(0.088 * (cfg.isWideBody ? 1.15 : 1)), handMat);
-    fist.position.y = -0.255;
-    fist.castShadow = true;
-    attachAnimeOutline(fist, 0.009);
-    lowerJoint.add(fist);
+    const creaseCol = cfg.gloveColor !== null ? 0x6b6f78 : new THREE.Color(cfg.skinColor).multiplyScalar(0.62).getHex();
+    const hand = createFingeredHandGroup(side, cfg.isWideBody ? 1.18 : 1.0, handMat, creaseCol);
+    hand.position.y = -0.242;
+    lowerJoint.add(hand);
 
     return { joint, lowerJoint };
   };
@@ -1515,18 +1810,18 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       return [Math.sin(phi) * rx * f, Math.cos(phi) * rz * f];
     };
 
-    // Upper Leg (thigh): starts snug at hip skirt, billows wide outward with deep sculptural folds!
+    // Upper Leg (thigh): crisp 8-sided flared retro gi segment tapering to knee pinch!
     const thighRings: LoftRing[] = [
-      { y: 0.06, rx: 0.118 * wide * fat, rz: 0.120 * wide * fat },
-      { y: -0.09, rx: 0.132 * wide * fat * flare, rz: 0.136 * wide * fat * flare, ox: side * 0.018, mod: !isTight ? pantFoldMod(0.085, 0.6) : undefined },
-      { y: -0.26, rx: 0.158 * wide * fat * flare, rz: 0.160 * wide * fat * flare, ox: side * 0.036, mod: !isTight ? pantFoldMod(0.115, 1.35) : undefined },
-      { y: -0.44, rx: 0.168 * wide * fat * flare, rz: 0.170 * wide * fat * flare, ox: side * 0.040, mod: !isTight ? pantFoldMod(0.105, 2.0) : undefined }, // Sculpted wide baggy knee!
+      { y: 0.06, rx: 0.128 * wide * fat, rz: 0.122 * wide * fat },
+      { y: -0.10, rx: 0.140 * wide * fat * flare, rz: 0.132 * wide * fat * flare, ox: side * 0.014 },
+      { y: -0.29, rx: 0.152 * wide * fat * flare, rz: 0.140 * wide * fat * flare, ox: side * 0.026 },
+      { y: -0.43, rx: 0.126 * wide * fat * flare, rz: 0.118 * wide * fat * flare, ox: side * 0.030 }, // Crisp pinched retro knee crease!
     ];
-    const legMat = (style === 'FRIEZA' || style === 'CELL' || style === 'BEERUS')
+    const legMat = (style === 'FRIEZA' || style === 'CELL')
       ? skinPlainMat
       : pelvisMat;
 
-    const upperLeg = new THREE.Mesh(createLoftedGeometry(thighRings, 18, true, true), legMat);
+    const upperLeg = new THREE.Mesh(createLoftedGeometry(thighRings, 8, true, true), legMat);
     upperLeg.castShadow = true;
     upperLeg.receiveShadow = true;
     attachAnimeOutline(upperLeg, 0.011);
@@ -1534,18 +1829,18 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
 
     // Lower Leg / Shin (pivot at knee y = -0.44 -> world y = 0.50!)
     const lowerJoint = new THREE.Group();
-    lowerJoint.position.set(side * 0.040, -0.44, 0);
+    lowerJoint.position.set(side * 0.030, -0.44, 0);
     joint.add(lowerJoint);
 
     if (!isTight) {
-      // Iconic Kakarot billowing lower gi pants overhanging sharply above the tight boot cuff!
+      // Iconic segmented flared trapezoid gi pants bell matching the reference image!
       const calfRings: LoftRing[] = [
-        { y: 0.03, rx: 0.162 * wide * fat, rz: 0.166 * wide * fat, oz: -0.008, mod: pantFoldMod(0.10, 1.7) },
-        { y: -0.09, rx: 0.176 * wide * fat, rz: 0.184 * wide * fat, oz: -0.026, mod: pantFoldMod(0.125, 0.9) }, // Dramatic pleated rear billow!
-        { y: -0.185, rx: 0.162 * wide * fat, rz: 0.166 * wide * fat, oz: -0.020, mod: pantFoldMod(0.11, 2.4) }, // Crisp overhang cuff!
-        { y: -0.245, rx: 0.088 * wide * fat, rz: 0.088 * wide * fat },                                         // Snug tuck inside boot top!
+        { y: 0.02, rx: 0.128 * wide * fat, rz: 0.122 * wide * fat },
+        { y: -0.11, rx: 0.168 * wide * fat, rz: 0.156 * wide * fat, oz: -0.008 }, // Bold trapezoid flare!
+        { y: -0.21, rx: 0.174 * wide * fat, rz: 0.160 * wide * fat, oz: -0.010 }, // Sharp cuffed hem!
+        { y: -0.25, rx: 0.102 * wide * fat, rz: 0.098 * wide * fat },               // Tuck into blue boot collar!
       ];
-      const calfPants = new THREE.Mesh(createLoftedGeometry(calfRings, 18, true, true), legMat);
+      const calfPants = new THREE.Mesh(createLoftedGeometry(calfRings, 8, true, true), legMat);
       calfPants.castShadow = true;
       calfPants.receiveShadow = true;
       attachAnimeOutline(calfPants, 0.011);
@@ -1555,14 +1850,14 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
         { y: 0.02, rx: 0.102 * wide * fat, rz: 0.105 * wide * fat },
         { y: -0.245, rx: 0.082 * wide * fat, rz: 0.082 * wide * fat },
       ];
-      const calf = new THREE.Mesh(createLoftedGeometry(tightRings, 12, true, true), legMat);
+      const calf = new THREE.Mesh(createLoftedGeometry(tightRings, 8, true, true), legMat);
       calf.castShadow = true;
       attachAnimeOutline(calf, 0.010);
       lowerJoint.add(calf);
     }
 
     // Boot shaft (y = -0.22 down to -0.40) with painted front red stripe & top red trim!
-    const isBareFeet = cfg.outfitType === 'BIO' && ['FRIEZA', 'CELL', 'BEERUS'].includes(style);
+    const isBareFeet = cfg.outfitType === 'BIO' && ['FRIEZA', 'CELL'].includes(style);
     if (!isBareFeet) {
       const bootShaftRings: LoftRing[] = [
         { y: -0.22, rx: 0.094 * wide * fat, rz: 0.094 * wide * fat }, // Slightly flared cuff top
@@ -1691,12 +1986,12 @@ export function buildCharacterHair(
   const addHairCap = (scaleY = 1.0, offsetZ = -0.022) => {
     const capGeo = createLoftedGeometry(
       [
-        { y: 0.19 * scaleY, rx: 0.112, rz: 0.125, oz: offsetZ - 0.01 },
-        { y: 0.13 * scaleY, rx: 0.148, rz: 0.162, oz: offsetZ - 0.014 },
-        { y: 0.04, rx: 0.144, rz: 0.156, oz: offsetZ - 0.024 },
-        { y: -0.06, rx: 0.115, rz: 0.118, oz: offsetZ - 0.062 },
+        { y: 0.21 * scaleY, rx: 0.128, rz: 0.136, oz: offsetZ - 0.01 },
+        { y: 0.14 * scaleY, rx: 0.164, rz: 0.168, oz: offsetZ - 0.012 },
+        { y: 0.04, rx: 0.158, rz: 0.162, oz: offsetZ - 0.022 },
+        { y: -0.07, rx: 0.132, rz: 0.128, oz: offsetZ - 0.056 },
       ],
-      14,
+      8,
       true,
       true
     );
@@ -1724,30 +2019,33 @@ export function buildCharacterHair(
 
   // --- GOKU / GOTEN ---
   if (style === 'GOKU' || style === 'GOTEN') {
-    addHairCap(1.0, -0.024);
+    addHairCap(1.04, -0.022);
 
     if (styleIndex === 0) {
-      // Iconic Base Goku / Goten asymmetric sweeping crown!
-      addSpike(-0.02, 0.14, 0.00, -0.22, 0.08, -0.18, 0.34, 0.105, 0.065, 0.13, -0.08);
-      addSpike(0.03, 0.12, -0.05, -0.58, -0.12, -0.08, 0.30, 0.098, 0.062, 0.07, -0.10);
+      // EXACT REFERENCE SILHOUETTE (facing +Z, viewer's LEFT is -X, viewer's RIGHT is +X!):
+      // Solid rounded dark-charcoal helmet crown
+      addSpike(0.055, 0.145, -0.025, -0.18, 0.0, -0.12, 0.24, 0.138, 0.118, -0.01, -0.05);
 
-      // Left side (+X): 3 dramatic fan spikes
-      addSpike(0.09, 0.12, -0.01, -0.12, 0.0, -0.82, 0.35, 0.102, 0.065, 0.05, -0.05);
-      addSpike(0.11, 0.06, -0.03, -0.15, 0.0, -1.24, 0.31, 0.088, 0.056, 0.04, -0.06);
-      addSpike(0.11, -0.005, -0.04, -0.10, 0.0, -1.62, 0.22, 0.068, 0.046, 0.0, -0.04);
+      // VIEWER'S LEFT (-X): 4 MASSIVE bold thick chunky flat-shaded triangular blades fanning outward!
+      addSpike(-0.045, 0.155, -0.005, -0.10, 0.0, 0.56, 0.44, 0.140, 0.088, -0.05, -0.04);  // Huge high-left crown blade
+      addSpike(-0.095, 0.115, -0.010, -0.10, 0.0, 1.02, 0.42, 0.128, 0.082, -0.04, -0.04);  // Huge upper-mid sweeping blade
+      addSpike(-0.112, 0.048, -0.018, -0.12, 0.0, 1.48, 0.34, 0.106, 0.072, -0.02, -0.04);  // Thick lower-mid left blade
+      addSpike(-0.105, -0.022, -0.032, -0.16, 0.0, 1.88, 0.25, 0.084, 0.058, 0.0, -0.04);   // Lower jaw-level left blade
 
-      // Right side (-X): 3 sweeping jagged fan spikes
-      addSpike(-0.09, 0.11, -0.02, -0.10, 0.0, 0.92, 0.30, 0.096, 0.062, -0.04, -0.04);
-      addSpike(-0.11, 0.05, -0.03, -0.12, 0.0, 1.38, 0.28, 0.082, 0.052, -0.02, -0.05);
-      addSpike(-0.10, -0.01, -0.04, -0.08, 0.0, 1.72, 0.20, 0.064, 0.044, 0.0, -0.04);
+      // VIEWER'S RIGHT (+X): 2 crisp chunky horizontal spikes + nape fan tucked behind right ear!
+      addSpike(0.112, 0.068, -0.015, -0.10, 0.0, -1.36, 0.30, 0.096, 0.068, 0.03, -0.03);
+      addSpike(0.118, 0.006, -0.025, -0.12, 0.0, -1.72, 0.25, 0.084, 0.058, 0.02, -0.03);
+      addSpike(0.095, -0.058, -0.045, -0.22, 0.15, -2.02, 0.20, 0.074, 0.052, 0.01, -0.04);
+      addSpike(0.072, -0.095, -0.055, -0.30, 0.18, -2.25, 0.17, 0.064, 0.046, 0.0, -0.03);
 
-      addBackSpikes(1.0);
+      addBackSpikes(1.04);
 
-      // Iconic Goku forehead bangs framing eyebrows
-      addSpike(-0.085, 0.145, 0.085, 2.38, -0.25, 0.22, 0.145, 0.046, 0.032, -0.02, 0.02);
-      addSpike(-0.026, 0.152, 0.112, 2.52, -0.08, 0.08, 0.118, 0.044, 0.028, -0.01, 0.01);
-      addSpike(0.038, 0.152, 0.110, 2.50, 0.12, -0.14, 0.126, 0.044, 0.028, 0.01, 0.01);
-      addSpike(0.092, 0.142, 0.082, 2.34, 0.28, -0.26, 0.148, 0.046, 0.032, 0.02, 0.02);
+      // 5 bold thick curved flat forehead bangs draping cleanly OVER brow line (never poking eyes!)
+      addSpike(-0.106, 0.156, 0.082, 2.28, -0.22, 0.24, 0.158, 0.058, 0.038, -0.02, 0.02);
+      addSpike(-0.048, 0.168, 0.106, 2.34, -0.10, 0.12, 0.122, 0.054, 0.036, -0.012, 0.018);
+      addSpike(0.010, 0.172, 0.112, 2.38, 0.02, -0.05, 0.108, 0.052, 0.034, 0.01, 0.015);
+      addSpike(0.066, 0.166, 0.104, 2.34, 0.14, -0.16, 0.124, 0.054, 0.036, 0.014, 0.018);
+      addSpike(0.116, 0.148, 0.076, 2.24, 0.26, -0.26, 0.152, 0.058, 0.038, 0.02, 0.02);
     } else if (styleIndex === 1 || styleIndex === 3) {
       // SSJ / SSB (1) and extra-sharp spiky SSJ2 (3)
       const is2 = styleIndex === 3;
@@ -2128,14 +2426,31 @@ export function buildCharacterHair(
     tent.rotation.x = -0.35;
     hairGroup.add(tent);
 
-  // --- BEERUS / DYSPO: Long sculpted upright pointed ears ---
+  // --- BEERUS / DYSPO: Tall sculpted wide pointed cat/rabbit ears with pink inner triangles! ---
   } else if (style === 'BEERUS' || style === 'DYSPO') {
-    const earH = style === 'DYSPO' ? 0.38 : 0.30;
+    const earH = style === 'DYSPO' ? 0.42 : 0.36;
+    const innerMat = new THREE.MeshToonMaterial({ color: 0xe688b4, flatShading: true });
     [-1, 1].forEach((side) => {
-      const ear = new THREE.Mesh(createCurvedSpikeGeometry(earH, 0.055, 0.036, side * 0.03, -0.04, 3), skinMat);
-      ear.position.set(side * 0.095, 0.14, 0);
-      ear.rotation.z = side * -0.22;
+      const ear = new THREE.Mesh(createCurvedSpikeGeometry(earH, 0.072, 0.042, side * 0.03, -0.03, 3), skinMat);
+      ear.position.set(side * 0.095, 0.125, 0);
+      ear.rotation.z = side * -0.24;
       hairGroup.add(ear);
+      // Iconic pink inner ear facet visible from front!
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.038, earH * 0.72, 3), innerMat);
+      inner.position.set(side * 0.126, 0.235, 0.032);
+      inner.rotation.z = side * -0.26;
+      inner.scale.set(1.0, 1.0, 0.32);
+      hairGroup.add(inner);
+      // Subtle gold ear ring on Beerus!
+      if (style === 'BEERUS') {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.024, 0.008, 6, 12),
+          new THREE.MeshBasicMaterial({ color: 0xf2c428 })
+        );
+        ring.position.set(side * 0.145, 0.21, 0.01);
+        ring.rotation.y = Math.PI / 2;
+        hairGroup.add(ring);
+      }
     });
 
   // --- HIT ---

@@ -5,32 +5,79 @@ export interface FaceTextureOptions {
   browHex: number;
   irisHex: number;
   scleraHex?: number;
-  eyeStyle?: 'DEFAULT' | 'SLIT' | 'JIREN' | 'ALIEN' | 'SMIRK_EVIL' | 'BUU' | 'FEMALE';
+  eyeStyle?: 'DEFAULT' | 'SLIT' | 'JIREN' | 'ALIEN' | 'SMIRK_EVIL' | 'BUU' | 'FEMALE' | 'BEERUS' | 'FRIEZA' | 'CELL';
   cheekMark?: boolean; // e.g., Bardock scar
   lipHex?: number;
   noseShadow?: boolean;
 }
 
 const texCache = new Map<string, THREE.CanvasTexture>();
-let maxAnisotropy = 8;
 
 export function setTextureMaxAnisotropy(aniso: number) {
-  maxAnisotropy = Math.max(1, Math.min(16, aniso));
+  const safe = Math.max(1, Math.min(16, aniso));
   texCache.forEach((tex) => {
-    tex.anisotropy = maxAnisotropy;
+    tex.anisotropy = tex.minFilter === THREE.LinearFilter ? safe : 1;
     tex.needsUpdate = true;
   });
 }
 
-function finalizeTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
+/**
+ * Crisp retro pixel-art nearest-neighbor texture helper for clothing/folds/emblems.
+ */
+function finalizePixelTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAnisotropy;
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.anisotropy = 1;
   tex.wrapS = repeatX > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   tex.wrapT = repeatY > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   tex.repeat.set(repeatX, repeatY);
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Crisp high-DPI smooth cel-shaded anime texture helper (used for faces so eyes/brows never warp or pixel-block!).
+ */
+function finalizeSmoothTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeCanvas(w: number, h: number, smooth = false): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = smooth;
+  return [canvas, ctx];
+}
+
+function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+function pxLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, thickness: number, color: string) {
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  ctx.fillStyle = color;
+  const off = Math.floor(thickness / 2);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = Math.round(x0 + (x1 - x0) * t);
+    const y = Math.round(y0 + (y1 - y0) * t);
+    ctx.fillRect(x - off, y - off, thickness, thickness);
+  }
 }
 
 function hexToRgb(hex: number): [number, number, number] {
@@ -39,9 +86,9 @@ function hexToRgb(hex: number): [number, number, number] {
 
 function shade(hex: number, factor: number, warmShift = 0): string {
   const [r, g, b] = hexToRgb(hex);
-  const rr = Math.max(0, Math.min(255, Math.round(r * factor + warmShift * 14)));
+  const rr = Math.max(0, Math.min(255, Math.round(r * factor + warmShift * 20)));
   const gg = Math.max(0, Math.min(255, Math.round(g * factor + warmShift * 2)));
-  const bb = Math.max(0, Math.min(255, Math.round(b * factor - warmShift * 10)));
+  const bb = Math.max(0, Math.min(255, Math.round(b * factor - warmShift * 14)));
   return `rgb(${rr},${gg},${bb})`;
 }
 
@@ -50,226 +97,283 @@ function hexCss(hex: number): string {
 }
 
 /**
- * Crisp 512x512 hand-painted anime face texture matching PS2 Tenkaichi turnaround.
- * Front of the head maps around U = 0.5, V = 0.5 (with +Y up on canvas inverted by flipY=true).
+ * Clean 256x256 cel-shaded anime face texture matching the exact reference Goku look:
+ * crisp rounded-rectangle white eyes, bold dark outline, centered round iris + glint,
+ * sharp clean eyebrows, subtle cheek/jaw shading, zero stretched square pixel artifacts!
  */
 export function getFaceTexture(opts: FaceTextureOptions): THREE.CanvasTexture {
-  const key = `face_${opts.skinHex}_${opts.browHex}_${opts.irisHex}_${opts.scleraHex ?? 0xffffff}_${opts.eyeStyle ?? 'DEFAULT'}_${opts.cheekMark ? 1 : 0}`;
+  const key = `cleanface_v3_${opts.skinHex}_${opts.browHex}_${opts.irisHex}_${opts.scleraHex ?? 0xffffff}_${opts.eyeStyle ?? 'DEFAULT'}_${opts.cheekMark ? 1 : 0}`;
   const cached = texCache.get(key);
   if (cached) return cached;
 
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const s = 256;
+  const [canvas, ctx] = makeCanvas(s, s, true);
 
   const base = hexCss(opts.skinHex);
-  const shadow = shade(opts.skinHex, 0.78, 0.6);
-  const deepShadow = shade(opts.skinHex, 0.62, 0.9);
-  const highlight = shade(opts.skinHex, 1.07, 0);
+  const softSh = shade(opts.skinHex, 0.92, 0.35);
+  const midSh = shade(opts.skinHex, 0.83, 0.55);
+  const deepSh = shade(opts.skinHex, 0.72, 0.7);
+  const light = shade(opts.skinHex, 1.05, -0.05);
 
-  // Base fill
+  // Base warm skin fill
   ctx.fillStyle = base;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, s, s);
 
-  // Soft side-of-head shading (matches PS2 baked AO under cheeks & jaw)
-  const sideGradL = ctx.createLinearGradient(0, 0, 145, 0);
-  sideGradL.addColorStop(0, deepShadow);
-  sideGradL.addColorStop(0.55, shadow);
-  sideGradL.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sideGradL;
-  ctx.fillRect(0, 0, 150, size);
+  // Soft cel-shaded side cheeks (subtle wrap so front face stays clean & luminous)
+  const leftGrad = ctx.createLinearGradient(0, 0, 44, 0);
+  leftGrad.addColorStop(0, deepSh);
+  leftGrad.addColorStop(0.55, midSh);
+  leftGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = leftGrad;
+  ctx.fillRect(0, 0, 44, s);
 
-  const sideGradR = ctx.createLinearGradient(size, 0, size - 145, 0);
-  sideGradR.addColorStop(0, deepShadow);
-  sideGradR.addColorStop(0.55, shadow);
-  sideGradR.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sideGradR;
-  ctx.fillRect(size - 150, 0, 150, size);
+  const rightGrad = ctx.createLinearGradient(s, 0, s - 44, 0);
+  rightGrad.addColorStop(0, deepSh);
+  rightGrad.addColorStop(0.55, midSh);
+  rightGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rightGrad;
+  ctx.fillRect(s - 44, 0, 44, s);
 
-  // Forehead hair AO shadow
-  const topGrad = ctx.createLinearGradient(0, 0, 0, 175);
-  topGrad.addColorStop(0, deepShadow);
-  topGrad.addColorStop(0.45, shadow);
+  // Hairline shadow band across very top of forehead
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 56);
+  topGrad.addColorStop(0, deepSh);
+  topGrad.addColorStop(0.65, softSh);
   topGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, size, 175);
+  ctx.fillRect(0, 0, s, 56);
 
-  // Under-chin shadow
-  const chinGrad = ctx.createLinearGradient(0, size - 110, 0, size);
-  chinGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  chinGrad.addColorStop(0.65, shadow);
-  chinGrad.addColorStop(1, deepShadow);
-  ctx.fillStyle = chinGrad;
-  ctx.fillRect(0, size - 110, size, 110);
-
-  // Subtle cheekbone / forehead highlight
-  const hl = ctx.createRadialGradient(256, 225, 10, 256, 225, 130);
-  hl.addColorStop(0, highlight);
-  hl.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = hl;
-  ctx.fillRect(100, 90, 312, 270);
-
-  // Soft brow bone shadow under where eyebrows meet
-  ctx.fillStyle = shadow;
+  // Subtle bright cheek/nose center plane
+  ctx.fillStyle = light;
+  ctx.globalAlpha = 0.45;
   ctx.beginPath();
-  ctx.ellipse(256, 252, 46, 16, 0, 0, Math.PI * 2);
+  ctx.ellipse(s / 2, 148, 66, 36, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Chin / jaw underside cel shadow
+  ctx.fillStyle = softSh;
+  ctx.beginPath();
+  ctx.ellipse(s / 2, 240, 82, 28, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const eyeStyle = opts.eyeStyle ?? 'DEFAULT';
-  const browColor = hexCss(opts.browHex);
-  const irisColor = hexCss(opts.irisHex);
+  const [br, bg, bb] = hexToRgb(opts.browHex);
+  const browColor = br + bg + bb < 45 ? '#201718' : hexCss(opts.browHex);
+  const [ir, ig, ib] = hexToRgb(opts.irisHex);
+  const irisIsDark = ir + ig + ib < 95;
+  const irisColor = irisIsDark ? '#211512' : hexCss(opts.irisHex);
   const scleraColor = hexCss(opts.scleraHex ?? 0xffffff);
 
-  // Helper to draw one anime eye (side: -1 = viewer left, +1 = viewer right)
+  // Cell facial cheek segment lines
+  if (eyeStyle === 'CELL') {
+    ctx.strokeStyle = '#141816';
+    ctx.lineWidth = 4;
+    [-1, 1].forEach((side) => {
+      ctx.beginPath();
+      ctx.moveTo(s / 2 + side * 44, 150);
+      ctx.lineTo(s / 2 + side * 66, 178);
+      ctx.lineTo(s / 2 + side * 66, 224);
+      ctx.stroke();
+    });
+    // Subtle lighter cream jaw mask for Perfect Cell
+    ctx.fillStyle = '#dce2d4';
+    ctx.beginPath();
+    ctx.moveTo(s / 2 - 44, 152);
+    ctx.lineTo(s / 2 + 44, 152);
+    ctx.lineTo(s / 2 + 54, 240);
+    ctx.lineTo(s / 2 - 54, 240);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Draw symmetrical crisp anime eyes centered around x = 128
   const drawEye = (side: -1 | 1) => {
     ctx.save();
-    ctx.translate(256, 0);
-    ctx.scale(side, 1);
+    ctx.translate(s / 2, 0);
+    if (side < 0) ctx.scale(-1, 1);
 
     if (eyeStyle === 'SLIT' || eyeStyle === 'BUU') {
-      // Closed/slit confident eyes (Fat Buu)
-      ctx.strokeStyle = '#111111';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#1a1214';
+      ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(28, 266);
-      ctx.quadraticCurveTo(68, 254, 110, 274);
+      ctx.moveTo(16, 134);
+      ctx.quadraticCurveTo(38, 126, 62, 132);
       ctx.stroke();
       ctx.restore();
       return;
     }
 
     if (eyeStyle === 'JIREN') {
-      // Large dark alien eyes
-      ctx.fillStyle = '#101018';
+      ctx.fillStyle = '#111018';
       ctx.beginPath();
-      ctx.moveTo(24, 294);
-      ctx.lineTo(36, 248);
-      ctx.lineTo(106, 242);
-      ctx.lineTo(120, 280);
-      ctx.lineTo(74, 304);
-      ctx.closePath();
+      ctx.ellipse(41, 130, 25, 19, -0.06, 0, Math.PI * 2);
       ctx.fill();
-      // Subtle specular gloss
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
       ctx.beginPath();
-      ctx.ellipse(54, 262, 10, 14, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(34, 122, 6, 4, -0.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       return;
     }
 
-    // Standard sharp Tenkaichi / DBZ eye shape
+    if (eyeStyle === 'BEERUS') {
+      // Sharp slanted golden Sphinx-cat eyes!
+      ctx.beginPath();
+      ctx.moveTo(18, 132);
+      ctx.quadraticCurveTo(40, 114, 68, 116);
+      ctx.quadraticCurveTo(60, 146, 28, 144);
+      ctx.closePath();
+      ctx.fillStyle = '#f2cc1e';
+      ctx.fill();
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#1d102a';
+      ctx.stroke();
+
+      // Sharp vertical cat slit pupil
+      ctx.fillStyle = '#140c18';
+      ctx.beginPath();
+      ctx.ellipse(40, 130, 4.5, 12, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp specular highlight dot
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(46, 123, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sleek fierce dark-purple brow ridge line
+      ctx.strokeStyle = '#2d1844';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(14, 120);
+      ctx.quadraticCurveTo(42, 102, 72, 104);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     const isFemale = eyeStyle === 'FEMALE';
-    const topInnerY = isFemale ? 256 : 262;
-    const topOuterY = isFemale ? 242 : 244;
-    const botY = isFemale ? 298 : 292;
+    const isEvil = eyeStyle === 'SMIRK_EVIL' || eyeStyle === 'FRIEZA' || eyeStyle === 'CELL';
 
-    // Slight socket shadow
-    ctx.fillStyle = shadow;
+    // Sclera rounded-box path (faithful to reference Goku clean wide expressive eyes!)
+    const ex = 19;
+    const ey = isEvil ? 118 : 114;
+    const ew = 44;
+    const eh = isFemale ? 42 : isEvil ? 34 : 38;
+    const r = isEvil ? 6 : 9;
+
+    // Subtle upper eyelid crease shadow
+    ctx.strokeStyle = midSh;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(24, topInnerY + 4);
-    ctx.lineTo(116, topOuterY - 6);
-    ctx.lineTo(120, botY + 8);
-    ctx.lineTo(28, botY + 6);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(ex + 2, ey - 7);
+    ctx.quadraticCurveTo(ex + ew / 2, ey - 11, ex + ew - 2, ey - 6);
+    ctx.stroke();
 
-    // Eye white (sclera)
+    // Pure white crisp sclera
+    ctx.beginPath();
+    ctx.moveTo(ex + r, ey);
+    ctx.lineTo(ex + ew - r, ey);
+    ctx.quadraticCurveTo(ex + ew, ey, ex + ew, ey + r);
+    ctx.lineTo(ex + ew, ey + eh - r);
+    ctx.quadraticCurveTo(ex + ew, ey + eh, ex + ew - r, ey + eh);
+    ctx.lineTo(ex + r, ey + eh);
+    ctx.quadraticCurveTo(ex, ey + eh, ex, ey + eh - r);
+    ctx.lineTo(ex, ey + r);
+    ctx.quadraticCurveTo(ex, ey, ex + r, ey);
+    ctx.closePath();
     ctx.fillStyle = scleraColor;
-    ctx.beginPath();
-    ctx.moveTo(28, topInnerY + 4);
-    ctx.lineTo(68, topOuterY + 4);
-    ctx.lineTo(110, topOuterY + 12);
-    ctx.lineTo(104, botY - 4);
-    ctx.lineTo(72, botY + 2);
-    ctx.lineTo(34, botY - 2);
-    ctx.closePath();
     ctx.fill();
 
-    // Clip to sclera for iris & pupil
-    ctx.save();
-    ctx.clip();
+    // Crisp thick charcoal upper lash + clean side/bottom contour
+    ctx.lineWidth = 4.2;
+    ctx.strokeStyle = '#181012';
+    ctx.beginPath();
+    ctx.moveTo(ex, ey + eh - 4);
+    ctx.lineTo(ex, ey + r);
+    ctx.quadraticCurveTo(ex, ey, ex + r, ey);
+    ctx.lineTo(ex + ew - r, ey);
+    ctx.quadraticCurveTo(ex + ew, ey, ex + ew, ey + r);
+    ctx.lineTo(ex + ew, ey + eh - 4);
+    ctx.stroke();
 
-    // Iris / pupil oval
-    const px = 54;
-    const py = isFemale ? 274 : 272;
-    const irW = isFemale ? 18 : 13;
-    const irH = isFemale ? 24 : 21;
+    // Thicker upper lash accent
+    ctx.lineWidth = isFemale ? 6.5 : 5.5;
+    ctx.beginPath();
+    ctx.moveTo(ex - 2, ey + 5);
+    ctx.quadraticCurveTo(ex + ew * 0.5, ey - 2, ex + ew + 2, ey + (isEvil ? 2 : 5));
+    ctx.stroke();
 
-    // Colored iris fill
+    // Subtle thin bottom eye rim
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#4a3530';
+    ctx.beginPath();
+    ctx.moveTo(ex + 5, ey + eh);
+    ctx.lineTo(ex + ew - 5, ey + eh);
+    ctx.stroke();
+
+    // Bold centered dark circular iris/pupil (matches reference Goku cleanly!)
+    const pxCenter = ex + ew * 0.46;
+    const pyCenter = ey + eh * 0.52;
+    const irisRx = isFemale ? 11.5 : eyeStyle === 'FRIEZA' ? 7 : 9.5;
+    const irisRy = isFemale ? 13 : eyeStyle === 'FRIEZA' ? 11 : 10.5;
     ctx.fillStyle = irisColor;
     ctx.beginPath();
-    ctx.ellipse(px, py, irW, irH, 0, 0, Math.PI * 2);
+    ctx.ellipse(pxCenter, pyCenter, irisRx, irisRy, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Inner dark pupil
-    ctx.fillStyle = '#09090c';
-    ctx.beginPath();
-    ctx.ellipse(px, py, irW * 0.56, irH * 0.56, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Colored iris inner pupil core for transformed SSJ/SSB/Ultra forms & Frieza/Cell
+    if (!irisIsDark) {
+      ctx.fillStyle = '#120d12';
+      ctx.beginPath();
+      ctx.ellipse(pxCenter, pyCenter, irisRx * 0.44, irisRy * 0.44, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Crisp eye shine dot
+    // Crisp white specular eye glint
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(px + 4, py - 7, 3.8, 0, Math.PI * 2);
+    ctx.arc(pxCenter - 3.2, pyCenter - 3.5, 3.0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Slight upper lid shadow band inside sclera
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(0, topOuterY, 140, 14);
-    ctx.restore();
-
-    // Bold upper & outer eye outline (iconic DBZ ink line)
-    ctx.strokeStyle = '#0b0b0e';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(25, topInnerY + 6);
-    ctx.lineTo(68, topOuterY + 3);
-    ctx.lineTo(114, topOuterY + 12);
-    ctx.stroke();
-
-    // Sharp outer wing tick
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(112, topOuterY + 11);
-    ctx.lineTo(106, botY - 4);
-    ctx.stroke();
-
-    // Thin lower lid line
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(104, botY - 4);
-    ctx.lineTo(72, botY + 3);
-    ctx.lineTo(34, botY - 1);
-    ctx.stroke();
-
-    // Bold fierce angled eyebrow right above eye
-    ctx.fillStyle = browColor;
-    ctx.strokeStyle = '#050507';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(14, topInnerY - 6);
-    ctx.lineTo(24, topInnerY - 22);
-    ctx.lineTo(116, topOuterY - 20);
-    ctx.lineTo(122, topOuterY - 4);
-    ctx.lineTo(72, topOuterY - 8);
-    ctx.lineTo(22, topInnerY + 1);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner brow anger lines
-    ctx.strokeStyle = deepShadow;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(14, topInnerY - 14);
-    ctx.lineTo(18, topInnerY + 8);
-    ctx.stroke();
+    // Expressive angled eyebrows directly above eyes (matches reference friendly-determined gaze!)
+    if (eyeStyle !== 'FRIEZA' && eyeStyle !== 'CELL') {
+      ctx.strokeStyle = browColor;
+      ctx.lineWidth = isFemale ? 5.2 : 7.0;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      if (isEvil) {
+        ctx.moveTo(ex - 4, ey - 8);
+        ctx.lineTo(ex + 18, ey - 16);
+        ctx.lineTo(ex + ew + 4, ey - 20);
+      } else {
+        // Gentle iconic Goku brow arch matching image_43831f4e.png
+        ctx.moveTo(ex - 3, ey - 9);
+        ctx.lineTo(ex + 14, ey - 16);
+        ctx.lineTo(ex + ew + 3, ey - 12);
+      }
+      ctx.stroke();
+    } else if (eyeStyle === 'FRIEZA') {
+      // Sleek curved purple-white alien brow ridge
+      ctx.strokeStyle = '#6c5a82';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex - 3, ey - 7);
+      ctx.lineTo(ex + ew + 2, ey - 16);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#1a2018';
+      ctx.lineWidth = 5.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex - 2, ey - 6);
+      ctx.lineTo(ex + ew + 3, ey - 18);
+      ctx.stroke();
+    }
 
     ctx.restore();
   };
@@ -277,532 +381,422 @@ export function getFaceTexture(opts: FaceTextureOptions): THREE.CanvasTexture {
   drawEye(-1);
   drawEye(1);
 
-  // Subtle cheek lines for classic anime toughness
-  ctx.strokeStyle = deepShadow;
-  ctx.lineWidth = 2.8;
-  ctx.beginPath();
-  ctx.moveTo(176, 304);
-  ctx.lineTo(188, 309);
-  ctx.moveTo(336, 304);
-  ctx.lineTo(324, 309);
-  ctx.stroke();
-
-  // Optional Bardock scar
+  // Bardock cheek scar
   if (opts.cheekMark) {
-    ctx.strokeStyle = '#7a2c24';
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#7d2820';
+    ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(140, 296);
-    ctx.lineTo(208, 336);
+    ctx.moveTo(52, 166);
+    ctx.lineTo(92, 180);
     ctx.stroke();
   }
 
-  // Nose bridge highlight & small angled anime nose shadow
-  ctx.fillStyle = highlight;
-  ctx.beginPath();
-  ctx.moveTo(251, 292);
-  ctx.lineTo(260, 292);
-  ctx.lineTo(258, 336);
-  ctx.lineTo(253, 336);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = deepShadow;
-  ctx.beginPath();
-  ctx.moveTo(246, 340);
-  ctx.lineTo(266, 338);
-  ctx.lineTo(256, 353);
-  ctx.closePath();
-  ctx.fill();
-
-  // Confident anime smirk mouth (matches reference turnaround!)
-  ctx.strokeStyle = '#181110';
-  ctx.lineWidth = 4.8;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  if (eyeStyle === 'SMIRK_EVIL') {
-    ctx.moveTo(212, 394);
-    ctx.quadraticCurveTo(258, 408, 302, 380);
+  // Subtle nose highlight & soft bottom shadow
+  if (eyeStyle === 'BEERUS') {
+    // Distinct dark cat nose triangle
+    ctx.fillStyle = '#321c44';
+    ctx.beginPath();
+    ctx.moveTo(s / 2 - 11, 162);
+    ctx.lineTo(s / 2 + 11, 162);
+    ctx.lineTo(s / 2, 174);
+    ctx.closePath();
+    ctx.fill();
   } else {
-    ctx.moveTo(218, 390);
-    ctx.quadraticCurveTo(256, 402, 292, 385);
+    ctx.fillStyle = light;
+    ctx.fillRect(s / 2 - 3, 146, 6, 16);
+    ctx.fillStyle = midSh;
+    ctx.beginPath();
+    ctx.moveTo(s / 2 - 7, 168);
+    ctx.lineTo(s / 2 + 7, 168);
+    ctx.lineTo(s / 2 + 2, 173);
+    ctx.lineTo(s / 2 - 2, 173);
+    ctx.closePath();
+    ctx.fill();
   }
-  ctx.stroke();
 
-  // Subtle lower lip shadow tick
-  ctx.strokeStyle = deepShadow;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(244, 412);
-  ctx.lineTo(268, 412);
-  ctx.stroke();
+  // Clean subtle confident mouth line matching reference image!
+  ctx.lineCap = 'round';
+  if (eyeStyle === 'FRIEZA') {
+    ctx.strokeStyle = '#6c1b9a';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(106, 198);
+    ctx.quadraticCurveTo(132, 200, 152, 189);
+    ctx.stroke();
+  } else if (eyeStyle === 'SMIRK_EVIL' || eyeStyle === 'BEERUS' || eyeStyle === 'CELL') {
+    ctx.strokeStyle = '#6b4238';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(104, 198);
+    ctx.quadraticCurveTo(132, 201, 150, 188);
+    ctx.stroke();
+  } else {
+    // Warm subtle smile matching Goku reference
+    ctx.strokeStyle = '#9c6e58';
+    ctx.lineWidth = 3.8;
+    ctx.beginPath();
+    ctx.moveTo(114, 196);
+    ctx.quadraticCurveTo(128, 202, 142, 196);
+    ctx.stroke();
+    // Faint lower lip highlight shadow
+    ctx.fillStyle = softSh;
+    ctx.beginPath();
+    ctx.ellipse(s / 2, 206, 9, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  const tex = finalizeTexture(canvas);
+  const tex = finalizeSmoothTexture(canvas);
   texCache.set(key, tex);
   return tex;
 }
 
 /**
- * Painted skin + muscle separation texture for arms, neck, chest & clavicles.
+ * Crisp 64x64 pixel-art skin texture matching subtle stepped shading marks on reference arms/neck/chest.
  */
 export function getSkinMuscleTexture(skinHex: number, kind: 'ARM' | 'NECK' | 'TORSO' = 'ARM'): THREE.CanvasTexture {
-  const key = `skin_${skinHex}_${kind}`;
+  const key = `pxskin_v3_${skinHex}_${kind}`;
   const cached = texCache.get(key);
   if (cached) return cached;
 
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const s = 64;
+  const [canvas, ctx] = makeCanvas(s, s, false);
 
   const base = hexCss(skinHex);
-  const mid = shade(skinHex, 0.85, 0.5);
-  const dark = shade(skinHex, 0.68, 0.8);
-  const light = shade(skinHex, 1.09, -0.1);
+  const soft = shade(skinHex, 0.90, 0.45);
+  const dark = shade(skinHex, 0.77, 0.8);
+  const light = shade(skinHex, 1.07, -0.05);
 
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, size, size);
+  px(ctx, 0, 0, s, s, base);
 
   if (kind === 'ARM') {
-    // Soft ambient wrap shading around arm cylinder
-    const hGrad = ctx.createLinearGradient(0, 0, size, 0);
-    hGrad.addColorStop(0, dark);
-    hGrad.addColorStop(0.22, mid);
-    hGrad.addColorStop(0.48, light);
-    hGrad.addColorStop(0.76, mid);
-    hGrad.addColorStop(1, dark);
-    ctx.fillStyle = hGrad;
-    ctx.fillRect(0, 0, size, size);
-
-    // Painted bicep / deltoid crease line
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 6;
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.moveTo(35, 78);
-    ctx.quadraticCurveTo(128, 118, 220, 72);
-    ctx.stroke();
-
-    // Vertical bicep/tricep separation
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(80, 90);
-    ctx.quadraticCurveTo(68, 150, 95, 210);
-    ctx.moveTo(176, 90);
-    ctx.quadraticCurveTo(188, 150, 160, 210);
-    ctx.stroke();
-
-    // Elbow dip shadow near bottom
-    const elb = ctx.createRadialGradient(128, 226, 8, 128, 226, 65);
-    elb.addColorStop(0, dark);
-    elb.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = elb;
-    ctx.fillRect(0, 160, size, 96);
-
-    ctx.globalAlpha = 1;
+    px(ctx, 0, 0, 8, s, soft);
+    px(ctx, s - 8, 0, 8, s, soft);
+    px(ctx, 22, 0, 20, s, light);
+    pxLine(ctx, 14, 22, 22, 29, 2, soft);
+    pxLine(ctx, 42, 29, 50, 22, 2, soft);
+    pxLine(ctx, 16, 40, 24, 46, 2, dark);
+    pxLine(ctx, 40, 46, 48, 40, 2, dark);
+    px(ctx, 20, 52, 24, 3, dark);
+    px(ctx, 16, 55, 32, 4, soft);
   } else if (kind === 'NECK') {
-    // Under-chin drop shadow + sculpted sternocleidomastoid V muscles
-    const topSh = ctx.createLinearGradient(0, 0, 0, 115);
-    topSh.addColorStop(0, dark);
-    topSh.addColorStop(0.55, mid);
-    topSh.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = topSh;
-    ctx.fillRect(0, 0, size, 120);
-
-    // Clavicle V shadow
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.75;
-    ctx.beginPath();
-    ctx.moveTo(64, 165);
-    ctx.quadraticCurveTo(100, 195, 128, 225);
-    ctx.quadraticCurveTo(156, 195, 192, 165);
-    ctx.stroke();
-
-    // Neck side tendons
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(92, 24);
-    ctx.lineTo(116, 185);
-    ctx.moveTo(164, 24);
-    ctx.lineTo(140, 185);
-    ctx.stroke();
-
-    // Collarbone highlights
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(58, 185);
-    ctx.lineTo(112, 200);
-    ctx.moveTo(198, 185);
-    ctx.lineTo(144, 200);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    px(ctx, 0, 0, s, 12, dark);
+    px(ctx, 0, 12, s, 6, soft);
+    pxLine(ctx, 10, 44, 32, 54, 2, dark);
+    pxLine(ctx, 54, 44, 32, 54, 2, dark);
+    pxLine(ctx, 14, 48, 28, 52, 2, light);
+    pxLine(ctx, 50, 48, 36, 52, 2, light);
   } else {
-    // Sculpted abs & pec shading for bare-chested / fusion / bio fighters
-    const vGrad = ctx.createLinearGradient(0, 0, 0, size);
-    vGrad.addColorStop(0, light);
-    vGrad.addColorStop(0.45, base);
-    vGrad.addColorStop(1, mid);
-    ctx.fillStyle = vGrad;
-    ctx.fillRect(0, 0, size, size);
-
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 6;
-    ctx.globalAlpha = 0.7;
-    // Pec outlines
-    ctx.beginPath();
-    ctx.moveTo(52, 84);
-    ctx.quadraticCurveTo(96, 108, 128, 88);
-    ctx.quadraticCurveTo(160, 108, 204, 84);
-    ctx.stroke();
-    // Linea alba center line
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(128, 36);
-    ctx.lineTo(128, 240);
-    ctx.stroke();
-    // Ab packs
-    for (let i = 0; i < 3; i++) {
-      const y = 126 + i * 36;
-      ctx.beginPath();
-      ctx.moveTo(86, y);
-      ctx.quadraticCurveTo(128, y + 10, 170, y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    px(ctx, 0, 0, 8, s, soft);
+    px(ctx, s - 8, 0, 8, s, soft);
+    px(ctx, 14, 8, 36, 18, light);
+    pxLine(ctx, 10, 24, 32, 28, 3, dark);
+    pxLine(ctx, 54, 24, 32, 28, 3, dark);
+    px(ctx, 30, 24, 4, 36, dark);
+    [36, 44, 52].forEach((y) => px(ctx, 20, y, 24, 2, dark));
   }
 
-  const tex = finalizeTexture(canvas);
+  const tex = finalizePixelTexture(canvas);
   texCache.set(key, tex);
   return tex;
 }
 
 /**
- * Hand-painted Gi / cloth torso texture with crisp diagonal folds radiating from the waist sash.
+ * Crisp 96x96 pixel-art Gi / Battle Armor torso texture with bold stylized orange-vermilion fold strokes.
  */
 export function getClothTorsoTexture(clothHex: number, isArmor = false): THREE.CanvasTexture {
-  const key = `torso_${clothHex}_${isArmor ? 'a' : 'c'}`;
+  const key = `pxtorso_v3_${clothHex}_${isArmor ? 'a' : 'c'}`;
   const cached = texCache.get(key);
   if (cached) return cached;
 
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const s = 96;
+  const [canvas, ctx] = makeCanvas(s, s, false);
 
   const base = hexCss(clothHex);
-  const dark = shade(clothHex, 0.66, 0.55);
-  const mid = shade(clothHex, 0.84, 0.3);
-  const light = shade(clothHex, 1.13, -0.15);
+  const mid = shade(clothHex, 0.85, 0.65);
+  const dark = shade(clothHex, 0.66, 1.0);
+  const light = shade(clothHex, 1.12, -0.1);
 
-  // Base gradient (slightly warmer/darker at bottom tucked into belt)
-  const bg = ctx.createLinearGradient(0, 0, 0, size);
-  bg.addColorStop(0, light);
-  bg.addColorStop(0.55, base);
-  bg.addColorStop(0.88, mid);
-  bg.addColorStop(1, dark);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, size, size);
+  px(ctx, 0, 0, s, s, base);
 
   if (isArmor) {
-    // Crisp Saiyan battle armor rib plates & bevel highlights
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 4;
-    ctx.globalAlpha = 0.7;
-    for (let i = 0; i < 4; i++) {
-      const y = 135 + i * 26;
-      ctx.beginPath();
-      ctx.moveTo(32, y);
-      ctx.quadraticCurveTo(128, y + 12, 224, y);
-      ctx.stroke();
-    }
-    // Pec panel line
-    ctx.beginPath();
-    ctx.moveTo(28, 76);
-    ctx.quadraticCurveTo(128, 108, 228, 76);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  } else {
-    // Ambient creases wrapping sideways
-    const hGrad = ctx.createLinearGradient(0, 0, size, 0);
-    hGrad.addColorStop(0, 'rgba(0,0,0,0.18)');
-    hGrad.addColorStop(0.5, 'rgba(255,255,255,0.08)');
-    hGrad.addColorStop(1, 'rgba(0,0,0,0.18)');
-    ctx.fillStyle = hGrad;
-    ctx.fillRect(0, 0, size, size);
-
-    // Classic painted orange-gi folds radiating up from the obi belt!
-    ctx.strokeStyle = dark;
-    ctx.lineCap = 'round';
-    const folds = [
-      [38, 250, 74, 152],
-      [74, 250, 96, 178],
-      [112, 248, 122, 165],
-      [144, 248, 134, 168],
-      [182, 250, 158, 175],
-      [218, 250, 182, 154],
-      // Shoulder drape folds
-      [18, 52, 86, 108],
-      [238, 52, 170, 108],
-    ];
-    folds.forEach(([x0, y0, x1, y1], i) => {
-      ctx.globalAlpha = i < 6 ? 0.52 : 0.36;
-      ctx.lineWidth = i < 6 ? 8 : 6;
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 8, x1, y1);
-      ctx.stroke();
-
-      // Tiny highlight ridge next to each crease
-      ctx.strokeStyle = light;
-      ctx.globalAlpha = 0.25;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(x0 + 6, y0);
-      ctx.quadraticCurveTo((x0 + x1) * 0.5 + 6, (y0 + y1) * 0.5 - 8, x1 + 6, y1);
-      ctx.stroke();
-      ctx.strokeStyle = dark;
+    px(ctx, 0, 0, s, 12, light);
+    px(ctx, 0, s - 12, s, 12, dark);
+    pxLine(ctx, 9, 26, 48, 36, 3, dark);
+    pxLine(ctx, 87, 26, 48, 36, 3, dark);
+    [48, 60, 72, 82].forEach((y) => {
+      px(ctx, 12, y, 72, 3, dark);
+      px(ctx, 15, y - 3, 66, 2, light);
     });
-    ctx.globalAlpha = 1;
+  } else {
+    px(ctx, 0, 0, 10, s, mid);
+    px(ctx, s - 10, 0, 10, s, mid);
+    px(ctx, 20, 8, 56, 28, light);
+    px(ctx, 0, s - 12, s, 12, mid);
+    px(ctx, 0, s - 4, s, 4, dark);
+
+    // Classic diagonal pixel fold creases radiating from belt tuck
+    pxLine(ctx, 14, 92, 31, 52, 3, dark);
+    pxLine(ctx, 19, 92, 34, 56, 2, mid);
+    pxLine(ctx, 32, 92, 39, 58, 3, dark);
+    pxLine(ctx, 48, 92, 46, 62, 2, mid);
+    pxLine(ctx, 64, 92, 57, 58, 3, dark);
+    pxLine(ctx, 82, 92, 65, 52, 3, dark);
+    pxLine(ctx, 77, 92, 62, 56, 2, mid);
+
+    // Shoulder drape fold slashes
+    pxLine(ctx, 8, 18, 34, 40, 3, dark);
+    pxLine(ctx, 88, 18, 62, 40, 3, dark);
+    pxLine(ctx, 22, 42, 36, 50, 2, light);
+    pxLine(ctx, 74, 42, 60, 50, 2, light);
   }
 
-  const tex = finalizeTexture(canvas);
+  const tex = finalizePixelTexture(canvas);
   texCache.set(key, tex);
   return tex;
 }
 
 /**
- * Hand-painted baggy martial-arts pants texture matching the reference knee & ankle folds!
+ * SIGNATURE 96x96 pixel-art baggy Gi pants texture:
+ * Iconic bold vermilion/red-orange stepped diagonal & flame-shaped cloth folds exactly like the reference!
  */
 export function getPantsTexture(clothHex: number): THREE.CanvasTexture {
-  const key = `pants_${clothHex}`;
+  const key = `pxpants_v3_${clothHex}`;
   const cached = texCache.get(key);
   if (cached) return cached;
 
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const s = 96;
+  const [canvas, ctx] = makeCanvas(s, s, false);
 
   const base = hexCss(clothHex);
-  const dark = shade(clothHex, 0.65, 0.55);
-  const mid = shade(clothHex, 0.85, 0.25);
-  const light = shade(clothHex, 1.14, -0.1);
+  const mid = shade(clothHex, 0.84, 0.72);
+  const dark = shade(clothHex, 0.65, 1.05);
+  const light = shade(clothHex, 1.14, -0.15);
 
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, size, size);
+  px(ctx, 0, 0, s, s, base);
+  px(ctx, 0, 0, 12, s, mid);
+  px(ctx, s - 12, 0, 12, s, mid);
+  px(ctx, 30, 6, 36, 80, light);
 
-  // Soft cylindrical volume gradient
-  const hGrad = ctx.createLinearGradient(0, 0, size, 0);
-  hGrad.addColorStop(0, dark);
-  hGrad.addColorStop(0.25, base);
-  hGrad.addColorStop(0.5, light);
-  hGrad.addColorStop(0.75, base);
-  hGrad.addColorStop(1, dark);
-  ctx.fillStyle = hGrad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Horizontal puff fold shadow right at knee & gathered lower ankle
-  const addCrease = (x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w: number, alpha: number) => {
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = w;
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.quadraticCurveTo(cx, cy, x1, y1);
-    ctx.stroke();
-
-    ctx.strokeStyle = light;
-    ctx.lineWidth = Math.max(2, w * 0.45);
-    ctx.globalAlpha = alpha * 0.5;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0 - w * 0.65);
-    ctx.quadraticCurveTo(cx, cy - w * 0.65, x1, y1 - w * 0.65);
-    ctx.stroke();
+  const drawFlameFold = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, thick = 4) => {
+    pxLine(ctx, x0, y0, x1, y1, thick, dark);
+    pxLine(ctx, x1, y1, x2, y2, Math.max(2, thick - 1), dark);
+    pxLine(ctx, x0 + 3, y0, x1 + 3, y1, 2, mid);
+    pxLine(ctx, x0 - 3, y0, x1 - 3, y1, 2, light);
   };
 
-  // Thigh/hip folds
-  addCrease(24, 30, 88, 52, 160, 26, 9, 0.45);
-  addCrease(90, 74, 150, 96, 224, 62, 8, 0.42);
-  // Big iconic knee creases (matches reference!)
-  addCrease(28, 134, 128, 164, 228, 128, 12, 0.58);
-  addCrease(44, 178, 126, 152, 206, 184, 9, 0.42);
-  // Gathered calf/boot-top folds
-  addCrease(16, 218, 128, 240, 240, 216, 12, 0.56);
-  addCrease(48, 244, 128, 228, 208, 246, 8, 0.48);
+  drawFlameFold(14, 6, 36, 26, 24, 44, 4);
+  drawFlameFold(82, 6, 60, 26, 72, 44, 4);
+  drawFlameFold(48, 8, 42, 32, 50, 50, 3);
 
-  // Subtle vertical shin/thigh drape crease
-  ctx.strokeStyle = mid;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(118, 20);
-  ctx.quadraticCurveTo(106, 128, 126, 232);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
+  pxLine(ctx, 12, 48, 39, 60, 4, dark);
+  pxLine(ctx, 39, 60, 57, 56, 4, mid);
+  pxLine(ctx, 84, 48, 57, 60, 4, dark);
+  px(ctx, 27, 51, 42, 4, mid);
 
-  const tex = finalizeTexture(canvas);
+  drawFlameFold(18, 66, 39, 84, 27, 94, 4);
+  drawFlameFold(78, 66, 57, 84, 69, 94, 4);
+  pxLine(ctx, 42, 72, 51, 93, 3, dark);
+  px(ctx, 0, 86, s, 10, mid);
+  px(ctx, 0, 91, s, 5, dark);
+
+  const tex = finalizePixelTexture(canvas);
   texCache.set(key, tex);
   return tex;
 }
 
 /**
- * Wrapped Obi belt sash texture with horizontal fabric folds.
+ * Crisp 64x24 pixel-art wrapped Obi belt sash texture.
  */
 export function getBeltTexture(beltHex: number): THREE.CanvasTexture {
-  const key = `belt_${beltHex}`;
+  const key = `pxbelt_v3_${beltHex}`;
   const cached = texCache.get(key);
   if (cached) return cached;
 
-  const w = 256;
-  const h = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const w = 64;
+  const h = 24;
+  const [canvas, ctx] = makeCanvas(w, h, false);
 
   const base = hexCss(beltHex);
   const dark = shade(beltHex, 0.58, 0);
   const light = shade(beltHex, 1.32, 0);
 
-  const vGrad = ctx.createLinearGradient(0, 0, 0, h);
-  vGrad.addColorStop(0, dark);
-  vGrad.addColorStop(0.25, light);
-  vGrad.addColorStop(0.5, base);
-  vGrad.addColorStop(0.75, dark);
-  vGrad.addColorStop(1, shade(beltHex, 0.45));
-  ctx.fillStyle = vGrad;
-  ctx.fillRect(0, 0, w, h);
+  px(ctx, 0, 0, w, h, base);
+  px(ctx, 0, 0, w, 4, dark);
+  px(ctx, 0, 4, w, 4, light);
+  px(ctx, 0, 10, w, 3, dark);
+  px(ctx, 0, 15, w, 3, light);
+  px(ctx, 0, 20, w, 4, dark);
+  pxLine(ctx, 8, 9, 26, 11, 2, dark);
+  pxLine(ctx, 38, 12, 56, 9, 2, dark);
 
-  // Wrapped horizontal sash bands
-  ctx.strokeStyle = dark;
-  ctx.lineWidth = 5;
-  ctx.globalAlpha = 0.7;
-  [28, 64, 98].forEach((y) => {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(85, y + 8, 170, y - 8, w, y);
-    ctx.stroke();
-  });
-  ctx.globalAlpha = 1;
-
-  const tex = finalizeTexture(canvas);
+  const tex = finalizePixelTexture(canvas);
   texCache.set(key, tex);
   return tex;
 }
 
 /**
- * Iconic Tenkaichi / Goku boot shaft texture (navy blue + magenta/red stripe & top trim).
+ * Crisp 64x64 retro boot texture matching Goku's royal blue boots with bright yellow trim & vertical stripe!
  */
 export function getBootTexture(bootHex: number, stripeHex: number | null, trimHex: number | null): THREE.CanvasTexture {
-  const key = `boot_${bootHex}_${stripeHex ?? 'n'}_${trimHex ?? 'n'}`;
+  const key = `pxboot_v3_${bootHex}_${stripeHex ?? 'n'}_${trimHex ?? 'n'}`;
   const cached = texCache.get(key);
   if (cached) return cached;
 
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  const s = 64;
+  const [canvas, ctx] = makeCanvas(s, s, false);
 
   const base = hexCss(bootHex);
   const dark = shade(bootHex, 0.62);
-  const light = shade(bootHex, 1.28);
+  const light = shade(bootHex, 1.24);
 
-  // Cylinder shading
-  const hGrad = ctx.createLinearGradient(0, 0, size, 0);
-  hGrad.addColorStop(0, dark);
-  hGrad.addColorStop(0.32, base);
-  hGrad.addColorStop(0.5, light);
-  hGrad.addColorStop(0.68, base);
-  hGrad.addColorStop(1, dark);
-  ctx.fillStyle = hGrad;
-  ctx.fillRect(0, 0, size, size);
+  px(ctx, 0, 0, s, s, base);
+  px(ctx, 0, 0, 9, s, dark);
+  px(ctx, s - 9, 0, 9, s, dark);
+  px(ctx, 18, 0, 28, s, light);
+  px(ctx, 0, 42, s, 4, dark);
 
-  // Subtle boot crease near ankle
-  ctx.strokeStyle = dark;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.moveTo(0, 178);
-  ctx.quadraticCurveTo(128, 198, size, 178);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  // Vertical front center stripe (U = 0.5 -> x = 128 on front of boot cylinder)
   if (stripeHex !== null) {
-    ctx.fillStyle = hexCss(stripeHex);
-    ctx.fillRect(114, 0, 28, size);
-    // Subtle dark edge framing stripe
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(111, 0, 3, size);
-    ctx.fillRect(142, 0, 3, size);
+    px(ctx, 28, 0, 8, s, hexCss(stripeHex));
+    px(ctx, 26, 0, 2, s, dark);
+    px(ctx, 36, 0, 2, s, dark);
   }
 
-  // Horizontal top trim band
   if (trimHex !== null) {
-    ctx.fillStyle = hexCss(trimHex);
-    ctx.fillRect(0, 0, size, 24);
-    // Bottom sole rim trim
-    ctx.fillRect(0, size - 24, size, 24);
+    const tCol = hexCss(trimHex);
+    px(ctx, 0, 0, s, 8, tCol);
+    px(ctx, 0, 8, s, 2, dark);
+    px(ctx, 0, s - 8, s, 8, tCol);
+    px(ctx, 0, s - 10, s, 2, dark);
   }
 
-  const tex = finalizeTexture(canvas);
+  const tex = finalizePixelTexture(canvas);
   texCache.set(key, tex);
   return tex;
 }
 
 /**
- * Glossy sculpted anime hair texture with subtle highlight band so spikes read sharply.
+ * Crisp 48x64 hair texture keeping chunky faceted blades clean & readable across all forms.
  */
 export function getHairTexture(hairHex: number): THREE.CanvasTexture {
-  const key = `hair_${hairHex}`;
+  const key = `pxhair_v3_${hairHex}`;
+  const cached = texCache.get(key);
+  if (cached) return cached;
+
+  const w = 48;
+  const h = 64;
+  const [canvas, ctx] = makeCanvas(w, h, false);
+
+  const base = hexCss(hairHex);
+  const [hr, hg, hb] = hexToRgb(hairHex);
+  const isVeryDark = hr + hg + hb < 120;
+  const dark = isVeryDark ? '#181316' : shade(hairHex, 0.65);
+  const mid = isVeryDark ? '#382f34' : shade(hairHex, 1.15);
+  const hi = isVeryDark ? '#584e54' : shade(hairHex, 1.38);
+
+  px(ctx, 0, 0, w, h, isVeryDark ? '#261f23' : base);
+  px(ctx, 0, 0, w, 12, dark);
+  px(ctx, 0, 22, w, 10, mid);
+  px(ctx, 0, 25, w, 4, hi);
+  px(ctx, 0, 52, w, 12, dark);
+
+  for (let x = 7; x < w; x += 14) {
+    px(ctx, x, 6, 3, 50, isVeryDark ? '#3e353b' : hi);
+  }
+
+  const tex = finalizePixelTexture(canvas);
+  texCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Crisp 64x64 white circular chest kanji crest ('悟' for Goku, '亀' for Krillin).
+ */
+export function getChestEmblemTexture(symbol: string, bgHex = '#ffffff', ringHex = '#1a1516'): THREE.CanvasTexture {
+  const key = `pxemblem_v3_${symbol}_${bgHex}_${ringHex}`;
+  const cached = texCache.get(key);
+  if (cached) return cached;
+
+  const s = 64;
+  const [canvas, ctx] = makeCanvas(s, s, true);
+  ctx.clearRect(0, 0, s, s);
+
+  ctx.fillStyle = bgHex;
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, 26, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = ringHex;
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, 26, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = ringHex;
+  ctx.font = 'bold 34px "Noto Sans JP", "Hiragino Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(symbol, s / 2, s / 2 + 2);
+
+  const tex = finalizeSmoothTexture(canvas);
+  texCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Iconic Beerus Egyptian Usekh collar texture (gold/cyan/white/black stripes + diamond gems).
+ */
+export function getBeerusCollarTexture(): THREE.CanvasTexture {
+  const key = 'beerus_collar_v1';
   const cached = texCache.get(key);
   if (cached) return cached;
 
   const w = 128;
-  const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const h = 48;
+  const [canvas, ctx] = makeCanvas(w, h, false);
 
-  const base = hexCss(hairHex);
-  const dark = shade(hairHex, 0.55);
-  const [hr, hg, hb] = hexToRgb(hairHex);
-  const isVeryDark = hr + hg + hb < 120;
-  const highlight = isVeryDark ? 'rgb(88, 92, 102)' : shade(hairHex, 1.48);
-  const midSheen = isVeryDark ? 'rgb(44, 46, 52)' : shade(hairHex, 1.2);
+  px(ctx, 0, 0, w, h, '#206c94');
+  px(ctx, 0, 0, w, 7, '#e2b228');
+  px(ctx, 0, 7, w, 4, '#1b1d28');
+  px(ctx, 0, 11, w, 6, '#eef6f8');
+  px(ctx, 0, 17, w, 12, '#1e88b4');
+  px(ctx, 0, 29, w, 4, '#1b1d28');
+  px(ctx, 0, 33, w, 7, '#f0c438');
+  px(ctx, 0, 40, w, 8, '#1a2030');
 
-  // Subtle base-to-tip anime sheen gradient
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, dark);
-  grad.addColorStop(0.24, base);
-  grad.addColorStop(0.46, midSheen);
-  grad.addColorStop(0.56, highlight);
-  grad.addColorStop(0.68, base);
-  grad.addColorStop(1, dark);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle vertical anime strand streaks
-  ctx.strokeStyle = isVeryDark ? 'rgba(210,220,240,0.16)' : 'rgba(255,255,255,0.18)';
-  ctx.lineWidth = 4;
-  for (let x = 14; x < w; x += 22) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + 6, h);
-    ctx.stroke();
+  // Repeating gold diamond notches along middle cyan band
+  for (let x = 8; x < w; x += 16) {
+    px(ctx, x - 3, 20, 6, 6, '#f0c438');
+    px(ctx, x - 1, 22, 2, 2, '#1b1d28');
   }
 
-  const tex = finalizeTexture(canvas);
+  const tex = finalizePixelTexture(canvas, 2, 1);
+  texCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Iconic Majin Buu belt buckle texture (gold oval with bold black 'M').
+ */
+export function getBuuBeltTexture(): THREE.CanvasTexture {
+  const key = 'buu_belt_v1';
+  const cached = texCache.get(key);
+  if (cached) return cached;
+
+  const s = 64;
+  const [canvas, ctx] = makeCanvas(s, s, true);
+  ctx.fillStyle = '#e8b620';
+  ctx.fillRect(0, 0, s, s);
+  ctx.strokeStyle = '#1b181c';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, s - 8, s - 8);
+  ctx.fillStyle = '#18141a';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('M', s / 2, s / 2 + 2);
+
+  const tex = finalizeSmoothTexture(canvas);
   texCache.set(key, tex);
   return tex;
 }

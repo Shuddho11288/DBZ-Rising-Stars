@@ -314,6 +314,11 @@ export const GameCanvas: React.FC = () => {
         if (disposed) return;
         try {
           activeEngine.update();
+          activeRenderer.toneMappingExposure = THREE.MathUtils.lerp(
+            activeRenderer.toneMappingExposure,
+            activeEngine.currentExposure,
+            0.08
+          );
           activeRenderer.render(activeEngine.scene, activeEngine.camera);
         } catch (e) {
           console.error('Game Loop Error:', e);

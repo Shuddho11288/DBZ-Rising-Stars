@@ -101,6 +101,11 @@ export class GameEngine {
   private envGroup: THREE.Group;
   private animatedEnvObjects: BuiltEnvironment['animatedObjects'] = [];
   private oceanShader: THREE.ShaderMaterial | null = null;
+  private skyShader: THREE.ShaderMaterial | null = null;
+  private hemiLight: THREE.HemisphereLight;
+  private dirLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
+  public currentExposure: number = 1.08;
   private playerShadow: THREE.Mesh | null = null;
   private enemyShadow: THREE.Mesh | null = null;
   private victoryTimer: number = 0;
@@ -176,26 +181,26 @@ export class GameEngine {
     this.clock = new THREE.Clock();
 
     // 3-Point Anime Arena Lighting (Warm Key + Cool Sky/Ground Fill + Rim Backlight)
-    const hemiLight = new THREE.HemisphereLight(0xdcebff, 0x5c6a55, 1.35);
-    this.scene.add(hemiLight);
+    this.hemiLight = new THREE.HemisphereLight(0xdcebff, 0x5c6a55, 1.35);
+    this.scene.add(this.hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xfff4e0, 2.2);
-    dirLight.position.set(16, 36, 22);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
-    dirLight.shadow.camera.near = 2;
-    dirLight.shadow.camera.far = 120;
-    dirLight.shadow.camera.left = -28;
-    dirLight.shadow.camera.right = 28;
-    dirLight.shadow.camera.top = 28;
-    dirLight.shadow.camera.bottom = -28;
-    dirLight.shadow.bias = -0.0005;
-    dirLight.shadow.normalBias = 0.02;
-    this.scene.add(dirLight);
+    this.dirLight = new THREE.DirectionalLight(0xfff4e0, 2.2);
+    this.dirLight.position.set(16, 36, 22);
+    this.dirLight.castShadow = true;
+    this.dirLight.shadow.mapSize.set(2048, 2048);
+    this.dirLight.shadow.camera.near = 2;
+    this.dirLight.shadow.camera.far = 140;
+    this.dirLight.shadow.camera.left = -38;
+    this.dirLight.shadow.camera.right = 38;
+    this.dirLight.shadow.camera.top = 38;
+    this.dirLight.shadow.camera.bottom = -38;
+    this.dirLight.shadow.bias = -0.0005;
+    this.dirLight.shadow.normalBias = 0.02;
+    this.scene.add(this.dirLight);
 
-    const rimLight = new THREE.DirectionalLight(0xa8d4ff, 0.95);
-    rimLight.position.set(-18, 16, -20);
-    this.scene.add(rimLight);
+    this.rimLight = new THREE.DirectionalLight(0xa8d4ff, 0.95);
+    this.rimLight.position.set(-18, 16, -20);
+    this.scene.add(this.rimLight);
 
     this.envGroup = new THREE.Group();
     this.scene.add(this.envGroup);
@@ -255,16 +260,34 @@ export class GameEngine {
       this.mountains = built.mountains;
       this.animatedEnvObjects = built.animatedObjects;
       this.oceanShader = built.oceanShader || null;
+      this.skyShader = built.skyShader || null;
 
-      // Subtle rising embers for RUINS arena
+      // Apply calibrated per-arena 3-point lighting & exposure
+      const lp = built.lighting;
+      this.hemiLight.color.setHex(lp.hemiSky);
+      this.hemiLight.groundColor.setHex(lp.hemiGround);
+      this.hemiLight.intensity = lp.hemiIntensity;
+
+      this.dirLight.color.setHex(lp.keyColor);
+      this.dirLight.intensity = lp.keyIntensity;
+      this.dirLight.position.set(lp.keyPos[0], lp.keyPos[1], lp.keyPos[2]);
+
+      this.rimLight.color.setHex(lp.rimColor);
+      this.rimLight.intensity = lp.rimIntensity;
+      this.rimLight.position.set(lp.rimPos[0], lp.rimPos[1], lp.rimPos[2]);
+
+      this.currentExposure = lp.exposure;
+      this.scene.environmentIntensity = lp.envIntensity;
+
+      // Subtle drifting green-mist ash motes for eerie Future West City RUINS arena
       if (type === 'RUINS') {
-          const fGeo = new THREE.SphereGeometry(0.9, 6, 6);
+          const fGeo = new THREE.SphereGeometry(0.65, 6, 6);
           for (let i = 0; i < 24; i++) {
-              const fMat = new THREE.MeshBasicMaterial({ color: 0xff5500, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false });
-              const fire = new THREE.Mesh(fGeo, fMat);
-              fire.position.set((Math.random() - 0.5) * 140, Math.random() * 6, (Math.random() - 0.5) * 140);
-              fire.userData = { speed: 0.08 + Math.random() * 0.08, baseY: 0, life: 999 };
-              this.particles.add(fire);
+              const fMat = new THREE.MeshBasicMaterial({ color: 0x8ad8b2, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+              const ash = new THREE.Mesh(fGeo, fMat);
+              ash.position.set((Math.random() - 0.5) * 140, Math.random() * 8, (Math.random() - 0.5) * 140);
+              ash.userData = { speed: 0.04 + Math.random() * 0.05, baseY: 0, life: 999 };
+              this.particles.add(ash);
           }
       }
   }
@@ -974,12 +997,22 @@ export class GameEngine {
       this.specialFxGroup.clear();
 
       const yOffset = this.currentMap === 'BEERUS_PLANET' ? 15 : this.currentMap === 'KAME_HOUSE' ? 3.5 : 10;
+      const isNullRealm = this.currentMap === 'NULL_REALM';
       this.player.reset();
-      this.player.position.set(0, yOffset, 10);
+      // On Null Realm, spawn fighters symmetrically on opposite sides of the centered countdown pillar!
+      if (isNullRealm) {
+          this.player.position.set(-14, yOffset, 12);
+      } else {
+          this.player.position.set(0, yOffset, 10);
+      }
       this.player.mesh.position.copy(this.player.position);
 
       this.enemy.reset();
-      this.enemy.position.set(0, yOffset, -10);
+      if (isNullRealm) {
+          this.enemy.position.set(14, yOffset, 12);
+      } else {
+          this.enemy.position.set(0, yOffset, -10);
+      }
       this.enemy.mesh.position.copy(this.enemy.position);
 
       this.setYawFacing(this.player, this.enemy.position.x, this.enemy.position.z);
@@ -1042,8 +1075,13 @@ export class GameEngine {
           this.player.setState(CharacterState.KI_CHARGE);
           this.enemy.setState(CharacterState.KI_CHARGE);
           this.showCallout('READY...', '#38bdf8', 1.1);
-          this.camera.position.set(16, yOffset + 6.5, 13);
-          this.camera.lookAt(0, yOffset + 1.2, 0);
+          if (this.currentMap === 'NULL_REALM') {
+              this.camera.position.set(0, yOffset + 7.5, 30);
+              this.camera.lookAt(0, yOffset + 1.8, 0);
+          } else {
+              this.camera.position.set(16, yOffset + 6.5, 13);
+              this.camera.lookAt(0, yOffset + 1.2, 0);
+          }
           this.cameraShake = 0.22;
           this.soundManager.playCharge();
       } else {
@@ -1072,7 +1110,19 @@ export class GameEngine {
             item.obj.rotation.y += dt * 0.15;
         } else if (item.kind === 'aurora') {
             item.obj.rotation.z += dt * item.speed;
+        } else if (item.kind === 'orb') {
+            item.obj.position.y = item.baseY + Math.sin(this.envTime * 0.45 + item.phase) * 3.0;
+            item.obj.rotation.y += dt * item.speed;
+        } else if (item.kind === 'motes') {
+            item.obj.position.y = item.baseY + Math.sin(this.envTime * item.speed + item.phase) * 1.4;
+            item.obj.position.x = Math.sin(this.envTime * 0.14 + item.phase) * 2.2;
+            item.obj.rotation.y += dt * 0.018;
         }
+    }
+
+    // Drive animated sky dome shader (drifting clouds, twinkling stars, swirling nebulae)
+    if (this.skyShader && this.skyShader.uniforms.uTime) {
+        this.skyShader.uniforms.uTime.value = this.envTime;
     }
 
     // Drive live anime ocean shader (sunlit wave glints + dynamic aura wake rings under fighters!)
@@ -2344,8 +2394,10 @@ export class GameEngine {
               const dx = c.position.x - m.position.x; const dz = c.position.z - m.position.z;
               const distSq = dx*dx + dz*dz; const minDist = m.radius + 1.0; 
               if (distSq < minDist * minDist) {
-                  const dist = Math.sqrt(distSq); const overlap = minDist - dist;
-                  const nx = dx / dist; const nz = dz / dist;
+                  const dist = Math.sqrt(distSq);
+                  const nx = dist > 0.0001 ? dx / dist : 1;
+                  const nz = dist > 0.0001 ? dz / dist : 0;
+                  const overlap = minDist - dist;
                   c.position.x += nx * overlap; c.position.z += nz * overlap;
                   const vDot = c.velocity.x * nx + c.velocity.z * nz;
                   if (vDot < 0) { c.velocity.x -= nx * vDot; c.velocity.z -= nz * vDot; }
@@ -2748,7 +2800,9 @@ export class GameEngine {
       } else if (animStyle === 'BURNING_ATTACK') {
           addChargeOrb(0, 1.32, 0.48, 0.34, special.colorMain);
       } else {
-          addChargeOrb(0.26, 1.04, 0.24, 0.46, special.colorMain);
+          // Centered directly inside Goku's cupped hands at the -X hip!
+          addChargeOrb(-0.34, 1.06, 0.08, 0.44, special.colorMain);
+          addChargeOrb(-0.34, 1.06, 0.08, 0.22, special.colorCore);
       }
 
       const isWarpKame = /instant|warp/i.test(special.name);
@@ -3286,9 +3340,21 @@ export class GameEngine {
       for (let i = this.activeDragonFX.length - 1; i >= 0; i--) {
           const d = this.activeDragonFX[i];
           d.life -= dt;
-          d.group.position.copy(d.owner.position).add(new THREE.Vector3(0, 1.1, 0));
+          const age = d.maxLife - d.life;
+          const frac = Math.min(1, age / Math.max(0.05, d.maxLife));
+          d.group.position.copy(d.owner.position).add(new THREE.Vector3(0, 1.15, 0));
           d.group.quaternion.copy(d.owner.mesh.quaternion);
-          d.group.rotateZ((d.maxLife - d.life) * 8.5);
+          // Majestic upright dragon surge forward with subtle serpentine sway (NO awkward Z-roll spin!)
+          d.group.rotateY(Math.sin(age * 9.5) * 0.08);
+          d.group.rotateX(Math.sin(age * 7.0) * 0.04);
+          const surgeScale = frac < 0.25
+              ? 0.65 + (frac / 0.25) * 0.72
+              : 1.37 - (frac - 0.25) * 0.18;
+          d.group.scale.setScalar(Math.max(0.5, surgeScale));
+          if (Math.random() < 0.35 && d.life > 0.12) {
+              const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(d.owner.mesh.quaternion).normalize();
+              this.createSonicBoomRing(d.owner.position.clone().add(new THREE.Vector3(0, 1.15, 0)), fwd, d.colorMain, 1.55 + frac * 1.1);
+          }
           if (d.life <= 0) {
               this.specialFxGroup.remove(d.group);
               this.activeDragonFX.splice(i, 1);

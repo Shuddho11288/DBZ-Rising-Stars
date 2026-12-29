@@ -1404,16 +1404,16 @@ export class CharacterController {
           const p = atkProg(ATTACK_DATA.LIGHT_1);
           const s = strikePulse(p, 0.22, 0.56);
           const ext = Math.max(0, s);
-          forceUpright(0.16);
-          r.hips.position.z = ext * 0.28;
-          lerpRot(r.hips, 0.16, 0.38 * s, 0, 0.54);
-          lerpRot(r.spine, 0.18, 0.54 * s, 0, 0.54);
-          lerpRot(r.lArm, -1.58 - ext * 0.14, -0.14, -0.18, 0.58);
-          lerpRot(r.lForearm, THREE.MathUtils.lerp(-1.28, -0.04, ext), 0, 0, 0.62);
-          lerpRot(r.rArm, -1.25, 0.25, 0.42, 0.50);
-          lerpRot(r.rForearm, -1.65, 0, 0, 0.50);
-          lerpRot(r.lLeg, -0.34, 0, 0.05, 0.5); lerpRot(r.lShin, 0.28, 0, 0, 0.5);
-          lerpRot(r.rLeg, 0.40, 0, -0.05, 0.5); lerpRot(r.rShin, 0.16, 0, 0, 0.5);
+          forceUpright(0.14);
+          r.hips.position.z = ext * 0.26;
+          lerpRot(r.hips, 0.12, 0.34 * s, 0, 0.54);
+          lerpRot(r.spine, 0.14, 0.42 * s, 0, 0.54);
+          lerpRot(r.lArm, -1.56 - ext * 0.08, 0, 0.22, 0.58);
+          lerpRot(r.lForearm, THREE.MathUtils.lerp(-1.22, -0.05, ext), 0, 0, 0.62);
+          lerpRot(r.rArm, -1.18, 0, -0.34, 0.50);
+          lerpRot(r.rForearm, -1.58, 0, 0, 0.50);
+          lerpRot(r.lLeg, -0.32, 0, 0.05, 0.5); lerpRot(r.lShin, 0.26, 0, 0, 0.5);
+          lerpRot(r.rLeg, 0.38, 0, -0.05, 0.5); lerpRot(r.rShin, 0.16, 0, 0, 0.5);
           break;
       }
 
@@ -1422,16 +1422,16 @@ export class CharacterController {
           const p = atkProg(ATTACK_DATA.LIGHT_2);
           const s = strikePulse(p, 0.22, 0.56);
           const ext = Math.max(0, s);
-          forceUpright(0.20);
-          r.hips.position.z = ext * 0.32;
-          lerpRot(r.hips, 0.18, -0.50 * s, 0, 0.54);
-          lerpRot(r.spine, 0.20, -0.76 * s, 0, 0.54);
-          lerpRot(r.rArm, -1.60 - ext * 0.14, 0.14, 0.22, 0.58);
-          lerpRot(r.rForearm, THREE.MathUtils.lerp(-1.38, -0.04, ext), 0, 0, 0.62);
-          lerpRot(r.lArm, -1.22, -0.25, -0.42, 0.50);
-          lerpRot(r.lForearm, -1.68, 0, 0, 0.50);
-          lerpRot(r.lLeg, 0.42, 0, 0.05, 0.5); lerpRot(r.lShin, 0.18, 0, 0, 0.5);
-          lerpRot(r.rLeg, -0.36, 0, -0.05, 0.5); lerpRot(r.rShin, 0.30, 0, 0, 0.5);
+          forceUpright(0.16);
+          r.hips.position.z = ext * 0.30;
+          lerpRot(r.hips, 0.14, -0.40 * s, 0, 0.54);
+          lerpRot(r.spine, 0.16, -0.48 * s, 0, 0.54);
+          lerpRot(r.rArm, -1.56 - ext * 0.08, 0, -0.22, 0.58);
+          lerpRot(r.rForearm, THREE.MathUtils.lerp(-1.28, -0.05, ext), 0, 0, 0.62);
+          lerpRot(r.lArm, -1.15, 0, 0.34, 0.50);
+          lerpRot(r.lForearm, -1.62, 0, 0, 0.50);
+          lerpRot(r.lLeg, 0.38, 0, 0.05, 0.5); lerpRot(r.lShin, 0.18, 0, 0, 0.5);
+          lerpRot(r.rLeg, -0.34, 0, -0.05, 0.5); lerpRot(r.rShin, 0.28, 0, 0, 0.5);
           break;
       }
 
@@ -1455,102 +1455,106 @@ export class CharacterController {
           break;
       }
 
-      // 4. Whipping Xenoverse 2 Roundhouse Kick
+      // 4. Crisp High Roundhouse Kick (clean hip pivot, zero pretzel twisting!)
       case CharacterState.ATTACK_LIGHT_4: {
           const p = atkProg(ATTACK_DATA.LIGHT_4);
           const isChamber = p < 0.24;
           const isSnap = p >= 0.24 && p < 0.66;
           const snapU = isSnap ? (p - 0.24) / 0.42 : p < 0.24 ? 0 : 1 - (p - 0.66) / 0.34 * 0.5;
           forceUpright(0.08);
-          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, isChamber ? 0.55 : 1.42 * snapU, 0.50);
-          lerpRot(r.spine, -0.18, -0.58 * snapU, -0.36 * snapU, 0.50);
-          lerpRot(r.lArm, -1.15, -0.25, -0.62, 0.48);
-          lerpRot(r.rArm, -0.75, 0.15, 0.72, 0.48);
-          lerpRot(r.lForearm, -1.35, 0, 0, 0.48);
-          lerpRot(r.rForearm, -1.25, 0, 0, 0.48);
-          lerpRot(r.rLeg, isChamber ? -1.48 : -2.02 * snapU, 0.25, -0.48 * snapU, 0.58);
-          lerpRot(r.rShin, isChamber ? 1.85 : 0.06, 0, 0, 0.60);
-          lerpRot(r.lLeg, 0.22, 0, 0, 0.5); lerpRot(r.lShin, 0.12, 0, 0, 0.5);
+          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, isChamber ? 0.35 : 0.64 * snapU, 0.50);
+          lerpRot(r.spine, -0.10, -0.34 * snapU, -0.18 * snapU, 0.50);
+          lerpRot(r.head, 0.04, -0.24 * snapU, 0, 0.50);
+          lerpRot(r.lArm, -1.05, 0, -0.46, 0.48);
+          lerpRot(r.rArm, -0.68, 0, 0.54, 0.48);
+          lerpRot(r.lForearm, -1.25, 0, 0, 0.48);
+          lerpRot(r.rForearm, -1.15, 0, 0, 0.48);
+          lerpRot(r.rLeg, isChamber ? -1.35 : -1.86 * snapU, 0.12, -0.26 * snapU, 0.58);
+          lerpRot(r.rShin, isChamber ? 1.65 : 0.08, 0, 0, 0.60);
+          lerpRot(r.lLeg, 0.18, 0, 0, 0.5); lerpRot(r.lShin, 0.12, 0, 0, 0.5);
           break;
       }
 
       // 5. Crisp 3-Hit Wing Chun Chain-Punch Rush (Left -> Right -> Left timed cleanly to the 3 hits!)
       case CharacterState.ATTACK_LIGHT_5: {
           const p = atkProg(ATTACK_DATA.LIGHT_5);
-          // Divide active rush into 3 clear distinct beats (0..0.33, 0.33..0.66, 0.66..1.0)
           const beat = Math.floor(Math.min(2, p * 3));
           const bp = (p * 3) % 1;
           const thrust = Math.sin(Math.min(1, bp / 0.85) * Math.PI);
           const leftLead = beat % 2 === 0;
-          forceUpright(0.20);
-          r.hips.position.z = 0.16 + thrust * 0.16;
-          lerpRot(r.hips, 0.16, leftLead ? 0.30 * thrust : -0.30 * thrust, 0, 0.44);
-          lerpRot(r.spine, 0.20, leftLead ? 0.48 * thrust : -0.48 * thrust, 0, 0.44);
+          forceUpright(0.16);
+          r.hips.position.z = 0.14 + thrust * 0.16;
+          lerpRot(r.hips, 0.12, leftLead ? 0.24 * thrust : -0.24 * thrust, 0, 0.44);
+          lerpRot(r.spine, 0.14, leftLead ? 0.36 * thrust : -0.36 * thrust, 0, 0.44);
           if (leftLead) {
-            lerpRot(r.lArm, -1.60, -0.1, -0.18, 0.48);
-            lerpRot(r.lForearm, THREE.MathUtils.lerp(-1.40, -0.05, thrust), 0, 0, 0.50);
-            lerpRot(r.rArm, -1.35, 0.22, 0.35, 0.42);
-            lerpRot(r.rForearm, -1.55, 0, 0, 0.42);
+            lerpRot(r.lArm, -1.56, 0, 0.22, 0.48);
+            lerpRot(r.lForearm, THREE.MathUtils.lerp(-1.35, -0.05, thrust), 0, 0, 0.50);
+            lerpRot(r.rArm, -1.25, 0, -0.32, 0.42);
+            lerpRot(r.rForearm, -1.50, 0, 0, 0.42);
           } else {
-            lerpRot(r.rArm, -1.60, 0.1, 0.18, 0.48);
-            lerpRot(r.rForearm, THREE.MathUtils.lerp(-1.40, -0.05, thrust), 0, 0, 0.50);
-            lerpRot(r.lArm, -1.35, -0.22, -0.35, 0.42);
-            lerpRot(r.lForearm, -1.55, 0, 0, 0.42);
+            lerpRot(r.rArm, -1.56, 0, -0.22, 0.48);
+            lerpRot(r.rForearm, THREE.MathUtils.lerp(-1.35, -0.05, thrust), 0, 0, 0.50);
+            lerpRot(r.lArm, -1.25, 0, 0.32, 0.42);
+            lerpRot(r.lForearm, -1.50, 0, 0, 0.42);
           }
-          lerpRot(r.lLeg, leftLead ? -0.32 : 0.36, 0, 0);
-          lerpRot(r.rLeg, leftLead ? 0.36 : -0.32, 0, 0);
+          lerpRot(r.lLeg, leftLead ? -0.28 : 0.32, 0, 0);
+          lerpRot(r.rLeg, leftLead ? 0.32 : -0.28, 0, 0);
           break;
       }
 
-      // 6. Xenoverse 2 Acrobatic Spinning Backflip Kick!
+      // 6. Rising Dragon Crescent Kick (NO absurd 360° flip — powerful soaring upward snap!)
       case CharacterState.ATTACK_LIGHT_6: {
           const p = atkProg(ATTACK_DATA.LIGHT_6);
-          const flipEase = 1 - Math.pow(1 - Math.min(1, p * 1.12), 2.4);
-          forceUpright(0.04);
-          r.hips.rotation.x = -flipEase * Math.PI * 2;
-          r.hips.position.y = 0.96 + Math.sin(p * Math.PI) * 0.42;
-          lerpRot(r.spine, -0.28, -0.22, 0, 0.48);
-          lerpRot(r.rLeg, -1.85, 0.12, -0.18, 0.54);
-          lerpRot(r.rShin, 0.10, 0, 0, 0.54);
-          lerpRot(r.lLeg, -0.65, 0, 0.15, 0.48);
-          lerpRot(r.lShin, 1.35, 0, 0, 0.48);
-          lerpRot(r.lArm, -0.95, -0.35, -0.75, 0.46);
-          lerpRot(r.rArm, -0.95, 0.35, 0.75, 0.46);
-          resetForearms();
+          const hop = Math.sin(p * Math.PI);
+          forceUpright(0.06);
+          r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, -0.24 * hop, 0.42);
+          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0.36 * hop, 0.42);
+          r.hips.position.y = 0.94 + hop * 0.46;
+          lerpRot(r.spine, -0.18 * hop, -0.22 * hop, 0, 0.48);
+          lerpRot(r.head, 0.16 * hop, 0, 0, 0.48);
+          lerpRot(r.rLeg, -1.96 * hop - 0.18, 0.08, -0.12, 0.56);
+          lerpRot(r.rShin, 0.08 + (1 - hop) * 0.45, 0, 0, 0.56);
+          lerpRot(r.lLeg, -0.45 * hop, 0, 0.12, 0.48);
+          lerpRot(r.lShin, 0.95 * hop, 0, 0, 0.48);
+          lerpRot(r.lArm, -0.78, 0, -0.58, 0.46);
+          lerpRot(r.rArm, -0.78, 0, 0.58, 0.46);
+          lerpRot(r.lForearm, -0.85, 0, 0, 0.46);
+          lerpRot(r.rForearm, -0.85, 0, 0, 0.46);
           break;
       }
 
-      // 7. Overhead Double Axe Handle Spike (dramatic overhead coil -> crushing vertical slam!)
+      // 7. Overhead Double Axe Handle Spike (capped natural forward lean -> crushing vertical slam!)
       case CharacterState.ATTACK_LIGHT_7: {
           const p = atkProg(ATTACK_DATA.LIGHT_7);
           const slam = p < 0.36 ? 0 : Math.min(1, (p - 0.36) / 0.28);
           const slamEase = 1 - Math.pow(1 - slam, 3);
-          forceUpright(0.12 + slamEase * 0.28);
-          lerpRot(r.hips, 0.08 + slamEase * 0.28, 0, 0, 0.42);
-          lerpRot(r.spine, -0.32 + slamEase * 1.05, 0, 0, 0.44);
-          const armX = THREE.MathUtils.lerp(-2.78, -0.58, slamEase);
-          lerpRot(r.lArm, armX, 0.18, 0.28, 0.44);
-          lerpRot(r.rArm, armX, -0.18, -0.28, 0.44);
-          lerpRot(r.lForearm, -0.32, 0, 0, 0.42);
-          lerpRot(r.rForearm, -0.32, 0, 0, 0.42);
-          lerpRot(r.lLeg, -0.46, 0, 0); lerpRot(r.rLeg, 0.46, 0, 0);
+          forceUpright(0.10 + slamEase * 0.16);
+          lerpRot(r.hips, 0.04 + slamEase * 0.16, 0, 0, 0.42);
+          lerpRot(r.spine, -0.22 + slamEase * 0.58, 0, 0, 0.44);
+          const armX = THREE.MathUtils.lerp(-2.72, -0.82, slamEase);
+          lerpRot(r.lArm, armX, 0, 0.28, 0.44);
+          lerpRot(r.rArm, armX, 0, -0.28, 0.44);
+          lerpRot(r.lForearm, -0.26, 0, 0, 0.42);
+          lerpRot(r.rForearm, -0.26, 0, 0, 0.42);
+          lerpRot(r.lLeg, -0.38, 0, 0); lerpRot(r.rLeg, 0.38, 0, 0);
           break;
       }
 
-      // 8. SUPER FINISHER: Flying Super Side Kick (chamber knee tight -> full horizontal blast!)
+      // 8. SUPER FINISHER: Flying Super Side Kick (chamber knee tight -> clean horizontal blast!)
       case CharacterState.ATTACK_FINISHER: {
           const p = atkProg(ATTACK_DATA.FINISHER);
           const chamber = p < 0.28;
           const kick = p >= 0.28 && p < 0.72 ? 1 - Math.pow(1 - (p - 0.28) / 0.44, 3) : p < 0.28 ? 0 : 1 - (p - 0.72) / 0.28 * 0.35;
-          forceUpright(0.10);
-          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 1.32, 0.38);
-          r.hips.position.z = kick * 0.32;
-          lerpRot(r.spine, -0.22 * kick, -1.05 * kick, -0.52 * kick, 0.40);
-          lerpRot(r.rLeg, chamber ? -1.65 : -2.35 * kick, 0.18, -0.22, 0.46);
-          lerpRot(r.rShin, chamber ? 1.95 : 0.05, 0, 0, 0.48);
-          lerpRot(r.lLeg, 0.45, 0, 0); lerpRot(r.lShin, 0.85 * kick, 0, 0);
-          lerpRot(r.lArm, -0.95, -0.15, -1.05, 0.38);
-          lerpRot(r.rArm, -0.95, 0.15, 0.95, 0.38);
+          forceUpright(0.08);
+          r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0.76 * kick, 0.42);
+          r.hips.position.z = kick * 0.30;
+          lerpRot(r.spine, -0.14 * kick, -0.44 * kick, -0.22 * kick, 0.42);
+          lerpRot(r.head, 0.06, -0.28 * kick, 0, 0.42);
+          lerpRot(r.rLeg, chamber ? -1.48 : -2.05 * kick, 0.12, -0.16, 0.48);
+          lerpRot(r.rShin, chamber ? 1.75 : 0.06, 0, 0, 0.48);
+          lerpRot(r.lLeg, 0.36, 0, 0); lerpRot(r.lShin, 0.62 * kick, 0, 0);
+          lerpRot(r.lArm, -0.78, 0, -0.76, 0.40);
+          lerpRot(r.rArm, -0.78, 0, 0.72, 0.40);
           resetForearms();
           break;
       }
@@ -1676,16 +1680,22 @@ export class CharacterController {
               lerpRot(r.lArm, 0.26, 0, -0.32, 0.30);
               resetLower();
           } else {
-              // Classic Kamehameha hip-cradle pullback!
-              forceUpright(0.12);
-              lerpRot(r.hips, 0.10, -0.65, 0, 0.32);
-              lerpRot(r.spine, 0.18, -0.55, 0, 0.32);
-              lerpRot(r.lArm, -0.45, 0.65, 0.92, 0.32);
-              lerpRot(r.rArm, -0.45, -0.65, -0.92, 0.32);
-              lerpRot(r.lForearm, -0.85, 0, 0, 0.32);
-              lerpRot(r.rForearm, -0.85, 0, 0, 0.32);
-              lerpRot(r.lLeg, -0.48, 0, 0.14); lerpRot(r.lShin, 0.56, 0, 0);
-              lerpRot(r.rLeg, 0.42, 0, -0.14); lerpRot(r.rShin, 0.22, 0, 0);
+              // ICONIC KAMEHAMEHA PREP: Twist torso sideways, BOTH hands cupped TOGETHER at -X hip!
+              const chargeJitter = Math.sin(this.frameTimer * 1.15) * 0.018;
+              forceUpright(0.10);
+              r.hips.position.y = 0.84 + chargeJitter;
+              lerpRot(r.hips, 0.10, -0.52, 0, 0.38);
+              lerpRot(r.spine, 0.14, -0.68, 0.06, 0.38);
+              lerpRot(r.head, -0.06, 0.88, 0, 0.42); // Eyes locked dead-on forward at opponent!
+              // Left arm (on -X hip side): pulled back & elbow bent upward beside hip
+              lerpRot(r.lArm, 0.28 + chargeJitter, 0, -0.20, 0.40);
+              lerpRot(r.lForearm, -1.32, 0, 0.18, 0.40);
+              // Right arm (on +X side): swung ACROSS belly so both palms cradle the sphere together!
+              lerpRot(r.rArm, -0.52 - chargeJitter, 0, -0.82, 0.40);
+              lerpRot(r.rForearm, -0.88, -0.18, -0.28, 0.40);
+              // Low grounded martial-arts charging stance
+              lerpRot(r.lLeg, -0.46, 0, -0.16, 0.34); lerpRot(r.lShin, 0.62, 0, 0, 0.34);
+              lerpRot(r.rLeg, 0.34, 0, 0.18, 0.34); lerpRot(r.rShin, 0.32, 0, 0, 0.34);
           }
           break;
       }
@@ -1719,24 +1729,31 @@ export class CharacterController {
               lerpRot(r.rArm, 0.52, 0, 1.18, 0.42);
               resetForearms();
           } else if (spStyle === 'FINAL_FLASH') {
-              // Massive straight double-palm slam with braced wide stance!
-              forceUpright(0.24);
-              r.hips.position.z = 0.26;
-              lerpRot(r.spine, 0.28, 0, 0, 0.45);
-              lerpRot(r.lArm, -1.56, 0.22, 0.14, 0.50);
-              lerpRot(r.rArm, -1.56, -0.22, -0.14, 0.50);
-              resetForearms();
+              // Massive straight double-palm slam with braced wide stance (XYZ Euler verified!)
+              forceUpright(0.18);
+              r.hips.position.z = 0.24;
+              lerpRot(r.spine, 0.20, 0, 0, 0.45);
+              lerpRot(r.head, -0.18, 0, 0, 0.45);
+              lerpRot(r.lArm, -1.56, 0, 0.24, 0.50);
+              lerpRot(r.rArm, -1.56, 0, -0.24, 0.50);
+              lerpRot(r.lForearm, -0.06, 0, 0, 0.50);
+              lerpRot(r.rForearm, -0.06, 0, 0, 0.50);
           } else {
-              forceUpright(0.22);
-              r.hips.position.z = 0.22;
-              lerpRot(r.hips, 0.18, 0, 0, 0.42);
-              lerpRot(r.spine, 0.24, 0, 0, 0.42);
-              lerpRot(r.lArm, -1.58, 0.48, 0.48, 0.45);
-              lerpRot(r.rArm, -1.58, -0.48, -0.48, 0.45);
-              resetForearms();
+              // ICONIC KAMEHAMEHA FIRE/CLASH: Both hands thrust TOGETHER dead center straight at beam origin!
+              const recoil = Math.sin(this.frameTimer * 1.4) * 0.015;
+              forceUpright(0.16);
+              r.hips.position.z = 0.20 + recoil;
+              lerpRot(r.hips, 0.14, 0, 0, 0.44);
+              lerpRot(r.spine, 0.18, 0, 0, 0.44);
+              lerpRot(r.head, -0.22, 0, 0, 0.44);
+              // Verified XYZ Euler: Rz(±0.42) brings arms inward to X=0, Rx(-1.56) points straight +Z!
+              lerpRot(r.lArm, -1.56 + recoil, 0, 0.42, 0.50);
+              lerpRot(r.rArm, -1.56 + recoil, 0, -0.42, 0.50);
+              lerpRot(r.lForearm, -0.08, 0, 0, 0.50);
+              lerpRot(r.rForearm, -0.08, 0, 0, 0.50);
           }
-          lerpRot(r.lLeg, -0.52, 0, 0.15); lerpRot(r.lShin, 0.32, 0, 0);
-          lerpRot(r.rLeg, 0.56, 0, -0.15); lerpRot(r.rShin, 0.20, 0, 0);
+          lerpRot(r.lLeg, -0.52, 0, -0.14); lerpRot(r.lShin, 0.34, 0, 0);
+          lerpRot(r.rLeg, 0.52, 0, 0.14); lerpRot(r.rShin, 0.24, 0, 0);
           break;
       }
       // Bespoke Rush Specials: Meteor Blow / UI Soaring Fist / Time Skip / Spirit Sword / Divine Lasso!
@@ -1913,12 +1930,14 @@ export class CharacterController {
               lerpRot(r.lArm, 0.55, 0, -0.45, 0.40);
               resetForearms();
           } else {
-              forceUpright(0.28);
-              r.hips.position.z = 0.26;
-              lerpRot(r.spine, 0.42, 0, 0, 0.42);
-              lerpRot(r.lArm, -1.48, 0.24, 0.22, 0.45);
-              lerpRot(r.rArm, -1.48, -0.24, -0.22, 0.45);
-              resetForearms();
+              forceUpright(0.22);
+              r.hips.position.z = 0.24;
+              lerpRot(r.spine, 0.28, 0, 0, 0.42);
+              lerpRot(r.head, -0.20, 0, 0, 0.42);
+              lerpRot(r.lArm, -1.52, 0, 0.28, 0.45);
+              lerpRot(r.rArm, -1.52, 0, -0.28, 0.45);
+              lerpRot(r.lForearm, -0.06, 0, 0, 0.45);
+              lerpRot(r.rForearm, -0.06, 0, 0, 0.45);
           }
           lerpRot(r.lLeg, -0.45, 0, 0); lerpRot(r.rLeg, 0.48, 0, 0);
           break;
@@ -1955,16 +1974,22 @@ export class CharacterController {
               }
               resetLower();
           } else {
-              // SSJ3 / SSB / MUI Dragon Fist: coiled roar -> soaring horizontal golden corkscrew punch!
+              // ICONIC DRAGON FIST: Rock-solid heroic aerodynamic forward punch straight into the dragon!
+              // (Eliminates absurd helicopter hips.rotation.z spin completely!)
               resetForearms();
-              r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.12, 0.48);
-              r.hips.rotation.z = this.frameTimer * 0.16;
-              lerpRot(r.spine, 0.12, 0, 0, 0.42);
-              lerpRot(r.head, -Math.PI / 2 + 0.22, 0, 0, 0.42);
-              lerpRot(r.rArm, -Math.PI / 2 - 0.1, 0, 0, 0.52);
-              lerpRot(r.lArm, 1.45, 0, -0.35, 0.46);
-              lerpRot(r.lLeg, 0.14, 0, -0.08, 0.42);
-              lerpRot(r.rLeg, -0.22, 0, 0.08, 0.42);
+              r.hips.rotation.x = THREE.MathUtils.lerp(r.hips.rotation.x, Math.PI / 2 - 0.16, 0.48);
+              r.hips.rotation.y = THREE.MathUtils.lerp(r.hips.rotation.y, 0, 0.48);
+              r.hips.rotation.z = THREE.MathUtils.lerp(r.hips.rotation.z, 0, 0.48);
+              lerpRot(r.spine, 0.08, -0.22, 0, 0.44);
+              lerpRot(r.head, -Math.PI / 2 + 0.26, 0.18, 0, 0.44);
+              // Right arm thrust straight forward punching directly through the golden dragon's jaws!
+              lerpRot(r.rArm, -Math.PI / 2 - 0.10, 0, -0.08, 0.56);
+              lerpRot(r.rForearm, -0.04, 0, 0, 0.56);
+              // Left arm swept aerodynamically back behind hip for ferocious silhouette!
+              lerpRot(r.lArm, 1.32, 0, -0.34, 0.46);
+              lerpRot(r.lForearm, -0.32, 0, 0, 0.46);
+              lerpRot(r.lLeg, 0.12, 0, -0.06, 0.42);
+              lerpRot(r.rLeg, -0.22, 0, 0.06, 0.42);
           }
           break;
       }

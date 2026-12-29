@@ -155,55 +155,149 @@ export function buildDeathBeamBolt(special: SpecialAttack): THREE.Group {
 
 export function buildDragonMesh(special: SpecialAttack): THREE.Group {
     const dragon = new THREE.Group();
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 30; i++) {
-        const t = i / 30;
-        const angle = t * Math.PI * 5.6;
-        const r = 0.55 + Math.sin(t * Math.PI) * 1.05;
-        pts.push(new THREE.Vector3(Math.cos(angle) * r, Math.sin(angle) * r, -7.2 + t * 9.2));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    dragon.add(new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 40, 0.36, 10, false),
-        new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
-    ));
-    dragon.add(new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 34, 0.14, 8, false),
-        new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false })
-    ));
-
-    // Detailed eastern dragon head (upper snout, open roaring jaw, swept antlers, glowing eyes)
-    const head = new THREE.Group();
-    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.1, 8), new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
-    snout.rotation.x = Math.PI / 2;
-    head.add(snout);
-
-    const jaw = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 6), new THREE.MeshBasicMaterial({ color: special.colorMain, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-    jaw.rotation.set(Math.PI / 2 + 0.35, 0, 0);
-    jaw.position.set(0, -0.35, -0.15);
-    head.add(jaw);
-
-    const hornGeo = new THREE.ConeGeometry(0.13, 1.45, 6);
-    const hornMat = new THREE.MeshBasicMaterial({ color: special.colorCore, blending: THREE.AdditiveBlending, depthWrite: false });
-    [-0.4, 0.4].forEach(hx => {
-        const h = new THREE.Mesh(hornGeo, hornMat);
-        h.position.set(hx, 0.56, -0.55);
-        h.rotation.set(-0.82, 0, hx > 0 ? -0.38 : 0.38);
-        head.add(h);
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-        eye.position.set(hx * 0.72, 0.22, 0.18);
-        head.add(eye);
+    const outerMat = new THREE.MeshBasicMaterial({
+        color: special.colorMain,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    const bodyMat = new THREE.MeshBasicMaterial({
+        color: special.colorMain,
+        transparent: true,
+        opacity: 0.94,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    const coreMat = new THREE.MeshBasicMaterial({
+        color: special.colorCore,
+        transparent: true,
+        opacity: 0.98,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    const whiteMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.98,
     });
 
-    // Radiant mane collar
-    const mane = new THREE.Mesh(
-        new THREE.TorusGeometry(0.75, 0.14, 6, 12),
-        new THREE.MeshBasicMaterial({ color: special.colorCore, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    mane.position.z = -0.7;
-    head.add(mane);
+    // Majestic undulating serpentine dragon body trailing straight back behind the punch!
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 32; i++) {
+        const t = i / 32;
+        const wave = t * Math.PI * 3.4;
+        const r = (1 - t * 0.25) * 0.78 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+        pts.push(new THREE.Vector3(Math.cos(wave) * r, Math.sin(wave) * r * 0.65, -9.8 + t * 12.2));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
 
-    head.position.set(0, 0, 2.5);
+    // 3-layer glowing golden body silhouette (blazing outer aura -> vivid gold -> white-hot spine core)
+    dragon.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.72, 10, false), outerMat));
+    dragon.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.44, 10, false), bodyMat));
+    dragon.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 38, 0.19, 8, false), coreMat));
+
+    // Sculpted jagged golden dorsal ridge spines marching all along the dragon's back!
+    const finGeo = new THREE.ConeGeometry(0.18, 0.85, 4);
+    for (let i = 2; i <= 26; i += 2) {
+        const t = i / 30;
+        const p = curve.getPoint(t);
+        const fin = new THREE.Mesh(finGeo, coreMat);
+        fin.position.set(p.x, p.y + 0.52, p.z);
+        fin.rotation.x = -0.58;
+        fin.scale.set(0.55, 0.75 + t * 0.45, 1.0);
+        dragon.add(fin);
+    }
+
+    // Spectacular roaring Eastern Shenron Dragon Head!
+    const head = new THREE.Group();
+
+    // Broad armored upper snout + bridge ridge
+    const upperJaw = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.58, 2.35), bodyMat);
+    upperJaw.position.set(0, 0.34, 0.45);
+    head.add(upperJaw);
+    const snoutTip = new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.25, 6), coreMat);
+    snoutTip.rotation.x = Math.PI / 2;
+    snoutTip.scale.set(1.0, 1.0, 0.55);
+    snoutTip.position.set(0, 0.30, 1.85);
+    head.add(snoutTip);
+
+    // Wide-open roaring lower jaw!
+    const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.34, 1.95), bodyMat);
+    lowerJaw.position.set(0, -0.46, 0.25);
+    lowerJaw.rotation.x = 0.42;
+    head.add(lowerJaw);
+
+    // Blazing white-hot energy core bursting inside the roaring jaws!
+    const mouthCore = new THREE.Mesh(new THREE.SphereGeometry(0.56, 12, 10), coreMat);
+    mouthCore.position.set(0, -0.05, 0.65);
+    head.add(mouthCore);
+
+    // Gleaming sharp fangs (4 upper, 2 lower)!
+    const fangGeo = new THREE.ConeGeometry(0.09, 0.38, 4);
+    [-0.42, -0.18, 0.18, 0.42].forEach((fx) => {
+        const f = new THREE.Mesh(fangGeo, whiteMat);
+        f.position.set(fx, -0.06, fx === -0.42 || fx === 0.42 ? 1.12 : 1.38);
+        f.rotation.x = Math.PI;
+        head.add(f);
+    });
+    [-0.32, 0.32].forEach((fx) => {
+        const lf = new THREE.Mesh(fangGeo, whiteMat);
+        lf.position.set(fx, -0.32, 0.92);
+        lf.rotation.x = 0.3;
+        head.add(lf);
+    });
+
+    // Swept branching golden antlers + fierce glowing white/red slit eyes + long flowing whiskers!
+    const hornGeo = new THREE.ConeGeometry(0.15, 2.25, 6);
+    [-1, 1].forEach((side) => {
+        // Primary swept antler
+        const antler = new THREE.Mesh(hornGeo, coreMat);
+        antler.position.set(side * 0.54, 1.05, -0.68);
+        antler.rotation.set(-0.92, 0, side * -0.42);
+        head.add(antler);
+        // Secondary antler fork prong
+        const prong = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.95, 5), coreMat);
+        prong.position.set(side * 0.88, 1.24, -1.05);
+        prong.rotation.set(-0.45, 0, side * -0.82);
+        head.add(prong);
+        // Fierce blazing eye
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 8), whiteMat);
+        eye.position.set(side * 0.48, 0.56, 0.52);
+        eye.scale.set(0.85, 0.72, 1.25);
+        head.add(eye);
+        // Long undulating golden Eastern dragon whisker curving backward!
+        const wCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(side * 0.52, 0.24, 1.52),
+            new THREE.Vector3(side * 1.15, 0.08, 0.65),
+            new THREE.Vector3(side * 1.55, 0.36, -0.75),
+            new THREE.Vector3(side * 1.32, 0.12, -2.05),
+        ]);
+        head.add(new THREE.Mesh(new THREE.TubeGeometry(wCurve, 14, 0.06, 5, false), coreMat));
+    });
+
+    // Flared blazing starburst mane collar framing the roaring dragon head!
+    const maneHalo = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.22, 8, 14), outerMat);
+    maneHalo.position.z = -0.65;
+    head.add(maneHalo);
+    const spikeGeo = new THREE.ConeGeometry(0.24, 1.35, 4);
+    for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const mSpike = new THREE.Mesh(spikeGeo, i % 2 === 0 ? coreMat : bodyMat);
+        mSpike.position.set(Math.cos(a) * 1.18, Math.sin(a) * 1.18, -0.75);
+        mSpike.rotation.set(-0.35, 0, a - Math.PI / 2);
+        head.add(mSpike);
+    }
+
+    // Twin surging golden dragon fore-claws flanking chest!
+    [-1, 1].forEach((side) => {
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.35, 5), bodyMat);
+        claw.position.set(side * 1.15, -0.58, 0.15);
+        claw.rotation.set(Math.PI / 2 - 0.18, side * -0.25, 0);
+        dragon.add(claw);
+    });
+
+    head.position.set(0, 0.05, 2.75);
     dragon.add(head);
     return dragon;
 }

@@ -825,3 +825,114 @@ export function getBuuBeltTexture(): THREE.CanvasTexture {
   texCache.set(key, tex);
   return tex;
 }
+
+/**
+ * Crisp horizontal ribbed bio-segment texture for Frieza 1st-3rd pink limbs, Mecha orange panels, and Cell segments.
+ */
+export function getRibbedLimbTexture(baseHex: number, ribHex?: number): THREE.CanvasTexture {
+  const darkHex = ribHex ?? 0x000000;
+  const key = `ribbed_v1_${baseHex}_${darkHex}`;
+  const cached = texCache.get(key);
+  if (cached) return cached;
+
+  const s = 64;
+  const [canvas, ctx] = makeCanvas(s, s, false);
+  const base = hexCss(baseHex);
+  const groove = ribHex !== undefined ? hexCss(ribHex) : shade(baseHex, 0.72, 0.9);
+  const hi = shade(baseHex, 1.14, -0.05);
+
+  px(ctx, 0, 0, s, s, base);
+  for (let y = 0; y < s; y += 8) {
+    px(ctx, 0, y, s, 2, hi);
+    px(ctx, 0, y + 6, s, 2, groove);
+  }
+  // Subtle vertical specular highlight band
+  px(ctx, 24, 0, 14, s, shade(baseHex, 1.09, -0.05));
+  for (let y = 6; y < s; y += 8) {
+    px(ctx, 0, y, s, 2, groove);
+  }
+
+  const tex = finalizePixelTexture(canvas);
+  texCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Organic spotted Cell / Cell Jr. carapace texture matching the reference sheet.
+ */
+export function getCellSpotTexture(baseHex: number, spotHex = 0x161b12): THREE.CanvasTexture {
+  const key = `cellspot_v1_${baseHex}_${spotHex}`;
+  const cached = texCache.get(key);
+  if (cached) return cached;
+
+  const s = 96;
+  const [canvas, ctx] = makeCanvas(s, s, false);
+  ctx.fillStyle = hexCss(baseHex);
+  ctx.fillRect(0, 0, s, s);
+  // Subtle vertical armor shading
+  ctx.fillStyle = shade(baseHex, 0.86, 0.5);
+  ctx.fillRect(0, 0, 12, s);
+  ctx.fillRect(s - 12, 0, 12, s);
+  ctx.fillStyle = shade(baseHex, 1.10, -0.08);
+  ctx.fillRect(30, 0, 26, s);
+
+  const spots = [
+    [16, 14, 7, 5], [46, 10, 6, 8], [76, 18, 8, 5],
+    [28, 36, 9, 6], [62, 34, 7, 7], [86, 46, 6, 8],
+    [12, 58, 7, 6], [42, 62, 8, 5], [72, 68, 9, 6],
+    [26, 82, 6, 6], [56, 84, 7, 5], [84, 86, 5, 5],
+  ];
+  ctx.fillStyle = hexCss(spotHex);
+  for (const [cx, cy, rx, ry] of spots) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, (cx + cy) % 3 === 0 ? 0.3 : -0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = finalizeSmoothTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  texCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * Steel-silver cyborg torso/abdomen texture with riveted orange ribbed panels for Mecha Frieza.
+ */
+export function getMechaPanelTexture(metalHex = 0xa8b4c4, orangeHex = 0xe07828): THREE.CanvasTexture {
+  const key = `mecha_v1_${metalHex}_${orangeHex}`;
+  const cached = texCache.get(key);
+  if (cached) return cached;
+
+  const s = 96;
+  const [canvas, ctx] = makeCanvas(s, s, false);
+  ctx.fillStyle = hexCss(metalHex);
+  ctx.fillRect(0, 0, s, s);
+  // Orange ribbed cybernetic mid-panels
+  ctx.fillStyle = hexCss(orangeHex);
+  ctx.fillRect(16, 44, 64, 42);
+  ctx.fillStyle = shade(orangeHex, 0.72, 0.8);
+  for (let y = 50; y <= 82; y += 8) {
+    ctx.fillRect(16, y, 64, 3);
+  }
+  // Center vertical metallic rib
+  ctx.fillStyle = hexCss(metalHex);
+  ctx.fillRect(43, 42, 10, 46);
+  // Dark bolted panel seam lines
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, s - 8, 36);
+  ctx.strokeRect(16, 44, 64, 42);
+  // Rivets
+  ctx.fillStyle = '#475569';
+  [[10, 12], [86, 12], [10, 32], [86, 32], [22, 48], [74, 48], [22, 82], [74, 82]].forEach(([rx, ry]) => {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  const tex = finalizeSmoothTexture(canvas);
+  texCache.set(key, tex);
+  return tex;
+}
+

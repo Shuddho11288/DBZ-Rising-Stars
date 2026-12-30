@@ -134,6 +134,16 @@ export class GameEngine {
   private envTime: number = 0;
   private hitstopTimer: number = 0;
   private cameraFovTarget: number = 60;
+  private smoothCamDist: number = 7.4;
+  private smoothSideBias: number = 1.15;
+  private smoothHeightOffset: number = 2.35;
+  private smoothCamYaw: number = 0;
+  private smoothCamY: number = 2.35;
+  private smoothLookAt: THREE.Vector3 = new THREE.Vector3();
+  private cameraInitialized: boolean = false;
+  private smoothDirBack: THREE.Vector3 = new THREE.Vector3(0, 0, 1);
+  private playerHitGraceTimer: number = 0;
+  private lastShakeOffset: THREE.Vector3 = new THREE.Vector3();
   private vanishCooldown: number = 0;
   private aiVanishCooldown: number = 0;
   private aiMode: 'PRESSURE' | 'CIRCLE' | 'POKE' | 'RECOVER' = 'CIRCLE';
@@ -1014,6 +1024,19 @@ export class GameEngine {
       this.cameraShake = 0;
       this.cameraFovTarget = 60;
       this.camera.fov = 60;
+      this.smoothCamDist = 7.4;
+      this.smoothSideBias = 1.15;
+      this.smoothHeightOffset = 2.35;
+      const initDx = this.player.position.x - this.enemy.position.x;
+      const initDz = this.player.position.z - this.enemy.position.z;
+      this.smoothCamYaw = Math.atan2(initDx, initDz);
+      this.smoothCamY = this.player.position.y + 2.35;
+      this.smoothDirBack.set(Math.sin(this.smoothCamYaw), 0, Math.cos(this.smoothCamYaw));
+      this.smoothLookAt.copy(this.player.position).lerp(this.enemy.position, 0.48);
+      this.smoothLookAt.y += 1.18;
+      this.cameraInitialized = false;
+      this.playerHitGraceTimer = 0;
+      this.lastShakeOffset.set(0, 0, 0);
       this.camera.updateProjectionMatrix();
       this.hitstopTimer = 0;
       this.vanishCooldown = 0;
@@ -1373,6 +1396,13 @@ export class GameEngine {
                 this.createVanishBurst(dest.clone().add(new THREE.Vector3(0, 1.05, 0)), flightDir.clone().negate(), isFinal ? 0xfde047 : 0x38bdf8);
                 this.createSonicBoomRing(dest.clone().add(new THREE.Vector3(0, 1.05, 0)), flightDir.clone().negate(), isFinal ? 0xfacc15 : auraCol, 1.45);
 
+                // Snap orbital camera cleanly behind player's new back (zero sideways swing!)
+                this.smoothCamYaw = Math.atan2(p.position.x - e.position.x, p.position.z - e.position.z);
+                this.smoothDirBack.set(Math.sin(this.smoothCamYaw), 0, Math.cos(this.smoothCamYaw));
+                this.smoothCamY = Math.max(this.calculateTerrainHeight(dest.x, dest.z) + 1.25, p.position.y + 2.45);
+                this.smoothLookAt.copy(p.position).lerp(e.position, 0.48);
+                this.smoothLookAt.y += 1.2;
+
                 seq.phase = 'WAITING';
                 seq.timer = 0;
                 seq.minWait = isFinal ? 0.68 : 0.58;
@@ -1539,6 +1569,7 @@ export class GameEngine {
 
         this.updateContactShadows(playerGround, enemyGround);
         this.checkEnvironmentCollisions(dt);
+        this.resolveFighterSeparation();
         this.enforceMapBoundaries();
 
         // Spawn crisp fading anime afterimages (extra trails for UI Goku, Beast Gohan, Hit, Whis, Fusions, Black Frieza!)
@@ -2044,6 +2075,25 @@ export class GameEngine {
       this.performSpecialBySpec(this.player, this.enemy, spec, effectiveCost);
   }
 
+  private clampDestToPlayerFrontHemisphere(dest: THREE.Vector3, target: CharacterController, maxHalfAngleRad = Math.PI * 0.30) {
+      if (target !== this.player) return;
+      const frontX = -this.smoothDirBack.x;
+      const frontZ = -this.smoothDirBack.z;
+      if (frontX * frontX + frontZ * frontZ < 0.0001) return;
+      const frontAngle = Math.atan2(frontX, frontZ);
+      const ox = dest.x - target.position.x;
+      const oz = dest.z - target.position.z;
+      const r = Math.max(2.2, Math.hypot(ox, oz));
+      let delta = Math.atan2(ox, oz) - frontAngle;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      if (Math.abs(delta) > maxHalfAngleRad) {
+          delta = Math.sign(delta) * maxHalfAngleRad;
+          dest.x = target.position.x + Math.sin(frontAngle + delta) * r;
+          dest.z = target.position.z + Math.cos(frontAngle + delta) * r;
+      }
+  }
+
   private performVanish(char: CharacterController, dir: THREE.Vector3 | null, target: CharacterController | null) {
       const origin = char.position.clone();
       const dest = origin.clone();
@@ -2057,7 +2107,17 @@ export class GameEngine {
           const dist = toTarget.length();
           if (dist <= 15) {
               const targetFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(target.mesh.quaternion).normalize();
-              dest.copy(target.position).addScaledVector(targetFwd, -2.6);
+              if (char === this.enemy && target === this.player) {
+                  // Flank diagonally front-side so AI vanish strikes stay dramatic without flipping the player to face the camera
+                  const side = new THREE.Vector3(-targetFwd.z, 0, targetFwd.x);
+                  const sideSign = Math.random() < 0.5 ? 1 : -1;
+                  dest.copy(target.position)
+                      .addScaledVector(targetFwd, 1.15)
+                      .addScaledVector(side, sideSign * 2.35);
+                  this.clampDestToPlayerFrontHemisphere(dest, target);
+              } else {
+                  dest.copy(target.position).addScaledVector(targetFwd, -2.6);
+              }
               dest.y = Math.max(dest.y, target.position.y);
           } else {
               dest.addScaledVector(toTarget.normalize(), 6.5);
@@ -2380,7 +2440,9 @@ export class GameEngine {
               if (r < ai.attackChance) {
                   this.soundManager.playLightAttack();
                   p.setState(CharacterState.ATTACK_LIGHT_1);
-                  p.velocity.copy(dirToPlayer.multiplyScalar(22));
+                  if (dist > 2.2) {
+                      p.velocity.copy(dirToPlayer.multiplyScalar(22));
+                  }
               } else if (r < ai.attackChance + ai.heavyChance) {
                   p.unblockableTelegraph = 0.42;
                   this.soundManager.playHeavyAttack();
@@ -2395,6 +2457,87 @@ export class GameEngine {
               }
           }
       }
+  }
+
+  private resolveFighterSeparation() {
+      if (!this.player || !this.enemy || this.beamClash) return;
+      const p = this.player;
+      const e = this.enemy;
+      if (p.isDead || e.isDead) return;
+
+      const pScale = p.mesh.scale.x || 1;
+      const eScale = e.mesh.scale.x || 1;
+      const vertLimit = Math.max(2.15, (pScale + eScale) * 1.1);
+      if (Math.abs(p.position.y - e.position.y) > vertLimit) return;
+
+      const dx = e.position.x - p.position.x;
+      const dz = e.position.z - p.position.z;
+      const distSq = dx * dx + dz * dz;
+      const minDist = Math.max(1.85, (pScale + eScale) * 0.92);
+      if (distSq >= minDist * minDist) return;
+
+      const dist = Math.sqrt(distSq);
+      let nx: number;
+      let nz: number;
+      if (dist > 0.001) {
+          nx = dx / dist;
+          nz = dz / dist;
+      } else {
+          // Exact overlap fallback: push opponent toward player's front so they never pop out behind the camera
+          const fx = -this.smoothDirBack.x;
+          const fz = -this.smoothDirBack.z;
+          const fl = Math.hypot(fx, fz);
+          nx = fl > 0.001 ? fx / fl : 0;
+          nz = fl > 0.001 ? fz / fl : -1;
+      }
+
+      const overlap = minDist - dist;
+      const isStationaryState = (s: CharacterState) =>
+          s === CharacterState.HIT_STUN ||
+          s === CharacterState.GUARD ||
+          s === CharacterState.BEAM_PREP ||
+          s === CharacterState.BEAM_FIRE ||
+          s === CharacterState.KI_CHARGE;
+      const pAnchored = isStationaryState(p.state);
+      const eAnchored = isStationaryState(e.state);
+
+      let pShare = 0.5;
+      let eShare = 0.5;
+      if (pAnchored && !eAnchored) {
+          pShare = 0.0;
+          eShare = 1.0;
+      } else if (eAnchored && !pAnchored) {
+          pShare = 1.0;
+          eShare = 0.0;
+      }
+
+      p.position.x -= nx * overlap * pShare;
+      p.position.z -= nz * overlap * pShare;
+      e.position.x += nx * overlap * eShare;
+      e.position.z += nz * overlap * eShare;
+
+      // Cancel inward relative horizontal velocity so neither fighter drills through the other
+      const relVx = e.velocity.x - p.velocity.x;
+      const relVz = e.velocity.z - p.velocity.z;
+      const inward = relVx * nx + relVz * nz;
+      if (inward < 0) {
+          p.velocity.x += nx * inward * pShare;
+          p.velocity.z += nz * inward * pShare;
+          e.velocity.x -= nx * inward * eShare;
+          e.velocity.z -= nz * inward * eShare;
+      }
+
+      // Keep grounded fighters above slopes after lateral push and sync meshes immediately
+      if (p.isGrounded) {
+          const pg = this.calculateTerrainHeight(p.position.x, p.position.z);
+          if (p.position.y < pg) p.position.y = pg;
+      }
+      if (e.isGrounded) {
+          const eg = this.calculateTerrainHeight(e.position.x, e.position.z);
+          if (e.position.y < eg) e.position.y = eg;
+      }
+      p.mesh.position.copy(p.position);
+      e.mesh.position.copy(e.position);
   }
 
   private checkEnvironmentCollisions(dt: number) {
@@ -2784,6 +2927,8 @@ export class GameEngine {
                   this.spawnAfterimage(char);
                   this.createVanishBurst(oldPos, dir, trailColor ?? special.colorMain);
                   const dest = target.position.clone().addScaledVector(dir, distBack);
+                  // Keep enemy rush teleports in front-left/right/center of the player so the camera never shows the player's front face
+                  this.clampDestToPlayerFrontHemisphere(dest, target);
                   dest.y = Math.max(this.calculateTerrainHeight(dest.x, dest.z), target.position.y + heightOffset);
                   char.position.copy(dest);
                   char.velocity.set(0, 0, 0);
@@ -2895,6 +3040,9 @@ export class GameEngine {
       if (animStyle === 'SPECIAL_BEAM_CANNON') {
           addChargeOrb(0.28, 1.56, 0.34, 0.32, special.colorMain);
           addChargeOrb(0.28, 1.56, 0.34, 0.16, special.colorCore);
+      } else if (animStyle === 'DEATH_BEAM') {
+          addChargeOrb(0.22, 1.38, 0.68, 0.12, special.colorMain);
+          addChargeOrb(0.22, 1.38, 0.68, 0.06, special.colorCore);
       } else if (animStyle === 'FINAL_FLASH') {
           // Two electric pulsing spheres on BOTH outstretched T-pose palms!
           addChargeOrb(-1.12, 1.24, 0.18, 0.42, special.colorMain);
@@ -2941,7 +3089,7 @@ export class GameEngine {
           this.cameraShake = Math.max(this.cameraShake, animStyle === 'FINAL_FLASH' ? 1.35 : 0.9);
           this.cameraFovTarget = animStyle === 'FINAL_FLASH' ? 71 : 67;
 
-          const isThinRodBeam = /dodon|death beam|ice ray|darkness eye/i.test(special.name);
+          const isThinRodBeam = /dodon|death beam|ice ray|darkness eye|snipe|eye laser|capsule laser|spiral hell/i.test(special.name);
           const beamGroup = isThinRodBeam
               ? buildCustomBeam({
                   colorMain: special.colorMain,
@@ -2975,6 +3123,12 @@ export class GameEngine {
   }
 
   private performDeathBeam(char: CharacterController, target: CharacterController | null, special: SpecialAttack) {
+      const nLower = special.name.toLowerCase();
+      const isMultiShot = /barrage|dual|triple|volley/i.test(nLower);
+      if (!isMultiShot) {
+          this.performBeamSpecial(char, target, special, 'DEATH_BEAM');
+          return;
+      }
       char.setState(CharacterState.BEAM_PREP);
       this.soundManager.playCharge();
       const shots = 3;
@@ -3198,17 +3352,23 @@ export class GameEngine {
               if (!target || target.isDead || char.state !== CharacterState.SPECIAL_RUSH) return;
               const angle = (i / strikes) * Math.PI * 2;
               const pos = target.position.clone().add(new THREE.Vector3(Math.cos(angle) * 2.5, 0, Math.sin(angle) * 2.5));
+              this.clampDestToPlayerFrontHemisphere(pos, target);
               this.spawnAfterimage(char);
               char.position.copy(pos);
               char.mesh.position.copy(pos);
-              char.mesh.lookAt(target.position);
+              const lookTargetPos = target.position.clone();
+              lookTargetPos.y = pos.y;
+              char.mesh.lookAt(lookTargetPos);
               const isFinal = i === strikes - 1;
               this.soundManager.playHit(isFinal);
               this.createImpactEffect(target.position.clone().add(new THREE.Vector3(0, 1.15, 0)), special.colorMain, isFinal);
               if (isFinal) {
                   this.slowMoFactor = 1.0;
                   this.slowMoTimer = 0;
-                  target.takeDamage(dmgPerHit * 1.45, target.position.clone().sub(char.position).normalize().multiplyScalar(48).add(new THREE.Vector3(0, 5.0, 0)), 62);
+                  const kbDir = target.position.clone().sub(char.position);
+                  if (kbDir.lengthSq() < 0.0001) kbDir.set(0, 0, -1);
+                  else kbDir.normalize();
+                  target.takeDamage(dmgPerHit * 1.45, kbDir.multiplyScalar(48).add(new THREE.Vector3(0, 5.0, 0)), 62);
                   this.cameraShake = 1.8;
               } else {
                   target.takeDamage(dmgPerHit * 0.85, new THREE.Vector3(0, 0.2, 0), 34);
@@ -3265,6 +3425,7 @@ export class GameEngine {
           const toDef = target.position.clone().sub(char.position);
           const dir = toDef.lengthSq() > 0.01 ? toDef.normalize() : new THREE.Vector3(0, 0, -1);
           const snapPos = target.position.clone().addScaledVector(dir, -2.5);
+          this.clampDestToPlayerFrontHemisphere(snapPos, target);
           this.spawnAfterimage(char);
           this.createVanishBurst(char.position.clone().add(new THREE.Vector3(0, 1.0, 0)), dir, special.colorMain);
           char.position.copy(snapPos);
@@ -4004,6 +4165,10 @@ export class GameEngine {
           return;
       }
 
+      // Undo previous frame's visual shake offset so shaking never accumulates or shifts camera distance!
+      this.camera.position.sub(this.lastShakeOffset);
+      this.lastShakeOffset.set(0, 0, 0);
+
       if (this.beamClash) {
           const time = Date.now() * 0.0008;
           const focus = this.beamClashOrb ? this.beamClashOrb.position : center;
@@ -4021,75 +4186,159 @@ export class GameEngine {
               this.camera.lookAt(focus);
           }
       } else {
-          // Closer dynamic over-the-shoulder DBZ: Kakarot camera framing!
+          // Orbital DBZ over-the-shoulder camera:
+          // Uses pure horizontal yaw + constant radius orbiting around the player so:
+          //  - knockback NEVER blasts the player past the camera (no front-face stare!)
+          //  - aerial melee pursuit NEVER tilts/flips the right vector
+          //  - side swaps & vanishes smoothly orbit outside the shoulder instead of cutting through the chest
+          //  - Z-Vanish Follow-Up / Pursuit locks cleanly to seq.camSideSign
+          const shortestAngleDelta = (from: number, to: number) => {
+              let d = to - from;
+              while (d > Math.PI) d -= Math.PI * 2;
+              while (d < -Math.PI) d += Math.PI * 2;
+              return d;
+          };
+
           const isCharging = this.player.state === CharacterState.KI_CHARGE || this.player.state === CharacterState.TRANSFORM;
           const isDramatic = this.player.state === CharacterState.DRAGON_FIST || this.player.state === CharacterState.SPECIAL_SPHERE_PREP || this.player.state === CharacterState.BEAM_PREP;
           const isCloseMelee = this.player.state >= CharacterState.ATTACK_LIGHT_1 && this.player.state <= CharacterState.ATTACK_HEAVY;
-          const isPlayerHit = this.player.state === CharacterState.HIT_STUN || this.player.state === CharacterState.KNOCKBACK;
+          const isPursuitDash = this.player.isZBurstDashing;
+          const rawPlayerHit = this.player.state === CharacterState.HIT_STUN || this.player.state === CharacterState.KNOCKBACK;
 
-          const toPlayer = this.player.position.clone().sub(this.enemy.position);
-          const dist = Math.max(0.01, toPlayer.length());
-          const dirBack = toPlayer.divideScalar(dist); // Vector pointing from enemy through player behind camera
-          const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dirBack).normalize();
+          if (rawPlayerHit) {
+              // Hold gentle pullback briefly across multi-hit combos so camera never yo-yos between hits!
+              this.playerHitGraceTimer = 0.45;
+              this.cameraFovTarget = 60;
+          } else if (this.playerHitGraceTimer > 0) {
+              this.playerHitGraceTimer = Math.max(0, this.playerHitGraceTimer - (1 / 60));
+          }
+          const isPlayerHit = rawPlayerHit || this.playerHitGraceTimer > 0;
 
-          // Pull back comfortably whenever player is getting hit so camera never slams into shoulders/back!
-          const camDist = isPlayerHit
-              ? Math.max(8.4, Math.min(12.2, dist * 0.60 + 5.6))
-              : isDramatic
-                  ? 7.0
-                  : isCharging
-                      ? 6.2
+          const dx = this.player.position.x - this.enemy.position.x;
+          const dz = this.player.position.z - this.enemy.position.z;
+          const horizDist = Math.hypot(dx, dz);
+          const dist = this.player.position.distanceTo(this.enemy.position);
+
+          // Pure horizontal target yaw (ALWAYS directly behind player's back facing enemy — never sideways or snapping!)
+          let desiredYaw = this.smoothCamYaw;
+          if (horizDist > 2.2) {
+              desiredYaw = Math.atan2(dx, dz);
+          }
+
+          if (!this.cameraInitialized) {
+              this.smoothCamYaw = desiredYaw;
+              this.smoothCamY = this.player.position.y + 2.35;
+              this.smoothLookAt.copy(this.player.position).lerp(this.enemy.position, 0.48);
+              this.smoothLookAt.y += 1.18;
+              this.cameraInitialized = true;
+          }
+
+          const yawDelta = shortestAngleDelta(this.smoothCamYaw, desiredYaw);
+          const isVanishIntercept = !!this.pendingVanishSeq && this.pendingVanishSeq.phase !== 'DEPART';
+
+          // Strictly rate-limit camera angular velocity so damage hits and crossovers NEVER cause instant angle snaps!
+          const yawLerp = isPlayerHit
+              ? 0.08
+              : isVanishIntercept
+                  ? 0.16
+                  : isPursuitDash
+                      ? 0.14
                       : isCloseMelee
-                          ? 5.6
-                          : Math.max(5.8, Math.min(10.8, dist * 0.56 + 3.6));
+                          ? 0.12
+                          : 0.11;
+          const maxYawStep = isPlayerHit ? 0.065 : isVanishIntercept ? 0.13 : 0.11;
+          const rawStep = yawDelta * yawLerp;
+          this.smoothCamYaw += THREE.MathUtils.clamp(rawStep, -maxYawStep, maxYawStep);
+          this.smoothDirBack.set(Math.sin(this.smoothCamYaw), 0, Math.cos(this.smoothCamYaw));
+          const dirBack = this.smoothDirBack;
+          const right = new THREE.Vector3(dirBack.z, 0, -dirBack.x);
 
-          // Over-the-shoulder lateral bias so player's sculpted baggy gi + flame crown anchor lower-left
-          // and opponent hovers clearly ahead in upper-right third
-          const sideBias = isDramatic && this.player.state === CharacterState.SPECIAL_SPHERE_PREP
-              ? 3.4
+          // Steady, comfortable distance & shoulder bias (zero jarring zooms on damage or pursuit)
+          const targetCamDist = isVanishIntercept
+              ? 8.4
               : isPlayerHit
-                  ? 1.75
-                  : isCharging
-                      ? 0.95
-                      : isCloseMelee
-                          ? 0.95
-                          : 1.15;
+                  ? Math.max(7.2, Math.min(10.0, dist * 0.44 + 5.8))
+                  : isDramatic
+                      ? 7.5
+                      : isCharging
+                          ? 6.7
+                          : isPursuitDash
+                              ? Math.max(7.2, Math.min(9.4, dist * 0.28 + 6.2))
+                              : isCloseMelee
+                                  ? 6.5
+                                  : Math.max(6.5, Math.min(10.4, dist * 0.48 + 4.5));
 
-          const heightOffset = isPlayerHit
-              ? 2.85
-              : isDramatic
-                  ? 2.8
-                  : isCharging
-                      ? 2.95
-                      : isCloseMelee
-                          ? 2.05
-                          : 2.35;
+          const targetSideBias = isVanishIntercept
+              ? 1.2
+              : isDramatic && this.player.state === CharacterState.SPECIAL_SPHERE_PREP
+                  ? 2.85
+                  : isPlayerHit
+                      ? 1.35
+                      : isCharging
+                          ? 1.05
+                          : isCloseMelee
+                              ? 1.05
+                              : 1.15;
 
-          const targetPos = this.player.position.clone()
-              .addScaledVector(dirBack, camDist)
-              .addScaledVector(right, sideBias);
-          targetPos.y += heightOffset;
+          const targetHeightOffset = isVanishIntercept
+              ? 2.55
+              : isPlayerHit
+                  ? 2.5
+                  : isDramatic
+                      ? 2.7
+                      : isCharging
+                          ? 2.8
+                          : isPursuitDash
+                              ? 2.45
+                              : isCloseMelee
+                                  ? 2.2
+                                  : 2.35;
 
-          const lerpAmt = isPlayerHit ? 0.12 : isDramatic ? 0.16 : isCloseMelee ? 0.18 : 0.14;
-          this.camera.position.lerp(targetPos, lerpAmt);
+          this.smoothCamDist = THREE.MathUtils.lerp(this.smoothCamDist, targetCamDist, isVanishIntercept ? 0.14 : isPlayerHit ? 0.08 : 0.09);
+          this.smoothSideBias = THREE.MathUtils.lerp(this.smoothSideBias, targetSideBias, isVanishIntercept ? 0.16 : 0.08);
+          this.smoothHeightOffset = THREE.MathUtils.lerp(this.smoothHeightOffset, targetHeightOffset, 0.09);
 
-          // Blend look target gently toward enemy while keeping player's shoulders & aura crown framed prominently
-          const lookTarget = this.player.position.clone().lerp(this.enemy.position, isPlayerHit ? 0.42 : isCharging ? 0.34 : isCloseMelee ? 0.55 : 0.48);
-          lookTarget.y += isCharging ? 1.55 : this.player.state === CharacterState.SPECIAL_SPHERE_PREP ? 1.75 : 1.15;
-          this.camera.lookAt(lookTarget);
+          // Gentle vertical follow with mild enemy pitch hint (clamped so steep aerial fights stay readable)
+          const verticalDiff = THREE.MathUtils.clamp((this.enemy.position.y - this.player.position.y) * 0.18, -1.8, 1.8);
+          const desiredCamX = this.player.position.x + dirBack.x * this.smoothCamDist + right.x * this.smoothSideBias;
+          const desiredCamZ = this.player.position.z + dirBack.z * this.smoothCamDist + right.z * this.smoothSideBias;
+          const groundAtCam = this.calculateTerrainHeight(desiredCamX, desiredCamZ);
+          const desiredCamY = Math.max(groundAtCam + 1.25, this.player.position.y + this.smoothHeightOffset - verticalDiff * 0.35);
+
+          this.smoothCamY = THREE.MathUtils.lerp(this.smoothCamY, desiredCamY, isVanishIntercept ? 0.18 : 0.14);
+
+          // Place camera directly on the smooth orbital ring around the player:
+          // guarantees player never flies past the camera during knockback or pursuit!
+          this.camera.position.set(desiredCamX, this.smoothCamY, desiredCamZ);
+
+          const lookBlend = isVanishIntercept ? 0.50 : isPlayerHit ? 0.44 : isCharging ? 0.34 : isCloseMelee ? 0.50 : 0.48;
+          const desiredLook = this.player.position.clone().lerp(this.enemy.position, lookBlend);
+          desiredLook.y += isCharging ? 1.55 : this.player.state === CharacterState.SPECIAL_SPHERE_PREP ? 1.75 : 1.2;
+          this.smoothLookAt.lerp(desiredLook, isVanishIntercept ? 0.28 : isPursuitDash ? 0.24 : isPlayerHit ? 0.22 : 0.22);
+          this.camera.lookAt(this.smoothLookAt);
       }
 
-      // Dynamic FOV punch during dashes, vanishes & ultimates
-      if (Math.abs(this.camera.fov - this.cameraFovTarget) > 0.1) {
-          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.cameraFovTarget, 0.18);
+      // Clamped, smooth FOV transitions (no harsh 52°->72° whiplash!)
+      const safeFovTarget = THREE.MathUtils.clamp(this.cameraFovTarget, 56, 66);
+      if (Math.abs(this.camera.fov - safeFovTarget) > 0.08) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, safeFovTarget, 0.08);
           this.camera.updateProjectionMatrix();
       }
 
+      // Lateral & vertical-only screen shake (ZERO forward/backward Z-axis zoom jitter!)
       if (this.cameraShake > 0.01) {
           if (this.cameraShakeEnabled) {
-              this.camera.position.add(new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).multiplyScalar(this.cameraShake));
+              const amp = Math.min(0.52, this.cameraShake * 0.28);
+              this.lastShakeOffset.set(
+                  (Math.random() - 0.5) * amp,
+                  (Math.random() - 0.5) * amp,
+                  0
+              ).applyQuaternion(this.camera.quaternion);
+              this.camera.position.add(this.lastShakeOffset);
           }
-          this.cameraShake *= 0.84; 
+          this.cameraShake *= 0.82;
+      } else {
+          this.cameraShake = 0;
       }
   }
 
@@ -4356,33 +4605,75 @@ export class GameEngine {
       ring.position.copy(pos); ring.lookAt(this.camera.position); ring.userData = { life: 0.24, maxLife: 0.24, scaleSpeed: 8.0, isRing: true, sharedGeo: true };
       this.particles.add(ring);
   }
+  private setParticleOpacity(obj: THREE.Object3D, opacity: number) {
+      const clamped = Math.max(0, opacity);
+      const applyToObj = (node: THREE.Object3D) => {
+          const mesh = node as THREE.Mesh;
+          if (!mesh.material) return;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const mat of mats) {
+              if ('opacity' in mat) {
+                  (mat as THREE.MeshBasicMaterial).opacity = clamped;
+              }
+          }
+      };
+      if ((obj as THREE.Mesh).isMesh) {
+          applyToObj(obj);
+      } else {
+          obj.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) applyToObj(child);
+          });
+      }
+  }
+
+  private disposeParticleObject(obj: THREE.Object3D) {
+      const disposeMesh = (node: THREE.Object3D, sharedGeo: boolean) => {
+          const mesh = node as THREE.Mesh;
+          if (!sharedGeo && mesh.geometry) {
+              mesh.geometry.dispose();
+          }
+          if (mesh.material) {
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              for (const mat of mats) mat.dispose();
+          }
+      };
+      const sharedGeo = Boolean(obj.userData?.sharedGeo);
+      if ((obj as THREE.Mesh).isMesh) {
+          disposeMesh(obj, sharedGeo);
+      } else {
+          obj.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) disposeMesh(child, sharedGeo || Boolean(child.userData?.sharedGeo));
+          });
+      }
+  }
+
   private updateParticles(dt: number) {
       for (let i = this.particles.children.length - 1; i >= 0; i--) {
-          const p = this.particles.children[i] as THREE.Mesh;
+          const p = this.particles.children[i];
+          if (typeof p.userData.life !== 'number') continue;
           p.userData.life -= dt;
           if (p.userData.isRing) {
-              const s = 1.0 + dt * p.userData.scaleSpeed;
+              const s = 1.0 + dt * (p.userData.scaleSpeed ?? 8.0);
               p.scale.multiplyScalar(s);
               const maxL = p.userData.maxLife || 0.3;
               const peak = p.userData.startOpacity ?? 1.0;
-              (p.material as THREE.MeshBasicMaterial).opacity = Math.max(0, p.userData.life / maxL) * peak;
+              this.setParticleOpacity(p, (p.userData.life / maxL) * peak);
           } else if (p.userData.baseY !== undefined) {
               p.position.y += p.userData.speed;
               p.scale.multiplyScalar(0.985);
               if (p.position.y > 10 || p.scale.x < 0.12) { p.position.y = 0; p.scale.setScalar(1); }
               p.userData.life += dt;
           } else {
-              p.position.add(p.userData.vel);
+              if (p.userData.vel) p.position.add(p.userData.vel);
               p.scale.multiplyScalar(0.88);
               if (p.userData.maxLife) {
                   const peak = p.userData.startOpacity ?? 1.0;
-                  (p.material as THREE.MeshBasicMaterial).opacity = Math.max(0, p.userData.life / p.userData.maxLife) * peak;
+                  this.setParticleOpacity(p, (p.userData.life / p.userData.maxLife) * peak);
               }
           }
           
           if (p.userData.life <= 0 && p.userData.baseY === undefined) {
-              if (!p.userData.sharedGeo) p.geometry.dispose();
-              (p.material as THREE.Material).dispose();
+              this.disposeParticleObject(p);
               this.particles.remove(p);
           }
       }

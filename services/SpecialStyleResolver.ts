@@ -63,13 +63,13 @@ export function resolveSpecialAnimStyle(style: string, formName: string, special
     if (n.includes('kamehameha') || n.includes('kamekameha')) return 'KAMEHAMEHA';
     if (['PICCOLO', 'KING_PICCOLO', 'LORD_SLUG', 'SAONEL', 'PILINA'].includes(style)) return 'SPECIAL_BEAM_CANNON';
     if (['FRIEZA', 'KING_COLD', 'FROST', 'COOLER', 'DR_GERO', 'ANDROID_19', 'GRANOLAH', 'TAO', 'EIS_SHENRON', 'NUOVA_SHENRON'].includes(style)) return 'DEATH_BEAM';
-    if (['VEGETA', 'KING_VEGETA', 'BABY_VEGETA', 'CABBA', 'RADITZ', 'NAPPA', 'GINYU', 'JEICE', 'RECOOME', 'ZARBON', 'DODORIA', 'TURLES'].includes(style)) return 'GALICK_GUN';
+    if (['VEGETA', 'GT_VEGETA', 'KING_VEGETA', 'BABY_VEGETA', 'CABBA', 'RADITZ', 'NAPPA', 'GINYU', 'JEICE', 'RECOOME', 'ZARBON', 'DODORIA', 'TURLES'].includes(style)) return 'GALICK_GUN';
     if (style === 'GOHAN') return f.includes('beast') ? 'SPECIAL_BEAM_CANNON' : 'MASENKO';
     if (style === 'TRUNKS' || style === 'KID_TRUNKS' || style === 'TAPION') return 'BURNING_ATTACK';
     if (['BROLY', 'KALE', 'FAT_BUU', 'GREAT_APE', 'LAVENDER', 'OMEGA_SHENRON'].includes(style)) return 'MOUTH_WAVE';
     if (['BEERUS', 'CHAMPA', 'WHIS', 'VADOS', 'GRAND_PRIEST', 'MERUS', 'ZAMASU', 'FUSED_ZAMASU', 'TOPPO', 'MORO'].includes(style)) return 'HAKAI_DESTRUCTION';
     if (['HIT', 'DYSPO', 'GULDO'].includes(style)) return 'TIME_SKIP';
-    if (['GOKU', 'GT_GOKU', 'KRILLIN', 'ROSHI', 'YAMCHA', 'PAN', 'CELL', 'CELL_JR', 'BUU', 'GOTEN', 'GOTENKS', 'GOGETA', 'VEGITO', 'GOKU_BLACK'].includes(style)) return 'KAMEHAMEHA';
+    if (['GOKU', 'GT_GOKU', 'KRILLIN', 'ROSHI', 'YAMCHA', 'PAN', 'CELL', 'CELL_JR', 'BUU', 'GOTEN', 'GOTENKS', 'GOGETA', 'SSJ4_GOGETA', 'VEGITO', 'GOKU_BLACK'].includes(style)) return 'KAMEHAMEHA';
     return 'FINAL_FLASH';
 }
 

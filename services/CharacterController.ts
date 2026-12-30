@@ -7,7 +7,7 @@ import { getMovementProfile, resolveSpecialAnimStyle, MovementProfile } from './
 import { getUniqueAttack } from './attacks/AttackRegistry';
 import { AttackPhase, PoseContext } from './attacks/AttackAnimTypes';
 import { getRosterBaseScale, getRosterEntry, getRosterHairColor, CharacterStyle } from './RosterData';
-import { applyFormVisualOverlays } from './CharacterFormParts';
+import { applyFormVisualOverlays, updateFormLightning } from './CharacterFormParts';
 export type { CharacterStyle };
 
 // Complex Rig Interface
@@ -628,18 +628,30 @@ export class CharacterController {
               break;
           case 'CELL':
               this.forms = [
-                  makeForm('Perfect', 0, 1.24, 1.18, 0x90ee90, 0xfacc15, 0, [
-                      sp('Kamehameha', 'BEAM', 22, 0x00e5ff, 0xffffff, 1.35, 74, 700),
-                      sp('Perfect Rush', 'RUSH', 26, 0xfacc15, 0xffffff, 1.2, 86, 220),
-                      sp('Perfect Death Orb', 'SPHERE', 38, 0x22c55e, 0xfacc15, 2.4, 120, 960),
-                      sp('Special Beam', 'BEAM', 34, 0xa855f7, 0xffffff, 1.35, 104, 680),
-                  ]),
-                  makeForm('Super Perfect', 80, 1.66, 1.34, 0x90ee90, 0xffe033, 0, [
-                      sp('Solar Kamehameha', 'BEAM', 26, 0x00e5ff, 0xffe033, 2.0, 98, 680),
-                      sp('Bio-Android Rush', 'RUSH', 28, 0xffe033, 0x00e5ff, 1.45, 108, 190),
-                      sp('Cell Planet Burst', 'SPHERE', 42, 0x16a34a, 0xffe033, 2.9, 140, 980),
-                      sp('Solar Dragon Surge', 'DRAGON_FIST', 44, 0xffe033, 0x00e5ff, 2.3, 152, 340),
-                  ]),
+                  makeForm('Imperfect', 0, 1.0, 1.08, 0x4b8a32, 0x84cc16, 0, [
+                      sp('Kamehameha', 'BEAM', 20, 0x00e5ff, 0xffffff, 1.15, 62, 720),
+                      sp('Tail Drain Rush', 'RUSH', 24, 0x84cc16, 0xffffff, 1.05, 74, 220),
+                      sp('Bio Energy Orb', 'SPHERE', 36, 0x22c55e, 0xfacc15, 2.0, 108, 980),
+                      sp('Special Beam', 'BEAM', 32, 0xa855f7, 0xffffff, 1.15, 92, 680),
+                  ], 1.08),
+                  makeForm('Semi-Perfect', 30, 1.14, 1.1, 0x4b8a32, 0xa3e635, 0, [
+                      sp('Galick Gun', 'BEAM', 22, 0xc026d3, 0xffffff, 1.25, 68, 700),
+                      sp('Big Bang Crash', 'RUSH', 26, 0xf97316, 0xffffff, 1.15, 80, 220),
+                      sp('Self-Destruct Orb', 'SPHERE', 37, 0xf97316, 0xfef08a, 2.3, 114, 960),
+                      sp('Special Beam', 'BEAM', 33, 0xa855f7, 0xffffff, 1.25, 98, 680),
+                  ], 1.2),
+                  makeForm('Perfect', 60, 1.32, 1.22, 0x76c246, 0xfacc15, 0, [
+                      sp('Kamehameha', 'BEAM', 22, 0x00e5ff, 0xffffff, 1.35, 78, 680),
+                      sp('Perfect Rush', 'RUSH', 26, 0xfacc15, 0xffffff, 1.25, 90, 210),
+                      sp('Perfect Death Orb', 'SPHERE', 38, 0x22c55e, 0xfacc15, 2.4, 124, 940),
+                      sp('Special Beam', 'BEAM', 34, 0xa855f7, 0xffffff, 1.35, 108, 660),
+                  ], 1.14),
+                  makeForm('Super Perfect', 95, 1.72, 1.38, 0x78c64a, 0x38bdf8, 0, [
+                      sp('Solar Kamehameha', 'BEAM', 26, 0x00e5ff, 0xffe033, 2.0, 102, 660),
+                      sp('Bio-Android Rush', 'RUSH', 28, 0x38bdf8, 0xffe033, 1.45, 112, 190),
+                      sp('Cell Planet Burst', 'SPHERE', 42, 0x16a34a, 0x38bdf8, 2.9, 144, 960),
+                      sp('Solar Dragon Surge', 'DRAGON_FIST', 44, 0x38bdf8, 0xffe033, 2.3, 156, 330),
+                  ], 1.18),
               ];
               break;
           case 'BUU':
@@ -1247,6 +1259,7 @@ export class CharacterController {
     const sy = this.squashY;
     const sxz = 1.0 / Math.sqrt(Math.max(0.5, sy));
     r.hips.scale.set(sxz, sy, sxz);
+    updateFormLightning(r.hips, Date.now() * 0.001);
 
     const profile = this.getMovementProfile();
     const arch = profile.archetype;

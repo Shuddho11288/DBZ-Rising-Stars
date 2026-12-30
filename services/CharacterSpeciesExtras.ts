@@ -552,13 +552,20 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       break;
     }
     case 'CELL_JR': {
-      addDragonWings(chest, 0x0a2848, 0x0e4472, toonGrad, 0.56);
+      // Sheet-accurate Cell Jr.: dark navy beetle wing stubs, chest core, tall twin black crown fins, cyan crest!
+      addDragonWings(chest, 0x101c30, 0x163858, toonGrad, 0.48);
+      const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.065), toonMat(0x142238, toonGrad));
+      chestCore.position.set(0, 0.22, 0.135);
+      chest.add(chestCore);
       [-1, 1].forEach((side) => {
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 4), toonMat(0x142238, toonGrad));
-        crown.position.set(side * 0.088, 0.2, -0.01);
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.25, 4), toonMat(0x142030, toonGrad));
+        crown.position.set(side * 0.09, 0.21, -0.01);
         crown.rotation.z = side * -0.26;
         head.add(crown);
       });
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.048, 0.04), toonMat(0x2098dc, toonGrad));
+      crest.position.set(0, 0.145, 0.08);
+      head.add(crest);
       break;
     }
 
@@ -620,14 +627,16 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       const dome = new THREE.Mesh(new THREE.SphereGeometry(0.128, 12, 10), toonMat(0x284e88, toonGrad));
       dome.scale.set(0.95, 0.65, 1.12);
       dome.position.set(0, 0.1, -0.01);
+      dome.userData.isCapOrHat = true;
       head.add(dome);
       [-1, 1].forEach((side) => {
         const pod = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), toonMat(0x284e88, toonGrad));
         pod.scale.set(0.45, 0.9, 0.9);
         pod.position.set(side * 0.145, 0.01, -0.01);
+        pod.userData.isCapOrHat = true;
         head.add(pod);
       });
-      addCurvedTail(hips, 0x5ca4d8, toonGrad, 1.08, 0.028);
+      addCurvedTail(hips, 0x425672, toonGrad, 1.06, 0.032);
       break;
     }
     case 'BOTAMO': {
@@ -773,6 +782,53 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       addCurvedTail(hips, 0x6c4228, toonGrad, 1.0, 0.025);
       break;
     }
+    case 'SSJ4_GOGETA': {
+      // Sheet-accurate deep crimson-red SSJ4 fur on upper arms, shoulders & outer chest + crimson furry tail!
+      const redFur = toonMat(0xa81c28, toonGrad);
+      [-1, 1].forEach((side) => {
+        const armFur = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.074, 0.30, 10), redFur);
+        armFur.position.set(0, -0.14, 0);
+        (side < 0 ? lArm : rArm).add(armFur);
+        const shFur = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), redFur);
+        shFur.position.set(side * 0.24, 0.29, 0);
+        chest.add(shFur);
+        // Crimson fur framing sides of bare muscular peach V-chest inside black Metamoran vest
+        const chestFur = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), redFur);
+        chestFur.scale.set(0.68, 1.25, 0.85);
+        chestFur.position.set(side * 0.135, 0.20, 0.082);
+        chest.add(chestFur);
+      });
+      addCurvedTail(hips, 0xa81c28, toonGrad, 1.12, 0.036);
+      break;
+    }
+    case 'GT_VEGETA': {
+      // Open dark maroon-brown leather vest lapels flanking sleeveless shirt + gold rectangular belt buckle!
+      const leatherMat = toonMat(0x763226, toonGrad);
+      const collarMat = toonMat(0x8c3c2c, toonGrad);
+      [-1, 1].forEach((side) => {
+        const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.065), leatherMat);
+        lapel.position.set(side * 0.12, 0.19, 0.135);
+        lapel.userData.isBaseChestExtra = true;
+        chest.add(lapel);
+        const sideVest = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.26), leatherMat);
+        sideVest.position.set(side * 0.205, 0.19, -0.01);
+        sideVest.userData.isBaseChestExtra = true;
+        chest.add(sideVest);
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, 0.075), collarMat);
+        collar.position.set(side * 0.105, 0.34, 0.105);
+        collar.userData.isBaseChestExtra = true;
+        chest.add(collar);
+      });
+      const vestBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.065), leatherMat);
+      vestBack.position.set(0, 0.19, -0.135);
+      vestBack.userData.isBaseChestExtra = true;
+      chest.add(vestBack);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.035), toonMat(0xf0c430, toonGrad));
+      buckle.position.set(0, 0.15, 0.138);
+      buckle.userData.isBaseChestExtra = true;
+      hips.add(buckle);
+      break;
+    }
     case 'OMEGA_SHENRON': {
       const spikeMat = toonMat(0x16141a, toonGrad, true);
       [-1, 1].forEach((side) => {
@@ -856,6 +912,7 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       const dome = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 12), domeMat);
       dome.scale.set(0.98, 0.68, 1.15);
       dome.position.set(0, 0.104, -0.01);
+      dome.userData.isCapOrHat = true;
       head.add(dome);
       // Iconic glossy sapphire-blue forehead dome gem!
       const gem = new THREE.Mesh(
@@ -864,6 +921,7 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
       );
       gem.scale.set(0.9, 1.15, 0.55);
       gem.position.set(0, 0.118, 0.134);
+      gem.userData.isCapOrHat = true;
       head.add(gem);
       // High-contrast pearl-white ear armor pods + bright royal-purple curved tail!
       const podMat = toonMat(isMetal ? 0xdce8f8 : 0xf6f6fc, toonGrad);
@@ -871,6 +929,7 @@ export function attachSpeciesExtras(ctx: ExtraAttachmentCtx) {
         const pod = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), podMat);
         pod.scale.set(0.45, 0.92, 0.92);
         pod.position.set(side * 0.148, 0.012, -0.01);
+        pod.userData.isCapOrHat = true;
         head.add(pod);
       });
       addCurvedTail(hips, isMetal ? 0xb4c6dc : 0x8238c8, toonGrad, 1.28, 0.038);

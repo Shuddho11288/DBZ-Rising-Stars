@@ -62,6 +62,60 @@ export function buildExtendedCharacterHair(
       return true;
     }
 
+    // --- SSJ4 GOGETA: Wild crimson-red SSJ4 lion mane with bold forehead bangs! ---
+    case 'SSJ4_GOGETA': {
+      addHairCap(1.04, -0.024);
+      // Swept soaring center spikes
+      addSpike(0.0, 0.16, -0.01, -0.24, 0, 0, 0.38, 0.118, 0.076, 0, -0.1);
+      [-1, 1].forEach((side) => {
+        // Wide fierce wild wing spikes radiating outward
+        addSpike(side * 0.10, 0.13, -0.01, -0.2, 0, side * -0.82, 0.44, 0.112, 0.072, side * 0.06, -0.08);
+        addSpike(side * 0.128, 0.06, -0.02, -0.26, 0, side * -1.24, 0.40, 0.102, 0.066, side * 0.05, -0.1);
+        addSpike(side * 0.13, -0.01, -0.02, -0.34, 0, side * -1.5, 0.36, 0.095, 0.06, side * 0.04, -0.12);
+        // Iconic sharp forehead bangs + cheek framing tufts!
+        addSpike(side * 0.068, 0.145, 0.098, 2.42, side * 0.16, side * -0.18, 0.24, 0.056, 0.036, side * 0.02, 0.045);
+        addSpike(side * 0.134, 0.068, 0.056, 2.18, side * 0.28, side * -0.5, 0.46, 0.086, 0.054, side * 0.04, -0.08);
+        // Heavy crimson back lion mane cascading past shoulders
+        addSpike(side * 0.098, 0.042, -0.086, -1.94, side * 0.22, side * -0.24, 0.72, 0.14, 0.076, side * 0.06, -0.18);
+      });
+      addSpike(0.0, 0.082, -0.096, -1.86, 0, 0, 0.78, 0.17, 0.088, 0, -0.22);
+      addSpike(0.0, -0.055, -0.105, -2.06, 0, 0, 0.58, 0.15, 0.072, 0, -0.16);
+      return true;
+    }
+
+    // --- GT VEGETA: Short spiky GT base hair / SSJ & SSJ2 crown / Huge dark-brown SSJ4 mane! ---
+    case 'GT_VEGETA': {
+      addHairCap(1.02, -0.022);
+      if (styleIndex >= 2) {
+        // Huge wild dark brown-black SSJ4 Vegeta lion mane!
+        addSpike(0.0, 0.155, -0.01, -0.18, 0, 0, 0.36, 0.115, 0.074, 0, -0.1);
+        [-1, 1].forEach((side) => {
+          addSpike(side * 0.096, 0.125, -0.01, -0.2, 0, side * -0.8, 0.4, 0.108, 0.07, side * 0.05, -0.08);
+          addSpike(side * 0.122, 0.055, -0.02, -0.26, 0, side * -1.24, 0.38, 0.1, 0.065, side * 0.05, -0.1);
+          addSpike(side * 0.126, -0.018, -0.02, -0.34, 0, side * -1.5, 0.34, 0.09, 0.058, side * 0.04, -0.12);
+          addSpike(side * 0.086, 0.138, 0.094, 2.38, side * 0.16, side * -0.2, 0.23, 0.052, 0.034, side * 0.02, 0.045);
+          addSpike(side * 0.132, 0.064, 0.054, 2.2, side * 0.26, side * -0.52, 0.42, 0.082, 0.052, side * 0.04, -0.08);
+          addSpike(side * 0.095, 0.042, -0.085, -1.96, side * 0.22, side * -0.24, 0.68, 0.135, 0.072, side * 0.06, -0.18);
+        });
+        addSpike(0.0, 0.08, -0.095, -1.86, 0, 0, 0.72, 0.165, 0.085, 0, -0.22);
+        addSpike(0.0, -0.06, -0.105, -2.06, 0, 0, 0.54, 0.145, 0.07, 0, -0.16);
+      } else {
+        // Distinct shorter, tighter GT Vegeta flat-swept spikes (taller/sharper on SSJ/SSJ2)
+        const hMul = styleIndex === 1 ? 1.24 : 0.88;
+        addSpike(0.0, 0.145, -0.01, -0.12, 0, 0, 0.28 * hMul, 0.105, 0.072, 0, -0.04);
+        [-1, 1].forEach((side) => {
+          addSpike(side * 0.078, 0.13, -0.01, -0.16, 0, side * -0.34, 0.26 * hMul, 0.086, 0.062, side * 0.02, -0.04);
+          addSpike(side * 0.112, 0.065, -0.02, -0.22, 0, side * -0.78, 0.22 * hMul, 0.075, 0.054);
+        });
+        if (styleIndex === 1) {
+          // Sharp golden forehead bang for SSJ/SSJ2
+          addSpike(0.02, 0.15, 0.098, 2.52, 0.1, -0.14, 0.15, 0.04, 0.026);
+        }
+        addBackSpikes(styleIndex === 1 ? 0.94 : 0.76);
+      }
+      return true;
+    }
+
     // --- YAMCHA: Wild shaggy mid-length sweeping Z hairstyle! ---
     case 'YAMCHA': {
       addHairCap(1.02, -0.026);

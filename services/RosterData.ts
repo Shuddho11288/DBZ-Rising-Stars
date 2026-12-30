@@ -57,8 +57,8 @@ export type CharacterStyle =
   | 'MAGETTA' | 'SAONEL' | 'PILINA' | 'RIBRIANNE' | 'KAKUNSA' | 'ROASIE'
   | 'BERGAMO' | 'LAVENDER' | 'BASIL' | 'GOKU_BLACK' | 'ZAMASU' | 'FUSED_ZAMASU'
   | 'MORO' | 'GRANOLAH' | 'GAS' | 'MERUS' | 'BROLY'
-  // --- GT (8) ---
-  | 'GT_GOKU' | 'OMEGA_SHENRON' | 'NUOVA_SHENRON' | 'EIS_SHENRON' | 'BABY_VEGETA'
+  // --- GT (10) ---
+  | 'GT_GOKU' | 'GT_VEGETA' | 'SSJ4_GOGETA' | 'OMEGA_SHENRON' | 'NUOVA_SHENRON' | 'EIS_SHENRON' | 'BABY_VEGETA'
   | 'SUPER_17' | 'GENERAL_RILLDO' | 'LEDGIC'
   // --- MOVIES (10) ---
   | 'COOLER' | 'JANEMBA' | 'TURLES' | 'LORD_SLUG' | 'GARLIC_JR' | 'TAPION'
@@ -421,9 +421,13 @@ export const ROSTER_DATA: RosterEntry[] = [
   },
   {
     id: 'FROST', name: 'FROST', saga: 'SUPER', colorClass: 'bg-sky-500', hex: 0x5ca4d8,
-    baseScale: 0.9, baseHairColor: 0x284e88, stats: { atk: 8, spd: 9, ki: 8 },
+    baseScale: 0.88, baseHairColor: 0x284e88, stats: { atk: 8, spd: 9, ki: 8 },
     canonMoves: { aura: 0x38bdf8, cCore: 0xe0f2fe, b: 'Frost Death Beam', r: 'Poison Needle Rush', s: 'Chaos Ball', u: 'Emperor Poison Blast', uk: 'SPHERE' },
-    extraForms: [{ name: 'Full Power', kiCost: 55, damageMult: 1.38, speedMult: 1.24, hairColor: 0x1f3a70, auraColor: 0x0ea5e9, hairStyleIndex: 0, modelScale: 1.06 }],
+    extraForms: [
+      { name: 'Assault Form', kiCost: 30, damageMult: 1.18, speedMult: 1.08, hairColor: 0x284e88, auraColor: 0x38bdf8, hairStyleIndex: 0, modelScale: 1.24, moves: { b: 'Frost Death Beam', r: 'Assault Ram' } },
+      { name: 'Final Form', kiCost: 55, damageMult: 1.34, speedMult: 1.24, hairColor: 0x284e88, auraColor: 0x60a5fa, hairStyleIndex: 0, modelScale: 1.04, moves: { b: 'Frost Death Beam', r: 'Poison Needle Rush' } },
+      { name: 'Full Power', kiCost: 85, damageMult: 1.54, speedMult: 1.26, hairColor: 0x1f3a70, auraColor: 0x0ea5e9, hairStyleIndex: 0, modelScale: 1.18, moves: { b: 'Frost Death Beam', s: 'Chaos Ball Max' } },
+    ],
   },
   {
     id: 'BOTAMO', name: 'BOTAMO', saga: 'SUPER', colorClass: 'bg-yellow-500', hex: 0xeab308,
@@ -518,7 +522,7 @@ export const ROSTER_DATA: RosterEntry[] = [
     canonMoves: { aura: 0x22c55e, cCore: 0xd9f99d, b: 'Gigantic Roar', r: 'Omega Blaster Rush', s: 'Planet Crusher', u: 'Blaster Meteor', uk: 'SPHERE' },
   },
 
-  // ===================== DRAGON BALL GT (8) =====================
+  // ===================== DRAGON BALL GT (10) =====================
   {
     id: 'GT_GOKU', name: 'GT GOKU', saga: 'GT', colorClass: 'bg-sky-500', hex: 0x3888d4,
     baseScale: 0.74, baseHairColor: 0x111111, stats: { atk: 8, spd: 9, ki: 9 },
@@ -527,6 +531,21 @@ export const ROSTER_DATA: RosterEntry[] = [
       { name: 'SSJ', kiCost: 40, damageMult: 1.3, speedMult: 1.24, hairColor: 0xffd700, auraColor: 0xffe033, hairStyleIndex: 1 },
       { name: 'SSJ4', kiCost: 85, damageMult: 1.72, speedMult: 1.38, hairColor: 0x16141a, auraColor: 0xef4444, hairStyleIndex: 2, modelScale: 1.34, eyeColor: 0xfacc15, moves: { b: '10x Kamehameha', u: 'Dragon Fist' } },
     ],
+  },
+  {
+    id: 'GT_VEGETA', name: 'GT VEGETA', saga: 'GT', colorClass: 'bg-amber-800', hex: 0x7a3428,
+    baseScale: 0.96, baseHairColor: 0x261e1a, stats: { atk: 9, spd: 9, ki: 9 },
+    canonMoves: { aura: 0x38bdf8, cCore: 0xffffff, b: 'Final Shine Attack', r: 'Galick Rush', s: 'Big Bang Attack', u: 'Maximum Final Flash', uk: 'BEAM' },
+    extraForms: [
+      { name: 'SSJ', kiCost: 35, damageMult: 1.32, speedMult: 1.24, hairColor: 0xffd700, auraColor: 0xffe033, hairStyleIndex: 1, moves: { b: 'Galick Gun', u: 'Final Flash' } },
+      { name: 'SSJ2', kiCost: 65, damageMult: 1.54, speedMult: 1.34, hairColor: 0xffdf30, auraColor: 0xffe033, hairStyleIndex: 1, moves: { b: 'Final Shine Attack', u: 'Super Final Flash' } },
+      { name: 'SSJ4', kiCost: 95, damageMult: 1.82, speedMult: 1.44, hairColor: 0x201818, auraColor: 0xef4444, hairStyleIndex: 2, modelScale: 1.06, eyeColor: 0xfacc15, moves: { b: 'Final Shine Attack', s: 'Maximum Final Flash', u: 'Dragon Impact' } },
+    ],
+  },
+  {
+    id: 'SSJ4_GOGETA', name: 'SSJ4 GOGETA', saga: 'GT', colorClass: 'bg-red-600', hex: 0xc22020,
+    baseScale: 1.04, baseHairColor: 0xc22020, stats: { atk: 10, spd: 10, ki: 10 },
+    canonMoves: { aura: 0xef4444, cCore: 0x38bdf8, b: 'Big Bang Kamehameha', r: 'Ultra Big Bang Rush', s: 'Bluff Kamehameha', u: '100x Big Bang Kamehameha', uk: 'BEAM' },
   },
   {
     id: 'OMEGA_SHENRON', name: 'OMEGA', saga: 'GT', colorClass: 'bg-zinc-200', hex: 0xe2e4e8,

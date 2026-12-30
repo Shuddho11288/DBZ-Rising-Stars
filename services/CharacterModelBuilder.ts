@@ -879,6 +879,36 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.isBareChest = true;
       cfg.outfitType = 'FUSION';
       break;
+    case 'SSJ4_GOGETA':
+      cfg.skinColor = 0xf2c6a6;
+      cfg.clothColor = 0xf6f6fa; // Baggy white Metamoran pants
+      cfg.secColor = 0x1a1c24;   // Black vest
+      cfg.beltColor = 0x38a8e8;  // Iconic light cyan-blue waist sash!
+      cfg.wristColor = 0x1a1c24;
+      cfg.bootColor = 0x1a1c24;
+      cfg.bootStripeColor = 0x38a8e8;
+      cfg.bootTrimColor = 0xf2f2f6;
+      cfg.bootRopeColor = null;
+      cfg.sleeveColor = null;
+      cfg.isBareChest = true;
+      cfg.outfitType = 'FUSION';
+      cfg.eyeStyle = 'SSJ4';
+      cfg.defaultIrisHex = 0xf0a818;
+      break;
+    case 'GT_VEGETA':
+      cfg.skinColor = 0xf0c8a8;
+      cfg.clothColor = 0x5c2c24; // Tight maroon-brown sleeveless shirt under leather vest
+      cfg.secColor = 0x283e5e;   // Dark navy-blue denim pants
+      cfg.beltColor = 0x1c1e24;
+      cfg.wristColor = 0x383c48; // Dark slate fingerless gloves/bracers
+      cfg.bootColor = 0x262834;
+      cfg.bootStripeColor = null;
+      cfg.bootTrimColor = 0x4b5563;
+      cfg.bootRopeColor = null;
+      cfg.sleeveColor = null;
+      cfg.outfitType = 'CASUAL';
+      cfg.eyeStyle = 'SMIRK_EVIL';
+      break;
     case 'GOKU_BLACK':
       cfg.skinColor = 0xebd0bd;
       cfg.clothColor = 0x2e3138;
@@ -1117,9 +1147,9 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.wristColor = 0xdc2626; cfg.bootColor = 0xf4f4f6; cfg.bootStripeColor = null; cfg.bootTrimColor = 0xe8a820;
       cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isFatBody = true; cfg.isLongSleeve = true; cfg.outfitType = 'CASUAL'; break;
     case 'CELL_JR':
-      cfg.skinColor = 0x1d88c8; cfg.clothColor = 0x0e4472; cfg.secColor = 0x162436; cfg.beltColor = 0x162436;
-      cfg.wristColor = 0x162436; cfg.bootColor = 0x0e4472; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
-      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'CELL'; cfg.defaultIrisHex = 0xec4899; break;
+      cfg.skinColor = 0x2098dc; cfg.clothColor = 0x1c7ec0; cfg.secColor = 0x161c28; cfg.beltColor = 0x161c28;
+      cfg.wristColor = 0x161c28; cfg.bootColor = 0xd9b828; cfg.bootStripeColor = null; cfg.bootTrimColor = 0x161c28;
+      cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isBareChest = true; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'CELL'; cfg.defaultIrisHex = 0xe64878; break;
     // === SUPER ADDITIONS ===
     case 'CHAMPA':
       cfg.skinColor = 0x9b50b8; cfg.clothColor = 0x991b2c; cfg.secColor = 0xf0c438; cfg.beltColor = 0xf0c438;
@@ -1134,8 +1164,8 @@ export function getOutfitConfig(style: string): OutfitConfig {
       cfg.wristColor = 0xf2f2f6; cfg.bootColor = 0x1e4e8c; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
       cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.isLongSleeve = true; cfg.outfitType = 'ROBE'; break;
     case 'FROST':
-      cfg.skinColor = 0xe6f0fa; cfg.clothColor = 0x284e88; cfg.secColor = 0x5ca4d8; cfg.beltColor = 0x284e88;
-      cfg.wristColor = 0x284e88; cfg.bootColor = 0x284e88; cfg.bootStripeColor = null; cfg.bootTrimColor = null;
+      cfg.skinColor = 0xd8ecfa; cfg.clothColor = 0x223860; cfg.secColor = 0x4878b4; cfg.beltColor = 0x1e2028;
+      cfg.wristColor = 0x223860; cfg.bootColor = 0xedf2f8; cfg.bootStripeColor = 0x285496; cfg.bootTrimColor = 0x285496;
       cfg.bootRopeColor = null; cfg.sleeveColor = null; cfg.outfitType = 'BIO'; cfg.eyeStyle = 'FRIEZA'; cfg.defaultIrisHex = 0x1e3a8a; break;
     case 'BOTAMO':
       cfg.skinColor = 0xf0c028; cfg.clothColor = 0xdc2626; cfg.secColor = 0xdc2626; cfg.beltColor = 0xdc2626;
@@ -1592,6 +1622,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
     ]);
     const fTail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 16, 0.042, 7, false), skinPlainMat);
     fTail.castShadow = true;
+    fTail.userData.isBaseTail = true;
     hips.add(fTail);
   } else if (style === 'CELL') {
     // Iconic segmented bio-tail stinger!
@@ -1605,6 +1636,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       new THREE.TubeGeometry(tailCurve, 12, 0.048, 6, false),
       new THREE.MeshToonMaterial({ color: 0x26292c, gradientMap: toonGrad, flatShading: true })
     );
+    cTail.userData.isBaseTail = true;
     hips.add(cTail);
     const stinger = new THREE.Mesh(
       new THREE.ConeGeometry(0.032, 0.22, 5),
@@ -1612,6 +1644,7 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
     );
     stinger.position.set(0.04, 0.18, -0.94);
     stinger.rotation.x = -0.85;
+    stinger.userData.isBaseTail = true;
     hips.add(stinger);
   }
 
@@ -1891,21 +1924,23 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       });
     }
   } else if (cfg.outfitType === 'BIO' && style === 'FRIEZA') {
-    // Iconic glossy purple domed shoulder pads & chest bio-gem!
+    // Iconic glossy purple domed shoulder pads & chest bio-gem (tagged for 1st-3rd/Mecha/Black form swaps!)
     const domeMat = new THREE.MeshStandardMaterial({ color: 0x7b1fa2, roughness: 0.14, metalness: 0.3 });
     const chestGem = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), domeMat);
     chestGem.scale.set(1.2, 0.9, 0.42);
     chestGem.position.set(0, 0.22, 0.138);
+    chestGem.userData.isBaseChestExtra = true;
     chest.add(chestGem);
     [-1, 1].forEach((side) => {
       const shDome = new THREE.Mesh(new THREE.SphereGeometry(0.092, 8, 8), domeMat);
       shDome.scale.set(1.15, 0.65, 1.0);
       shDome.position.set(side * 0.215, 0.31, 0);
+      shDome.userData.isBaseChestExtra = true;
       chest.add(shDome);
     });
   } else if (cfg.outfitType === 'BIO' && style === 'CELL') {
-    // Iconic twin black-framed dark-green beetle wings + glossy chest armor ridge!
-    const wingMat = new THREE.MeshToonMaterial({ color: 0x161a18, gradientMap: toonGrad, flatShading: true });
+    // Iconic twin black-framed beetle wings + chest armor ridge (tagged for Imperfect/Semi-Perfect/Perfect swaps!)
+    const wingMat = new THREE.MeshToonMaterial({ color: 0x161c28, gradientMap: toonGrad, flatShading: true });
     [-1, 1].forEach((side) => {
       const wGeo = new THREE.BoxGeometry(0.24, 0.88, 0.036);
       wGeo.translate(side * 0.09, -0.34, 0);
@@ -1913,13 +1948,15 @@ export function buildCharacterRig(style: string, baseHairColor: number): BuiltRi
       wing.position.set(side * 0.12, 0.30, -0.17);
       wing.rotation.set(0.18, side * 0.28, side * -0.32);
       wing.castShadow = true;
+      wing.userData.isBaseChestExtra = true;
       chest.add(wing);
     });
     const chestCore = new THREE.Mesh(
       new THREE.BoxGeometry(0.22, 0.20, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x1c2020, roughness: 0.28, metalness: 0.35 })
+      new THREE.MeshStandardMaterial({ color: 0x181c28, roughness: 0.28, metalness: 0.35 })
     );
     chestCore.position.set(0, 0.23, 0.135);
+    chestCore.userData.isBaseChestExtra = true;
     chest.add(chestCore);
   } else if (cfg.outfitType === 'ROBE') {
     const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135 * wide, 0.032, 7, 14), secMat);
@@ -2767,27 +2804,30 @@ export function buildCharacterHair(
       hairGroup.add(ant);
     });
 
-  // --- FRIEZA: Glossy domed purple bio-plate + matching ear pods ---
+  // --- FRIEZA: Glossy domed purple bio-plate + matching ear pods (tagged for 1st-3rd/Mecha form swaps!) ---
   } else if (style === 'FRIEZA') {
     const domeMat = new THREE.MeshStandardMaterial({ color: 0x7b1fa2, roughness: 0.14, metalness: 0.25 });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), domeMat);
     dome.position.set(0, 0.10, -0.01);
     dome.scale.set(0.95, 0.65, 1.12);
+    dome.userData.isCapOrHat = true;
     hairGroup.add(dome);
     [-1, 1].forEach((side) => {
       const ear = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), domeMat);
       ear.scale.set(0.45, 0.9, 0.9);
       ear.position.set(side * 0.145, 0.01, -0.01);
+      ear.userData.isCapOrHat = true;
       hairGroup.add(ear);
     });
 
-  // --- CELL: Split wing crown + glossy center crest ---
+  // --- CELL: Split wing crown + glossy center crest (tagged for Imperfect/Semi-Perfect/Perfect swaps!) ---
   } else if (style === 'CELL') {
     const crownMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.35, metalness: 0.25 });
     [-1, 1].forEach((side) => {
       const wing = new THREE.Mesh(createCurvedSpikeGeometry(0.32, 0.068, 0.046, side * 0.045, -0.04, 4), crownMat);
       wing.position.set(side * 0.088, 0.125, -0.01);
       wing.rotation.set(-0.22, 0, side * -0.28);
+      wing.userData.isCapOrHat = true;
       hairGroup.add(wing);
     });
     const crest = new THREE.Mesh(
@@ -2795,6 +2835,7 @@ export function buildCharacterHair(
       new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.3, metalness: 0.3 })
     );
     crest.position.set(0, 0.145, 0.075);
+    crest.userData.isCapOrHat = true;
     hairGroup.add(crest);
 
   // --- BUU / FAT_BUU / EVIL_BUU: Curved head tentacle ---

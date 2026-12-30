@@ -1940,7 +1940,7 @@ export class GameEngine {
 
     // --- DBZ: KAKAROT 2-STAGE INSTANT TRANSMISSION FOLLOW-UP CHAIN (J -> Slow Depart -> Arrive Ahead & Watch -> Full Power Blow -> J -> Final Blow!) ---
     const enemyDist = this.enemy ? this.player.position.distanceTo(this.enemy.position) : 999;
-    const enemyLaunchedFar = !!this.enemy && !this.enemy.isDead && this.enemy.state === CharacterState.KNOCKBACK && enemyDist > 4.2 && enemyDist < 130.0;
+    const enemyLaunchedFar = !!this.enemy && !this.enemy.isDead && this.enemy.state === CharacterState.KNOCKBACK && enemyDist > 3.6 && enemyDist < 130.0;
     const canVanishChainState =
         ps === CharacterState.IDLE ||
         ps === CharacterState.MOVE ||
@@ -1993,8 +1993,8 @@ export class GameEngine {
         this.slowMoFactor = 0.34;
         this.slowMoTimer = 1.6;
         this.vanishChainStage = isFinalStage ? 2 : 1;
-        this.vanishChainCooldown = isFinalStage ? 1.1 : 0.75;
-        this.vanishChainResetTimer = isFinalStage ? 2.4 : 3.6;
+        this.vanishChainCooldown = isFinalStage ? 1.1 : 0.45;
+        this.vanishChainResetTimer = isFinalStage ? 2.6 : 4.2;
         this.cameraFovTarget = isFinalStage ? 64 : 63;
         this.cameraShake = Math.max(this.cameraShake, 0.28);
         this.jBufferTimer = 0;
@@ -3830,23 +3830,32 @@ export class GameEngine {
           if (knockbackDir.lengthSq() > 0.001) knockbackDir.normalize();
           else knockbackDir.set(0, 0, -1);
 
-          // On Stage 1 vanish blow, launch opponent FORWARD along a fresh aerial diagonal rather than straight back to start!
-          if (vanishBoost === 1 && this.lastVanishOrigin && attacker === this.player) {
-              const fwdFromOrigin = defender.position.clone().sub(this.lastVanishOrigin);
-              fwdFromOrigin.y = 0;
-              if (fwdFromOrigin.lengthSq() > 0.5) {
-                  fwdFromOrigin.normalize();
-                  knockbackDir.lerp(fwdFromOrigin, 0.72).normalize();
+          // On Stage 1 vanish blow, launch opponent cleanly AWAY from the player at a fresh ~32° diagonal aerial angle
+          // (never back toward/through the player, which kills knockback against fighter separation and blocks Stage 2!).
+          if (vanishBoost === 1 && attacker === this.player) {
+              knockbackDir.y = 0;
+              if (knockbackDir.lengthSq() < 0.001) {
+                  knockbackDir.set(-this.smoothDirBack.x, 0, -this.smoothDirBack.z);
               }
+              knockbackDir.normalize();
+              const sideSign = this.pendingVanishSeq?.camSideSign ?? 1;
+              knockbackDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), sideSign * 0.56).normalize();
+              defender.invulnTimer = 0;
+          } else if (vanishBoost === 2 && attacker === this.player) {
+              knockbackDir.y = 0;
+              if (knockbackDir.lengthSq() < 0.001) {
+                  knockbackDir.set(-this.smoothDirBack.x, 0, -this.smoothDirBack.z);
+              }
+              knockbackDir.normalize();
           }
 
-          const kbMult = vanishBoost === 2 ? 1.42 : vanishBoost === 1 ? 1.18 : 1.0;
+          const kbMult = vanishBoost === 2 ? 1.65 : vanishBoost === 1 ? 1.38 : 1.0;
           const kVel = knockbackDir.multiplyScalar(attackData.knockbackForce * kbMult);
-          kVel.y += vanishBoost === 2 ? Math.max(7.5, attackData.knockbackUp * 1.25) : vanishBoost === 1 ? Math.max(4.5, attackData.knockbackUp) : attackData.knockbackUp;
+          kVel.y += vanishBoost === 2 ? Math.max(9.5, attackData.knockbackUp * 1.45) : vanishBoost === 1 ? Math.max(6.2, attackData.knockbackUp * 1.15) : attackData.knockbackUp;
           const aiScale = attacker === this.enemy ? this.getAiDamageScale() : 1.0;
-          const dmgMult = vanishBoost === 2 ? 1.45 : vanishBoost === 1 ? 1.20 : 1.0;
+          const dmgMult = vanishBoost === 2 ? 1.55 : vanishBoost === 1 ? 1.25 : 1.0;
           const dmg = attackData.damage * attacker.getCurrentForm().damageMult * aiScale * dmgMult;
-          defender.takeDamage(dmg, kVel, vanishBoost === 2 ? 95 : vanishBoost === 1 ? 82 : attackData.hitStun);
+          defender.takeDamage(dmg, kVel, vanishBoost === 2 ? 98 : vanishBoost === 1 ? 88 : attackData.hitStun);
           if (isVanishFollowUp) this.pendingVanishHitBoost = 0;
           attacker.ki = Math.min(attacker.maxKi, attacker.ki + (isHeavy ? 8 : 4.0));
           attacker.comboCounter++;
